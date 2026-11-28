@@ -1,0 +1,144 @@
+import SwiftUI
+
+extension Color {
+    init(r: Double, g: Double, b: Double) {
+        self.init(red: r / 255, green: g / 255, blue: b / 255)
+    }
+
+    static let lokiMint = Color(r: 143, g: 227, b: 190)
+    static let lokiPeach = Color(r: 255, g: 192, b: 138)
+    static let lokiSky = Color(r: 159, g: 203, b: 255)
+    static let lokiLilac = Color(r: 210, g: 188, b: 255)
+    static let lokiButter = Color(r: 255, g: 229, b: 138)
+    static let lokiGold = Color(r: 233, g: 201, b: 135)
+    static let lokiCoral = Color(r: 255, g: 154, b: 154)
+    static let lokiInk = Color(r: 6, g: 20, b: 13)
+}
+
+extension ActivityKind {
+    var color: Color {
+        switch self {
+        case .walk: return .lokiMint
+        case .jog: return .lokiPeach
+        case .play: return .lokiSky
+        case .bathroom: return .lokiLilac
+        }
+    }
+}
+
+extension Badge {
+    var color: Color {
+        switch self {
+        case .firstMile: return .lokiMint
+        case .streak5: return .lokiPeach
+        case .earlyBird: return .lokiButter
+        case .fetchMarathon: return .lokiSky
+        case .nightPatrol: return .lokiLilac
+        case .hundredMiles: return .lokiGold
+        }
+    }
+}
+
+/// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
+struct GlowBackground: View {
+    var colors: [Color] = [.lokiMint, .lokiSky, .lokiLilac]
+    var strength: Double = 1
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drift = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let spots: [CGPoint] = [
+                CGPoint(x: w * 0.3, y: 0),
+                CGPoint(x: w * 0.95, y: geo.size.height * 0.15),
+                CGPoint(x: w * 0.05, y: geo.size.height * 0.6)
+            ]
+            ZStack {
+                Color.black
+                ForEach(Array(colors.prefix(3).enumerated()), id: \.offset) { index, color in
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [color.opacity((index == 0 ? 0.45 : 0.3) * strength), .clear],
+                            center: .center, startRadius: 0, endRadius: w * 0.6))
+                        .frame(width: w * 1.2, height: w * 1.2)
+                        .position(spots[index])
+                        .offset(x: drift ? 24 : 0, y: drift ? 32 : 0)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
+        }
+    }
+}
+
+/// Frosted dark glass card.
+struct GlassCard: ViewModifier {
+    var radius: CGFloat = 24
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.12)))
+    }
+}
+
+/// Tinted glass pill button, like the watch Start button.
+struct TintedButtonStyle: ButtonStyle {
+    var tint: Color = .lokiMint
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(tint.opacity(configuration.isPressed ? 0.28 : 0.16), in: Capsule())
+            .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCard(radius: radius)) }
+}
+
+enum Format {
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    static func miles(_ meters: Double) -> String {
+        String(format: "%.2f", meters / RewardEngine.metersPerMile)
+    }
+
+    static func minutes(_ seconds: Double) -> String {
+        "\(Int((seconds / 60).rounded())) min"
+    }
+}
+
+enum Quips {
+    static func done(_ kind: ActivityKind) -> String {
+        switch kind {
+        case .walk: return ["Good walk. Tail status: wagging.", "Every tree has been informed.", "Walk complete. Nap pending."].randomElement()!
+        case .jog: return ["Zoomies, logged.", "Faster than the mail carrier. Probably.", "Jog done. Water bowl, stat."].randomElement()!
+        case .play: return ["Ball retired. For now.", "Fun had. Officially.", "Play logged. Chaos contained."].randomElement()!
+        case .bathroom: return "Business logged."
+        }
+    }
+
+    static func bathroom(_ type: BathroomType) -> String {
+        type == .pee ? "Pee logged. Hydrant secured." : "Poop logged. Good dog."
+    }
+
+    static func progress(minutes: Int, goal: Int) -> String {
+        if minutes >= goal { return "Goal crushed. Nap earned." }
+        if minutes == 0 { return "Fresh day. Leash is by the door." }
+        return "\(goal - minutes) min to go. The leash believes in you."
+    }
+}

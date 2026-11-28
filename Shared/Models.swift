@@ -1,0 +1,155 @@
+import Foundation
+
+/// The four things LOKI tracks.
+enum ActivityKind: String, Codable, CaseIterable, Identifiable {
+    case walk, jog, play, bathroom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .walk: return "Walk"
+        case .jog: return "Jog"
+        case .play: return "Play"
+        case .bathroom: return "Bathroom"
+        }
+    }
+
+    var tagline: String {
+        switch self {
+        case .walk: return "Sniff stops welcome"
+        case .jog: return "Zoomies, but organized"
+        case .play: return "Fetch, tug, general chaos"
+        case .bathroom: return "Log the business"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .walk: return "figure.walk"
+        case .jog: return "figure.run"
+        case .play: return "tennisball.fill"
+        case .bathroom: return "drop.fill"
+        }
+    }
+
+    /// Walk and jog use GPS distance. Play is time only.
+    var tracksDistance: Bool { self == .walk || self == .jog }
+
+    /// Bathroom is a one-tap log, everything else is a timed session.
+    var isTimed: Bool { self != .bathroom }
+}
+
+enum BathroomType: String, Codable, CaseIterable, Identifiable {
+    case pee, poop
+    var id: String { rawValue }
+    var title: String { self == .pee ? "Pee" : "Poop" }
+}
+
+enum ActivitySource: String, Codable {
+    case watch, phone, workoutApp, manual
+
+    var label: String {
+        switch self {
+        case .watch: return "Apple Watch"
+        case .phone: return "iPhone"
+        case .workoutApp: return "Workout app"
+        case .manual: return "Added by hand"
+        }
+    }
+}
+
+enum DogSize: String, Codable, CaseIterable, Identifiable {
+    case small, medium, large, giant
+    var id: String { rawValue }
+
+    var title: String { rawValue.capitalized }
+
+    var weightHint: String {
+        switch self {
+        case .small: return "Under 20 lb"
+        case .medium: return "20 to 50 lb"
+        case .large: return "50 to 90 lb"
+        case .giant: return "Over 90 lb"
+        }
+    }
+}
+
+/// The small slice of a dog the watch needs.
+struct DogInfo: Codable, Identifiable, Hashable {
+    var id: UUID
+    var name: String
+    var goalMinutes: Int
+}
+
+/// One logged activity. This is what travels between watch and phone.
+struct ActivityRecord: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var dogIDs: [UUID]
+    var kind: ActivityKind
+    var start: Date
+    var end: Date
+    /// Time actually spent moving, with pauses removed.
+    var activeSeconds: Double
+    var distanceMeters: Double = 0
+    var bathroom: BathroomType? = nil
+    var source: ActivitySource
+    var walker: String? = nil
+
+    var miles: Double { distanceMeters / 1609.344 }
+    var minutes: Int { Int((activeSeconds / 60).rounded()) }
+}
+
+/// Numbers the watch shows without needing the full history.
+struct DogStats: Codable, Hashable {
+    var asOf: Date
+    var todayMinutes: Int
+    var goalMinutes: Int
+    /// Days in a row the goal was met, not counting today.
+    var streakBeforeToday: Int
+    var totalMiles: Double
+    var earned: [Badge]
+
+    /// Rolls the numbers forward if the watch has not heard from the phone since an earlier day.
+    func current(now: Date = .now, calendar: Calendar = .current) -> DogStats {
+        if calendar.isDate(asOf, inSameDayAs: now) { return self }
+        var next = self
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+        if calendar.isDate(asOf, inSameDayAs: yesterday) {
+            next.streakBeforeToday = todayMinutes >= goalMinutes ? streakBeforeToday + 1 : 0
+        } else {
+            next.streakBeforeToday = 0
+        }
+        next.todayMinutes = 0
+        next.asOf = now
+        return next
+    }
+}
+
+/// What the phone sends the watch.
+struct WatchSnapshot: Codable {
+    var dogs: [DogInfo]
+    /// Keyed by dog id string.
+    var stats: [String: DogStats]
+
+    static let empty = WatchSnapshot(dogs: [], stats: [:])
+}
+
+enum SyncKeys {
+    static let activity = "activity"
+    static let snapshot = "snapshot"
+}
+
+enum JSONCoding {
+    static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}

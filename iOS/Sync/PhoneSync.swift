@@ -1,0 +1,45 @@
+import Foundation
+import WatchConnectivity
+
+/// Talks to the paired Apple Watch. Directly between the two devices, no server.
+final class PhoneSync: NSObject, WCSessionDelegate {
+    static let shared = PhoneSync()
+
+    func activate() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    /// Sends the dogs and their latest numbers to the watch. Only the newest copy is kept.
+    func pushSnapshot() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        Task { @MainActor in
+            let snapshot = DataController.shared.snapshot()
+            guard let data = try? JSONCoding.encoder.encode(snapshot) else { return }
+            try? session.updateApplicationContext([SyncKeys.snapshot: data])
+        }
+    }
+
+    // MARK: WCSessionDelegate
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if activationState == .activated { pushSnapshot() }
+    }
+
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    func sessionDidDeactivate(_ session: WCSession) {
+        WCSession.default.activate()
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let data = userInfo[SyncKeys.activity] as? Data,
+              let record = try? JSONCoding.decoder.decode(ActivityRecord.self, from: data) else { return }
+        Task { @MainActor in
+            DataController.shared.insert(record)
+        }
+    }
+}
