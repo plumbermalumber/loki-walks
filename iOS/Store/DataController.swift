@@ -8,12 +8,33 @@ final class DataController {
 
     let container: ModelContainer
 
+    /// True when data is syncing to the person's own iCloud.
+    private(set) var iCloudSync = false
+
     private init() {
-        do {
-            container = try ModelContainer(for: Dog.self, Activity.self, WeightEntry.self)
-        } catch {
-            fatalError("LOKI could not open its database: \(error)")
+        let schema = Schema([Dog.self, Activity.self, WeightEntry.self])
+        // Syncs to the person's own private iCloud, so a new iPhone gets everything back.
+        // Falls back to on-device only if iCloud isn't available.
+        if let cloud = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)) {
+            container = cloud
+            iCloudSync = true
+        } else if let local = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .none)) {
+            container = local
+        } else {
+            fatalError("LOKI could not open its database.")
         }
+    }
+
+    /// Saves (or clears) the free-text note on an activity.
+    func setNote(_ text: String, for activity: Activity) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        activity.note = trimmed.isEmpty ? nil : trimmed
+        save()
+    }
+
+    func setNote(_ text: String, forRecordID id: UUID) {
+        let match = FetchDescriptor<Activity>(predicate: #Predicate { $0.id == id })
+        if let activity = try? context.fetch(match).first { setNote(text, for: activity) }
     }
 
     var context: ModelContext { container.mainContext }
@@ -94,6 +115,7 @@ final class DataController {
         try? context.save()
         PhoneSync.shared.pushSnapshot()
         Reminders.reschedule()
+        LokiShortcuts.updateAppShortcutParameters()
     }
 
     func snapshot() -> WatchSnapshot {

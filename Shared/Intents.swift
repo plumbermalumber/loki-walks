@@ -39,6 +39,36 @@ private func dialog(_ text: String) -> IntentDialog {
     "\(text)"
 }
 
+/// A dog, so Siri can understand "Walk Biscuit" or "Log a poop for Juno".
+struct DogEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Dog"
+    static var defaultQuery = DogQuery()
+
+    var id: UUID
+    var name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct DogQuery: EntityQuery {
+    func entities(for identifiers: [UUID]) async throws -> [DogEntity] {
+        await MainActor.run { allDogEntities().filter { identifiers.contains($0.id) } }
+    }
+
+    func suggestedEntities() async throws -> [DogEntity] {
+        await MainActor.run { allDogEntities() }
+    }
+}
+
+@MainActor
+func allDogEntities() -> [DogEntity] {
+    #if os(watchOS)
+    return WatchModel.shared.snapshot.dogs.map { DogEntity(id: $0.id, name: $0.name) }
+    #else
+    return DataController.shared.dogs().map { DogEntity(id: $0.id, name: $0.name) }
+    #endif
+}
+
 struct StartActivityIntent: AppIntent {
     static var title: LocalizedStringResource = "Start a walk"
     static var description = IntentDescription("Starts tracking a walk, jog or play session for your dog.")
@@ -47,24 +77,29 @@ struct StartActivityIntent: AppIntent {
     @Parameter(title: "Activity", default: .walk)
     var activity: ActivityChoice
 
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let kind = activity.kind
+        let dogs = allDogEntities()
+        if dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI on your iPhone first.")) }
+        // With more than one dog, Siri asks which one.
+        guard let chosen = dog ?? (dogs.count == 1 ? dogs[0] : nil) else {
+            throw $dog.needsValueError("Which dog is coming?")
+        }
         #if os(watchOS)
         let model = WatchModel.shared
         if model.workout.isActive { return .result(dialog: dialog("You're already tracking one.")) }
-        if model.snapshot.dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI on your iPhone first.")) }
         model.summary = nil
-        model.start(kind)
-        return .result(dialog: dialog("\(kind.title) started for \(model.dogLabel). Have fun out there."))
+        model.start(kind, dogIDs: [chosen.id])
         #else
         let tracker = PhoneTracker.shared
         if tracker.isActive { return .result(dialog: dialog("You're already tracking one.")) }
-        let dogs = DataController.shared.defaultDogIDs()
-        if dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI first.")) }
-        tracker.start(kind, dogIDs: dogs)
-        return .result(dialog: dialog("\(kind.title) started. Have fun out there."))
+        tracker.start(kind, dogIDs: [chosen.id])
         #endif
+        return .result(dialog: dialog("\(kind.title) started for \(chosen.name). Have fun out there."))
     }
 }
 
@@ -76,19 +111,75 @@ struct LogBathroomIntent: AppIntent {
     @Parameter(title: "Type", default: .poop)
     var type: BathroomChoice
 
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        #if os(watchOS)
-        let model = WatchModel.shared
-        if model.snapshot.dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI on your iPhone first.")) }
-        model.logBathroom(type.type)
-        #else
-        let dogs = PhoneTracker.shared.isActive ? PhoneTracker.shared.dogIDs : DataController.shared.defaultDogIDs()
-        if dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI first.")) }
-        DataController.shared.logBathroom(type.type, dogIDs: dogs)
-        #endif
-        return .result(dialog: dialog(Quips.bathroom(type.type)))
+        let text = try logBathroomForSiri(type.type, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        return .result(dialog: dialog(text))
     }
+}
+
+/// "Log a poop for Biscuit"
+struct LogPoopIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log a poop"
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let text = try logBathroomForSiri(.poop, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        return .result(dialog: dialog(text))
+    }
+}
+
+/// "Log a pee for Biscuit"
+struct LogPeeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log a pee"
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let text = try logBathroomForSiri(.pee, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        return .result(dialog: dialog(text))
+    }
+}
+
+/// Shared by the bathroom intents. Mid-walk it logs for the dogs on the walk;
+/// otherwise, with more than one dog and none named, Siri asks which one.
+@MainActor
+private func logBathroomForSiri(_ type: BathroomType, dog: DogEntity?, needsDog: () throws -> Error) throws -> String {
+    let dogs = allDogEntities()
+    if dogs.isEmpty { return "Add a dog in LOKI on your iPhone first." }
+    #if os(watchOS)
+    let model = WatchModel.shared
+    let walkDogs = model.workout.isActive ? model.selectedDogs.map(\.id) : []
+    #else
+    let walkDogs = PhoneTracker.shared.isActive ? PhoneTracker.shared.dogIDs : []
+    #endif
+    let ids: [UUID]
+    if let dog {
+        ids = [dog.id]
+    } else if !walkDogs.isEmpty {
+        ids = walkDogs
+    } else if dogs.count == 1 {
+        ids = [dogs[0].id]
+    } else {
+        throw try needsDog()
+    }
+    #if os(watchOS)
+    model.logBathroom(type, dogIDs: ids)
+    #else
+    DataController.shared.logBathroom(type, dogIDs: ids)
+    #endif
+    let name = dog?.name ?? (ids.count == 1 ? dogs.first { $0.id == ids[0] }?.name : nil)
+    return Quips.bathroom(type) + (name.map { " (\($0))" } ?? "")
 }
 
 struct EndActivityIntent: AppIntent {
@@ -136,6 +227,16 @@ struct LokiShortcuts: AppShortcutsProvider {
             shortTitle: "Start a walk",
             systemImageName: "figure.walk")
         AppShortcut(
+            intent: StartActivityIntent(),
+            phrases: [
+                "Walk \(\.$dog) with \(.applicationName)",
+                "Take \(\.$dog) for a walk with \(.applicationName)",
+                "Start a walk with \(\.$dog) in \(.applicationName)",
+                "\(.applicationName) walk \(\.$dog)"
+            ],
+            shortTitle: "Walk a dog",
+            systemImageName: "pawprint.fill")
+        AppShortcut(
             intent: LogBathroomIntent(),
             phrases: [
                 "Log a \(\.$type) in \(.applicationName)",
@@ -145,6 +246,22 @@ struct LokiShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Log bathroom",
             systemImageName: "drop.fill")
+        AppShortcut(
+            intent: LogPoopIntent(),
+            phrases: [
+                "Log a poop for \(\.$dog) in \(.applicationName)",
+                "\(.applicationName) poop for \(\.$dog)"
+            ],
+            shortTitle: "Poop for a dog",
+            systemImageName: "leaf.fill")
+        AppShortcut(
+            intent: LogPeeIntent(),
+            phrases: [
+                "Log a pee for \(\.$dog) in \(.applicationName)",
+                "\(.applicationName) pee for \(\.$dog)"
+            ],
+            shortTitle: "Pee for a dog",
+            systemImageName: "drop")
         AppShortcut(
             intent: EndActivityIntent(),
             phrases: [

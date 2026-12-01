@@ -95,6 +95,8 @@ struct ActivityRecord: Codable, Identifiable, Hashable {
     var bathroom: BathroomType? = nil
     var source: ActivitySource
     var walker: String? = nil
+    /// Optional free-text note, like "tug of war". Added on the iPhone.
+    var note: String? = nil
 
     var miles: Double { distanceMeters / 1609.344 }
     var minutes: Int { Int((activeSeconds / 60).rounded()) }

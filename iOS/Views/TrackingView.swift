@@ -199,6 +199,7 @@ struct PhoneSummaryView: View {
     let summary: PhoneSummary
     let metric: Bool
     var onDone: () -> Void
+    @State private var note = ""
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popped = false
@@ -227,6 +228,12 @@ struct PhoneSummaryView: View {
                     Text("\(summary.record.kind.title) complete").font(.largeTitle.weight(.heavy))
                     Text(Quips.done(summary.record.kind)).font(.body).foregroundStyle(.secondary)
                 }
+                if summary.record.kind == .play {
+                    TextField("What did you play? (optional)", text: $note)
+                        .padding(14)
+                        .glassCard(radius: 16)
+                        .padding(.top, 4)
+                }
                 HStack(spacing: 12) {
                     stat(Format.minutes(summary.record.activeSeconds), "Time")
                     if summary.record.kind.tracksDistance {
@@ -235,7 +242,11 @@ struct PhoneSummaryView: View {
                 }
                 .padding(.top, 8)
                 Spacer()
-                Button("Done", action: onDone).buttonStyle(TintedButtonStyle(tint: tint))
+                Button("Done") {
+                    if !note.isEmpty { DataController.shared.setNote(note, forRecordID: summary.record.id) }
+                    onDone()
+                }
+                .buttonStyle(TintedButtonStyle(tint: tint))
             }
             .padding(24)
             .opacity(popped ? 1 : 0)

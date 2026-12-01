@@ -77,7 +77,8 @@ final class WatchModel: NSObject {
 
     // MARK: Actions
 
-    func start(_ kind: ActivityKind) {
+    func start(_ kind: ActivityKind, dogIDs: [UUID]? = nil) {
+        if let dogIDs, !dogIDs.isEmpty { selectedDogIDs = Set(dogIDs) }
         do {
             try workout.start(kind)
             WKInterfaceDevice.current().play(.start)
@@ -102,8 +103,8 @@ final class WatchModel: NSObject {
                           quip: Quips.done(record.kind))
     }
 
-    func logBathroom(_ type: BathroomType) {
-        let dogs = selectedDogs
+    func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil) {
+        let dogs = dogIDs.map { ids in snapshot.dogs.filter { ids.contains($0.id) } } ?? selectedDogs
         guard !dogs.isEmpty else { return }
         let now = Date()
         let record = ActivityRecord(dogIDs: dogs.map(\.id), kind: .bathroom, start: now, end: now,
@@ -155,6 +156,7 @@ final class WatchModel: NSObject {
         DispatchQueue.main.async {
             self.snapshot = incoming
             self.persist()
+            LokiShortcuts.updateAppShortcutParameters()
         }
     }
 }

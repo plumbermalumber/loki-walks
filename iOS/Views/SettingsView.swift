@@ -73,7 +73,8 @@ struct SettingsView: View {
             }
 
             Section("Privacy") {
-                Label("Everything stays on your iPhone and Apple Watch.", systemImage: "lock.fill")
+                Label("Your data stays on your devices and in your own private iCloud. We never see it.", systemImage: "lock.fill")
+                Label(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", systemImage: "icloud.fill")
                 Label("No accounts, no servers, no ads, no tracking.", systemImage: "hand.raised.fill")
                 Label("No AI is used anywhere in LOKI.", systemImage: "sparkles")
                 Label("Location is only used during a walk to measure distance.", systemImage: "location.fill")

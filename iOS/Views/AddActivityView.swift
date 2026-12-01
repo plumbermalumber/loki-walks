@@ -15,6 +15,7 @@ struct AddActivityView: View {
     @State private var bathroom: BathroomType = .pee
     @State private var selectedDogs: Set<UUID> = []
     @State private var walker = ""
+    @State private var note = ""
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var defaultWalker = ""
 
@@ -32,6 +33,9 @@ struct AddActivityView: View {
                     .pickerStyle(.segmented)
                 } else {
                     Stepper("\(Int(minutes)) min", value: $minutes, in: 1...240, step: 1)
+                    if kind == .play {
+                        TextField("What did you play? (optional)", text: $note)
+                    }
                     if kind.tracksDistance {
                         Stepper(String(format: "%.1f \(Format.distanceUnit(metric: metric))", miles), value: $miles, in: 0...30, step: 0.1)
                     }
@@ -70,7 +74,8 @@ struct AddActivityView: View {
             distanceMeters: kind.tracksDistance ? miles * (metric ? 1000 : RewardEngine.metersPerMile) : 0,
             bathroom: kind == .bathroom ? bathroom : nil,
             source: .manual,
-            walker: walker.trimmingCharacters(in: .whitespaces).isEmpty ? nil : walker)
+            walker: walker.trimmingCharacters(in: .whitespaces).isEmpty ? nil : walker,
+            note: kind == .play && !note.trimmingCharacters(in: .whitespaces).isEmpty ? note.trimmingCharacters(in: .whitespaces) : nil)
         DataController.shared.insert(record)
         dismiss()
     }

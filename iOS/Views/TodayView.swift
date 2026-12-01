@@ -11,6 +11,7 @@ struct TodayView: View {
     @State private var showingStart = false
     @State private var showingTracking = PhoneTracker.shared.isActive
     @State private var tracker = PhoneTracker.shared
+    @State private var editingNote: Activity?
     @State private var appeared = false
     @AppStorage(Units.key) private var metric = false
 
@@ -63,6 +64,10 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showingStart) {
                 NavigationStack { StartTrackingView { showingTracking = true } }
+            }
+            .sheet(item: $editingNote) { activity in
+                NavigationStack { PlayNoteView(activity: activity) }
+                    .presentationDetents([.medium])
             }
             .fullScreenCover(isPresented: $showingTracking) {
                 TrackingFlowView { showingTracking = false }
@@ -191,6 +196,9 @@ struct TodayView: View {
             }
             ForEach(todayActivities) { activity in
                 ActivityRow(activity: activity, metric: metric)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if activity.kind == .play { editingNote = activity } }
+                    .accessibilityAction(named: "Add what you played") { if activity.kind == .play { editingNote = activity } }
                     .contextMenu {
                         Button(role: .destructive) { DataController.shared.delete(activity) } label: {
                             Label("Delete", systemImage: "trash")
@@ -222,7 +230,7 @@ struct ActivityRow: View {
                 .frame(width: 36, height: 36)
                 .background(activity.kind.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text(activity.kind.title).font(.subheadline.weight(.bold))
+                Text(title).font(.subheadline.weight(.bold))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -231,6 +239,11 @@ struct ActivityRow: View {
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if activity.kind == .play, let note = activity.note { return note.prefix(1).uppercased() + note.dropFirst() }
+        return activity.kind.title
     }
 
     private var detail: String {
@@ -242,6 +255,7 @@ struct ActivityRow: View {
         if let walker = activity.walker { parts.append("by \(walker)") }
         if activity.record.source == .workoutApp { parts.append("from Workout app") }
         if activity.record.source == .phone { parts.append("iPhone") }
+        if activity.kind == .play, activity.note == nil { parts.append("tap to add what you played") }
         return parts.joined(separator: " · ")
     }
 }
@@ -279,5 +293,40 @@ struct ImportCard: View {
         }
         .padding(18)
         .glassCard(radius: 28)
+    }
+}
+
+/// "What did you play?" Free text, no list. Like "tug of war" or "puzzle toy".
+struct PlayNoteView: View {
+    let activity: Activity
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Tug of war, puzzle toy, fetch...", text: $text)
+                    .submitLabel(.done)
+                    .onSubmit(save)
+            } header: {
+                Text("What did you play?")
+            } footer: {
+                Text("Optional. Shows up in today's log instead of just \"Play\".")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
+        .navigationTitle("Play note")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+        }
+        .onAppear { text = activity.note ?? "" }
+    }
+
+    private func save() {
+        DataController.shared.setNote(text, for: activity)
+        dismiss()
     }
 }

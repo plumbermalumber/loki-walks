@@ -23,14 +23,16 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - Vet: 7, 30 or 90 day PDF report, now with weight history.
 - Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
 
-**Privacy:** everything stays on your iPhone and watch. No accounts, no servers, no analytics, no ads, no AI.
+**Privacy:** data stays on your devices and syncs to your own private iCloud, so a new iPhone gets it back. No LOKI accounts, no LOKI servers, no analytics, no ads, no AI.
 
 Not yet: partner sharing (needs the paid Apple Developer Program for iCloud), packs.
 
 ## Siri
 
 Works on the watch and the iPhone, no setup needed:
-- "Start a walk in LOKI" (or jog, or play session)
+- "Start a walk in LOKI" (or jog, or play session). With more than one dog, Siri asks which one.
+- "Walk Biscuit with LOKI" / "Take Biscuit for a walk with LOKI"
+- "Log a poop for Biscuit in LOKI" / "Log a pee for Biscuit in LOKI"
 - "Log a poop in LOKI" / "Log a pee in LOKI" (works mid-walk too)
 - "End the walk in LOKI"
 

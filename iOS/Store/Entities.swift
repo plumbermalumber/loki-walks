@@ -1,17 +1,19 @@
 import Foundation
 import SwiftData
 
+// iCloud sync rules: every property needs a default value and nothing can be marked unique.
+
 @Model
 final class Dog {
-    @Attribute(.unique) var id: UUID
-    var name: String
-    var breed: String
-    var sizeRaw: String
-    var weightLb: Double
-    var color: String
+    var id: UUID = UUID()
+    var name: String = ""
+    var breed: String = ""
+    var sizeRaw: String = "medium"
+    var weightLb: Double = 40
+    var color: String = ""
     var birthday: Date?
-    var goalMinutes: Int
-    var createdAt: Date
+    var goalMinutes: Int = 60
+    var createdAt: Date = Date()
 
     init(name: String, breed: String = "", size: DogSize = .medium, weightLb: Double = 40, color: String = "", birthday: Date? = nil, goalMinutes: Int? = nil) {
         self.id = UUID()
@@ -38,10 +40,10 @@ final class Dog {
 /// One weigh-in. A new one is saved whenever a dog's weight changes.
 @Model
 final class WeightEntry {
-    @Attribute(.unique) var id: UUID
-    var dogID: UUID
-    var date: Date
-    var pounds: Double
+    var id: UUID = UUID()
+    var dogID: UUID = UUID()
+    var date: Date = Date()
+    var pounds: Double = 0
 
     init(dogID: UUID, pounds: Double, date: Date = .now) {
         self.id = UUID()
@@ -53,16 +55,18 @@ final class WeightEntry {
 
 @Model
 final class Activity {
-    @Attribute(.unique) var id: UUID
-    var dogIDs: [UUID]
-    var kindRaw: String
-    var start: Date
-    var end: Date
-    var activeSeconds: Double
-    var distanceMeters: Double
+    var id: UUID = UUID()
+    var dogIDs: [UUID] = []
+    var kindRaw: String = "walk"
+    var start: Date = Date()
+    var end: Date = Date()
+    var activeSeconds: Double = 0
+    var distanceMeters: Double = 0
     var bathroomRaw: String?
-    var sourceRaw: String
+    var sourceRaw: String = "manual"
     var walker: String?
+    /// Optional free-text note, like "tug of war" or "puzzle toy".
+    var note: String?
 
     init(record: ActivityRecord) {
         self.id = record.id
@@ -75,6 +79,7 @@ final class Activity {
         self.bathroomRaw = record.bathroom?.rawValue
         self.sourceRaw = record.source.rawValue
         self.walker = record.walker
+        self.note = record.note
     }
 
     var kind: ActivityKind { ActivityKind(rawValue: kindRaw) ?? .walk }
@@ -85,6 +90,7 @@ final class Activity {
             activeSeconds: activeSeconds, distanceMeters: distanceMeters,
             bathroom: bathroomRaw.flatMap(BathroomType.init(rawValue:)),
             source: ActivitySource(rawValue: sourceRaw) ?? .manual,
-            walker: walker)
+            walker: walker,
+            note: note)
     }
 }

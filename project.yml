@@ -35,7 +35,7 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIBackgroundModes: [location]
+        UIBackgroundModes: [location, remote-notification]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
         NSHealthShareUsageDescription: LOKI reads walks and runs from your Workout app so it can ask whether your dog came along. Nothing leaves your devices.
         NSHealthUpdateUsageDescription: LOKI can save dog walks to Apple Health so they count toward your own activity. You can turn this off on your watch.
@@ -44,6 +44,10 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        # iCloud sync to the person's own private iCloud (needs the paid Apple Developer Program).
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.plumbermalumber.lokiwalks]
+        com.apple.developer.icloud-services: [CloudKit]
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plumbermalumber.lokiwalks
