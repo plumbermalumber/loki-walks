@@ -16,8 +16,8 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
     STRING_CATALOG_GENERATE_SYMBOLS: YES
-    # Set your Apple Developer team in Xcode (Signing & Capabilities), or put the Team ID here.
-    DEVELOPMENT_TEAM: ""
+    # Apple Developer Program team (paid), so the Team is set automatically after xcodegen.
+    DEVELOPMENT_TEAM: 5BJ7292R66
 
 targets:
   LOKI:

@@ -50,7 +50,7 @@ You need a Mac with Xcode, an iPhone and an Apple Watch.
    ```
 3. Open `LOKI.xcodeproj`.
 4. For both the **LOKI** and **LOKIWatch** targets, open Signing & Capabilities and pick your Team.
-   You have to pick it again every time you run `xcodegen`.
+   The team is already set in `project.yml`, so this is only needed if you use a different Apple account.
 5. Plug in your iPhone, choose the **LOKI** scheme and your iPhone, and press Run.
 
 Run `xcodegen` again whenever you pull new code.
