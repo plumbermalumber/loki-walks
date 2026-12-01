@@ -158,8 +158,10 @@ struct TrackingFlowView: View {
                 HStack(spacing: 12) {
                     ForEach(BathroomType.allCases) { type in
                         Button {
-                            DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
-                            withAnimation { toast = Quips.bathroom(type) }
+                            let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
+                            withAnimation {
+                                toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
+                            }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { withAnimation { toast = nil } }
                         } label: {
                             Label(type.title, systemImage: type == .pee ? "drop.fill" : "leaf.fill")

@@ -35,13 +35,17 @@ final class DataController {
         save()
     }
 
-    /// Saves a finished session and returns the first badge it unlocked, if any.
+    /// Saves a record and returns the first badge it unlocked, if any.
+    /// Compares every dog's badges before and after, so nothing is missed.
+    @discardableResult
     func finish(_ record: ActivityRecord) -> (badge: Badge, dogName: String)? {
         let all = records()
         var reward: (badge: Badge, dogName: String)?
         for dog in dogs() where record.dogIDs.contains(dog.id) {
-            let stats = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, records: all)
-            if reward == nil, let badge = RewardEngine.newBadges(for: record, stats: stats).first {
+            let mine = all.filter { $0.dogIDs.contains(dog.id) }
+            let before = Set(RewardEngine.earned(in: mine, goal: dog.goalMinutes).keys)
+            let after = RewardEngine.earned(in: mine + [record], goal: dog.goalMinutes).keys
+            if reward == nil, let badge = Badge.allCases.first(where: { after.contains($0) && !before.contains($0) }) {
                 reward = (badge, dog.name)
             }
         }
@@ -57,11 +61,12 @@ final class DataController {
         return []
     }
 
-    func logBathroom(_ type: BathroomType, dogIDs: [UUID]) {
+    @discardableResult
+    func logBathroom(_ type: BathroomType, dogIDs: [UUID]) -> (badge: Badge, dogName: String)? {
         let now = Date()
         let name = UserDefaults.standard.string(forKey: "walkerName") ?? ""
-        insert(ActivityRecord(dogIDs: dogIDs, kind: .bathroom, start: now, end: now, activeSeconds: 0,
-                              bathroom: type, source: .phone, walker: name.isEmpty ? nil : name))
+        return finish(ActivityRecord(dogIDs: dogIDs, kind: .bathroom, start: now, end: now, activeSeconds: 0,
+                                     bathroom: type, source: .phone, walker: name.isEmpty ? nil : name))
     }
 
     func delete(_ activity: Activity) {

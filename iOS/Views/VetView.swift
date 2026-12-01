@@ -28,6 +28,7 @@ struct VetView: View {
                             Text("7 days").tag(7)
                             Text("30 days").tag(30)
                             Text("90 days").tag(90)
+                            Text("1 year").tag(365)
                         }
                         .pickerStyle(.segmented)
 
@@ -77,7 +78,7 @@ struct VetView: View {
             name: dog.name, breed: dog.breed, size: dog.size, weightLb: dog.weightLb,
             birthday: dog.birthday, goal: dog.goalMinutes, since: since, days: days, records: records,
             includeProfile: includeProfile, includeActivity: includeActivity, includeBathroom: includeBathroom,
-            includeWeight: includeWeight, weights: DataController.shared.weights(for: dog.id).map { (date: $0.date, pounds: $0.pounds) },
+            includeWeight: includeWeight, weights: DataController.shared.weights(for: dog.id).filter { $0.date >= since }.map { (date: $0.date, pounds: $0.pounds) },
             metric: metric)
     }
 
@@ -166,19 +167,7 @@ struct VetReport: View {
                 }
             }
 
-            if includeActivity || includeBathroom {
-                Text("Log").font(.system(size: 13, weight: .bold)).padding(.top, 4)
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(logLines.prefix(40), id: \.self) { line in
-                        Text(line).font(.system(size: 10, design: .monospaced))
-                    }
-                    if logLines.count > 40 {
-                        Text("Plus \(logLines.count - 40) more entries.").font(.system(size: 10))
-                    }
-                }
-            }
-
-            Text("Tracked with LOKI on Apple Watch and iPhone. Distances come from GPS on the owner's Apple Watch or iPhone. Goals are general guidance, not veterinary advice.")
+            Text(Disclaimers.goals)
                 .font(.system(size: 9)).foregroundStyle(.gray).padding(.top, 6)
         }
         .padding(32)
@@ -208,18 +197,6 @@ struct VetReport: View {
     }
 
     private func count(_ kind: ActivityKind) -> Int { records.filter { $0.kind == kind }.count }
-
-    private var logLines: [String] {
-        records
-            .filter { ($0.kind.isTimed && includeActivity) || ($0.kind == .bathroom && includeBathroom) }
-            .sorted { $0.start > $1.start }
-            .map { r in
-                let when = r.start.formatted(.dateTime.month(.abbreviated).day().hour().minute())
-                if r.kind == .bathroom { return "\(when)  Bathroom  \(r.bathroom?.title ?? "")" }
-                let dist = r.kind.tracksDistance ? "  " + Format.distance(r.distanceMeters, metric: metric) : ""
-                return "\(when)  \(r.kind.title)  \(r.minutes) min\(dist)"
-            }
-    }
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {

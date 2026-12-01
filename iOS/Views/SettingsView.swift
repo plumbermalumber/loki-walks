@@ -56,6 +56,22 @@ struct SettingsView: View {
                 Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
             }
 
+            if FeatureFlags.supportEnabled {
+                Section {
+                    supportLink("Contact support", systemImage: "envelope.fill", subject: "LOKI support")
+                    supportLink("Report a bug", systemImage: "ladybug.fill", subject: "LOKI bug report")
+                    supportLink("Suggest a feature", systemImage: "lightbulb.fill", subject: "LOKI feature idea")
+                } header: {
+                    Text("Help and feedback")
+                } footer: {
+                    Text("Opens an email. Nothing is sent unless you press send, and only what you write.")
+                }
+            }
+
+            Section("About exercise goals") {
+                Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
+            }
+
             Section("Privacy") {
                 Label("Everything stays on your iPhone and Apple Watch.", systemImage: "lock.fill")
                 Label("No accounts, no servers, no ads, no tracking.", systemImage: "hand.raised.fill")
@@ -84,5 +100,30 @@ struct SettingsView: View {
         .onChange(of: reminderHours) { _, _ in Reminders.reschedule() }
         .onChange(of: metric) { _, _ in PhoneSync.shared.pushSnapshot() }
         .onAppear { watchStatus = WatchLauncher.status() }
+    }
+
+    @ViewBuilder
+    private func supportLink(_ title: String, systemImage: String, subject: String) -> some View {
+        if let url = FeatureFlags.supportURL(subject: subject) {
+            Link(destination: url) { Label(title, systemImage: systemImage) }
+        }
+    }
+}
+
+/// Switches for features that are built but not turned on yet.
+enum FeatureFlags {
+    /// Help and feedback (contact support, report a bug, suggest a feature).
+    /// Off until there's a support address. Set `supportEmail` and flip this to true.
+    static let supportEnabled = false
+    static let supportEmail = ""
+
+    static func supportURL(subject: String) -> URL? {
+        guard !supportEmail.isEmpty else { return nil }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        var parts = URLComponents()
+        parts.scheme = "mailto"
+        parts.path = supportEmail
+        parts.queryItems = [URLQueryItem(name: "subject", value: "\(subject) (v\(version))")]
+        return parts.url
     }
 }

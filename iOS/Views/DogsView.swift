@@ -110,7 +110,7 @@ struct DogEditView: View {
                 }
                 .padding(.vertical, 4)
             } footer: {
-                Text("A general starting point based on size and age, not a rule. Your vet gets the final word, especially for puppies, seniors and dogs with health conditions.")
+                Text(Disclaimers.exercise)
             }
             if let dog {
                 weightSection(dog)

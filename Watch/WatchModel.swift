@@ -108,27 +108,29 @@ final class WatchModel: NSObject {
         let now = Date()
         let record = ActivityRecord(dogIDs: dogs.map(\.id), kind: .bathroom, start: now, end: now,
                                     activeSeconds: 0, bathroom: type, source: .watch)
-        _ = apply(record, to: dogs)
+        let reward = apply(record, to: dogs, duringWalk: workout.isActive)
         send(record)
         WKInterfaceDevice.current().play(.success)
-        toast = Quips.bathroom(type)
+        if let reward {
+            toast = "New badge: \(reward.badge.title)! \(reward.badge.line)"
+        } else {
+            toast = Quips.bathroom(type)
+        }
     }
 
     // MARK: Private
 
     /// Updates the watch's own numbers right away, so it does not wait on the phone.
     /// Returns the first new badge, if any.
-    private func apply(_ record: ActivityRecord, to dogs: [DogInfo]) -> (badge: Badge, dogName: String)? {
+    private func apply(_ record: ActivityRecord, to dogs: [DogInfo], duringWalk: Bool = false) -> (badge: Badge, dogName: String)? {
         var reward: (badge: Badge, dogName: String)?
         for dog in dogs {
             let key = dog.id.uuidString
             var stats = (snapshot.stats[key] ?? DogStats(asOf: .now, todayMinutes: 0, goalMinutes: dog.goalMinutes,
                                                           streakBeforeToday: 0, totalMiles: 0, earned: [])).current()
-            let fresh = RewardEngine.newBadges(for: record, stats: stats)
+            let fresh = RewardEngine.newBadges(for: record, stats: stats, duringWalk: duringWalk)
             if reward == nil, let badge = fresh.first { reward = (badge, dog.name) }
-            if record.kind.isTimed { stats.todayMinutes += record.minutes }
-            stats.totalMiles += record.miles
-            stats.earned.append(contentsOf: fresh)
+            stats.add(record, newBadges: fresh)
             snapshot.stats[key] = stats
         }
         persist()

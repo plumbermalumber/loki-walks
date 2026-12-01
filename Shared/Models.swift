@@ -110,6 +110,14 @@ struct DogStats: Codable, Hashable {
     var totalMiles: Double
     var earned: [Badge]
 
+    // Counts the watch needs to judge badges on its own. Optional so older saved data still loads.
+    var walkCount: Int? = nil
+    var jogCount: Int? = nil
+    var playCount: Int? = nil
+    var bathroomCount: Int? = nil
+    var todayWalks: Int? = nil
+    var walkedYesterday: Bool? = nil
+
     /// Rolls the numbers forward if the watch has not heard from the phone since an earlier day.
     func current(now: Date = .now, calendar: Calendar = .current) -> DogStats {
         if calendar.isDate(asOf, inSameDayAs: now) { return self }
@@ -117,12 +125,28 @@ struct DogStats: Codable, Hashable {
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
         if calendar.isDate(asOf, inSameDayAs: yesterday) {
             next.streakBeforeToday = todayMinutes >= goalMinutes ? streakBeforeToday + 1 : 0
+            next.walkedYesterday = (todayWalks ?? 0) > 0
         } else {
             next.streakBeforeToday = 0
+            next.walkedYesterday = false
         }
         next.todayMinutes = 0
+        next.todayWalks = 0
         next.asOf = now
         return next
+    }
+
+    /// Updates the counts after a new record, so the next badge check is right.
+    mutating func add(_ record: ActivityRecord, newBadges: [Badge]) {
+        switch record.kind {
+        case .walk: walkCount = (walkCount ?? 0) + 1; todayWalks = (todayWalks ?? 0) + 1
+        case .jog: jogCount = (jogCount ?? 0) + 1
+        case .play: playCount = (playCount ?? 0) + 1
+        case .bathroom: bathroomCount = (bathroomCount ?? 0) + 1
+        }
+        if record.kind.isTimed { todayMinutes += record.minutes }
+        totalMiles += record.miles
+        earned.append(contentsOf: newBadges.filter { !earned.contains($0) })
     }
 }
 
