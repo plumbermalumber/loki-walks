@@ -169,6 +169,53 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// A different, playful nudge shown while the badge is still locked.
+    var teaser: String {
+        switch self {
+        case .firstSteps: return "Every legend starts with one leash click. Yours is hanging by the door."
+        case .zoomies: return "Somewhere, a leash is begging to go faster."
+        case .gameOn: return "The ball is right there. It's been staring at you."
+        case .numberTwo: return "Inevitable, really. Everyone poops. Log it with pride."
+        case .firstMile: return "1,609 meters of pure sniff potential."
+        case .tenMiles: return "Ten miles: roughly 400 trees' worth of neighborhood gossip."
+        case .fiftyMiles: return "Almost two marathons. Spread out over time, thankfully."
+        case .hundredMiles: return "Long road, short legs, big dreams."
+        case .streak3: return "Three days in a row. That's a habit's baby picture."
+        case .streak5: return "Five in a row. Your dog is already counting. They can't count. Still."
+        case .streak7: return "One full week. The calendar is rooting for you."
+        case .streak30: return "A month of showing up. Legends do it daily."
+        case .perfectWeek: return "Monday through Sunday, no excuses. Yes, even Monday."
+        case .perfectMonth: return "Every day of a month. February is the sneaky easy one."
+        case .pupparazzi: return "Seven days of red-carpet-level logging. Get their good side."
+        case .dearDiary: return "Thirty days of entries. Your dog's memoir is writing itself."
+        case .clockwork: return "Seven poops in seven days. Fiber is a good dog's best friend."
+        case .earlyBird: return "Before 7 AM. Coffee optional. Squirrels unaware."
+        case .lunchBreak: return "Swap one meeting for one walk. Nobody will notice. Probably."
+        case .goldenHour: return "Between 5 and 7 PM, the lighting is extremely flattering."
+        case .nightPatrol: return "After 9 PM. Bring a light and an air of mystery."
+        case .scenicRoute: return "One walk, one hour. Take the long way around the block."
+        case .doubleFeature: return "Two walks in one day. Sequels always have more sniffs."
+        case .weekendWarrior: return "A Saturday walk and a Sunday walk. Brunch can wait."
+        case .varietyPack: return "Walk, jog and play in one week. Keep 'em guessing."
+        case .packLeader: return "Two leashes, zero tangles. Okay, a few tangles."
+        case .fetchMarathon: return "Thirty minutes of fetch. Stretch that throwing arm first."
+        case .proFetcher: return "25 play sessions. Going pro has never been this slobbery."
+        case .centurion: return "100 walks. Your shoes have more to give. Probably."
+        case .multitasker: return "Walk and log a poop at the same time. Peak multitasking."
+        case .hydrantHistorian: return "50 pees. Each one, a carefully placed message."
+        case .scoopTroop: return "100 bathroom breaks. Glamorous? No. Heroic? Absolutely."
+        case .birthday: return "Add their birthday, then celebrate with a walk on the big day."
+        case .newLeash: return "January 1. New year, same favorite tree."
+        case .puppyLove: return "February 14. The only date that always wags back."
+        case .petDay: return "April 11. Red carpet optional, leash mandatory."
+        case .earthDay: return "April 22. Go outside. That's literally the point."
+        case .dogDay: return "August 26. Their day. Act accordingly."
+        case .halloween: return "October 31. Costume encouraged. Candy, absolutely not."
+        case .thanksgiving: return "Walk off the turkey. Theirs and yours."
+        case .christmas: return "December 25. Wrap up warm, then unwrap a walk."
+        }
+    }
+
     var symbol: String {
         switch self {
         case .firstSteps: return "pawprint.fill"

@@ -123,12 +123,10 @@ struct TrackingFlowView: View {
     }
 
     private func live(_ kind: ActivityKind) -> some View {
-        let paused = tracker.isPaused
-        return ZStack {
-            GlowBackground(colors: [kind.color, kind.color.opacity(0.4), .clear], strength: paused ? 0.4 : 1.2)
-                .animation(.easeInOut(duration: 0.6), value: paused)
+        ZStack {
+            GlowBackground(colors: [kind.color, kind.color.opacity(0.4), .clear], strength: 1.2)
             VStack(spacing: 18) {
-                Text(paused ? "Paused · sniff break" : kind.title)
+                Text(kind.title)
                     .font(.headline)
                     .foregroundStyle(kind.color)
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -138,13 +136,16 @@ struct TrackingFlowView: View {
                     Text(Format.clock(tracker.elapsed(at: context.date)))
                         .font(.system(size: 80, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.lokiButter.opacity(paused ? 0.5 : 1))
+                        .foregroundStyle(Color.lokiButter)
                         .contentTransition(.numericText())
+                        .animation(.snappy, value: Int(tracker.elapsed(at: context.date)))
                 }
                 if kind.tracksDistance {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(Format.distanceValue(tracker.distanceMeters, metric: metric))
                             .font(.system(size: 44, weight: .bold)).monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: Int(tracker.distanceMeters / 10))
                         Text(Format.distanceUnit(metric: metric).uppercased())
                             .font(.headline).foregroundStyle(.secondary)
                     }
@@ -155,42 +156,34 @@ struct TrackingFlowView: View {
                     }
                 }
                 Spacer()
-                Button { RecallSound.shared.play() } label: {
-                    Label("Recall sound", systemImage: "speaker.wave.2.fill")
-                }
-                .buttonStyle(TintedButtonStyle(tint: .lokiSky))
-                HStack(spacing: 12) {
-                    ForEach(BathroomType.allCases) { type in
-                        Button {
-                            let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
-                            withAnimation {
-                                toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { withAnimation { toast = nil } }
-                        } label: {
-                            Label(type.title, systemImage: type == .pee ? "drop.fill" : "leaf.fill")
-                        }
-                        .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
-                    }
-                }
                 if let toast {
                     Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(Color.lokiLilac)
+                        .multilineTextAlignment(.center)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                HStack(spacing: 12) {
-                    Button(paused ? "Resume" : "Pause") { tracker.togglePause() }
-                        .buttonStyle(TintedButtonStyle(tint: .lokiButter))
-                    Button("End") {
+                // Same three big round buttons as the watch: pee, poop, end.
+                HStack(spacing: 28) {
+                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80) { logBathroom(.pee) }
+                    RoundIconButton(symbol: "leaf.fill", tint: .lokiLilac, label: "Log a poop", size: 80) { logBathroom(.poop) }
+                    RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: 80) {
                         let name = walkerName.trimmingCharacters(in: .whitespaces)
                         guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }
                         let reward = DataController.shared.finish(record)
                         summary = PhoneSummary(record: record, reward: reward)
                     }
-                    .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
                 }
+                .padding(.bottom, 12)
             }
             .padding(24)
         }
+    }
+
+    private func logBathroom(_ type: BathroomType) {
+        let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
+        withAnimation {
+            toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { withAnimation { toast = nil } }
     }
 }
 

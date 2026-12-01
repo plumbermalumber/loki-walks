@@ -7,6 +7,7 @@ struct RewardsView: View {
     @AppStorage(Selection.key) private var selectedID = ""
     @State private var selected: Badge = .firstMile
     @State private var flicker = false
+    @State private var detail: Badge?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
@@ -36,6 +37,11 @@ struct RewardsView: View {
                 }
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
+            .sheet(item: $detail) { badge in
+                let date = dog.flatMap { RewardEngine.earned(in: records, goal: $0.goalMinutes, birthday: $0.birthday)[badge] }
+                BadgeDetailView(badge: badge, earnedOn: date)
+                    .presentationDetents([.large])
+            }
         }
     }
 
@@ -68,7 +74,10 @@ struct RewardsView: View {
     @ViewBuilder
     private func badgeCell(_ badge: Badge, earned: [Badge: Date]) -> some View {
         let got = earned[badge] != nil
-        Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { selected = badge } } label: {
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { selected = badge }
+            detail = badge
+        } label: {
             VStack(spacing: 6) {
                 Image(systemName: badge.symbol)
                     .font(.title3)
@@ -91,6 +100,7 @@ struct RewardsView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Badges").font(.headline)
+                Text("Tap one").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(earned.count) of \(Badge.allCases.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -107,20 +117,6 @@ struct RewardsView: View {
                     badgeCell(badge, earned: earned)
                 }
             }
-            let got = earned[selected]
-            VStack(alignment: .leading, spacing: 4) {
-                Text(selected.title).font(.subheadline.weight(.heavy)).foregroundStyle(got != nil ? selected.color : Color.primary)
-                if let got {
-                    Text("Earned \(got.formatted(date: .abbreviated, time: .omitted)). \(selected.line)").font(.caption)
-                } else {
-                    Text("Locked. \(selected.howToEarn)").font(.caption)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background((got != nil ? selected.color : Color.white).opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-            .id(selected)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
         .padding(16)
         .glassCard()

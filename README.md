@@ -19,7 +19,7 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - Start a walk, jog or play session on the iPhone alone, with GPS distance (alpha 2).
 - Today: minutes vs. goal, the week's chart and today's log, in any order (arrows button, top right). Tap + to add something you forgot to track.
 - Catches walks and runs from Apple's Workout app and asks whether your dog came along.
-- Rewards: streak and 41 badges, including one-day-a-year special days and a birthday badge.
+- Rewards: streak and 41 badges, including one-day-a-year special days and a birthday badge. Tap a badge for its own animation and a joke (or, if locked, how to earn it and a different joke).
 - Dogs: profile, goal suggestion by size and age, weight history (alpha 2).
 - Vet: 7, 30 or 90 day PDF report, now with weight history.
 - Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
