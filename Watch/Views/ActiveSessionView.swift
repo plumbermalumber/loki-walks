@@ -19,9 +19,10 @@ struct ActiveSessionView: View {
                     .foregroundStyle(Color.lokiButter.opacity(paused ? 0.5 : 1))
                 if kind.tracksDistance {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(Format.miles(model.workout.distanceMeters))
+                        Text(Format.distanceValue(model.workout.distanceMeters, metric: model.metric))
                             .font(.title2.weight(.bold)).monospacedDigit()
-                        Text("MI").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(Format.distanceUnit(metric: model.metric).uppercased())
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }

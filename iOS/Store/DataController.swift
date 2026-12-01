@@ -10,7 +10,7 @@ final class DataController {
 
     private init() {
         do {
-            container = try ModelContainer(for: Dog.self, Activity.self)
+            container = try ModelContainer(for: Dog.self, Activity.self, WeightEntry.self)
         } catch {
             fatalError("LOKI could not open its database: \(error)")
         }
@@ -35,14 +35,45 @@ final class DataController {
         save()
     }
 
+    /// Saves a finished session and returns the first badge it unlocked, if any.
+    func finish(_ record: ActivityRecord) -> (badge: Badge, dogName: String)? {
+        let all = records()
+        var reward: (badge: Badge, dogName: String)?
+        for dog in dogs() where record.dogIDs.contains(dog.id) {
+            let stats = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, records: all)
+            if reward == nil, let badge = RewardEngine.newBadges(for: record, stats: stats).first {
+                reward = (badge, dog.name)
+            }
+        }
+        insert(record)
+        return reward
+    }
+
     func delete(_ activity: Activity) {
         context.delete(activity)
         save()
     }
 
+    /// Logs a weigh-in when the weight is new or has changed.
+    func logWeight(_ pounds: Double, for dog: Dog) {
+        let id = dog.id
+        var latest = FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.dogID == id },
+                                                  sortBy: [SortDescriptor(\.date, order: .reverse)])
+        latest.fetchLimit = 1
+        if let last = try? context.fetch(latest).first, abs(last.pounds - pounds) < 0.05 { return }
+        context.insert(WeightEntry(dogID: dog.id, pounds: pounds))
+    }
+
+    func weights(for dogID: UUID) -> [WeightEntry] {
+        let descriptor = FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.dogID == dogID },
+                                                      sortBy: [SortDescriptor(\.date)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
     func save() {
         try? context.save()
         PhoneSync.shared.pushSnapshot()
+        Reminders.reschedule()
     }
 
     func snapshot() -> WatchSnapshot {
@@ -52,6 +83,7 @@ final class DataController {
         for dog in dogs {
             stats[dog.id.uuidString] = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, records: all)
         }
-        return WatchSnapshot(dogs: dogs.map(\.info), stats: stats)
+        return WatchSnapshot(dogs: dogs.map(\.info), stats: stats,
+                             metric: UserDefaults.standard.bool(forKey: Units.key))
     }
 }

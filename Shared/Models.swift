@@ -131,6 +131,8 @@ struct WatchSnapshot: Codable {
     var dogs: [DogInfo]
     /// Keyed by dog id string.
     var stats: [String: DogStats]
+    /// Kilometers instead of miles. Optional so older saved snapshots still load.
+    var metric: Bool? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }

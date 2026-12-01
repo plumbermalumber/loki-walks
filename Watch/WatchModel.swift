@@ -14,7 +14,11 @@ final class WatchModel: NSObject {
         let quip: String
     }
 
+    static let shared = WatchModel()
+
     var snapshot: WatchSnapshot = .empty
+
+    var metric: Bool { snapshot.metric ?? false }
     var selectedDogIDs: Set<UUID> = []
     var summary: Summary?
     var toast: String?

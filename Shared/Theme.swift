@@ -120,6 +120,27 @@ enum Format {
     static func minutes(_ seconds: Double) -> String {
         "\(Int((seconds / 60).rounded())) min"
     }
+
+    /// Just the number, in miles or kilometers.
+    static func distanceValue(_ meters: Double, metric: Bool) -> String {
+        String(format: "%.2f", metric ? meters / 1000 : meters / RewardEngine.metersPerMile)
+    }
+
+    static func distanceUnit(metric: Bool) -> String { metric ? "km" : "mi" }
+
+    /// For example "1.48 mi" or "2.38 km".
+    static func distance(_ meters: Double, metric: Bool) -> String {
+        "\(distanceValue(meters, metric: metric)) \(distanceUnit(metric: metric))"
+    }
+
+    static func weight(_ pounds: Double, metric: Bool) -> String {
+        metric ? String(format: "%.1f kg", pounds * 0.453592) : String(format: "%.0f lb", pounds)
+    }
+}
+
+/// Where the units choice is stored on the iPhone.
+enum Units {
+    static let key = "useMetric"
 }
 
 enum Quips {

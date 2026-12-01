@@ -28,7 +28,7 @@ struct SummaryView: View {
                 HStack(spacing: 8) {
                     stat(Format.minutes(summary.record.activeSeconds), "Time")
                     if summary.record.kind.tracksDistance {
-                        stat("\(Format.miles(summary.record.distanceMeters)) mi", "Distance")
+                        stat(Format.distance(summary.record.distanceMeters, metric: model.metric), "Distance")
                     }
                 }
                 .padding(.top, 4)

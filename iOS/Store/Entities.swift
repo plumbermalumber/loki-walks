@@ -35,6 +35,22 @@ final class Dog {
     var advice: GoalAdvice { Goals.suggestion(size: size, birthday: birthday) }
 }
 
+/// One weigh-in. A new one is saved whenever a dog's weight changes.
+@Model
+final class WeightEntry {
+    @Attribute(.unique) var id: UUID
+    var dogID: UUID
+    var date: Date
+    var pounds: Double
+
+    init(dogID: UUID, pounds: Double, date: Date = .now) {
+        self.id = UUID()
+        self.dogID = dogID
+        self.pounds = pounds
+        self.date = date
+    }
+}
+
 @Model
 final class Activity {
     @Attribute(.unique) var id: UUID

@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Charts
 
 struct DogsView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
@@ -21,6 +22,10 @@ struct DogsView: View {
             }
             .navigationTitle("Dogs")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingAdd = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Add a dog")
@@ -67,6 +72,8 @@ struct DogEditView: View {
     @State private var goal = 60.0
     @State private var loaded = false
     @State private var confirmDelete = false
+    @AppStorage(Units.key) private var metric = false
+    @Query(sort: \WeightEntry.date) private var allWeights: [WeightEntry]
 
     private var advice: GoalAdvice { Goals.suggestion(size: size, birthday: hasBirthday ? birthday : nil) }
 
@@ -78,7 +85,7 @@ struct DogEditView: View {
                 Picker("Size", selection: $size) {
                     ForEach(DogSize.allCases) { s in Text("\(s.title) (\(s.weightHint))").tag(s) }
                 }
-                Stepper("\(Int(weight)) lb", value: $weight, in: 2...250)
+                Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
                 TextField("Color (optional)", text: $color)
                 Toggle("Add birthday", isOn: $hasBirthday.animation())
                 if hasBirthday {
@@ -104,6 +111,9 @@ struct DogEditView: View {
                 .padding(.vertical, 4)
             } footer: {
                 Text("A general starting point based on size and age, not a rule. Your vet gets the final word, especially for puppies, seniors and dogs with health conditions.")
+            }
+            if let dog {
+                weightSection(dog)
             }
             if dog != nil {
                 Section {
@@ -133,6 +143,39 @@ struct DogEditView: View {
         .onChange(of: size) { _, _ in if dog == nil { goal = Double(advice.range.lowerBound) } }
     }
 
+    @ViewBuilder
+    private func weightSection(_ dog: Dog) -> some View {
+        let entries = allWeights.filter { $0.dogID == dog.id }
+        Section {
+            if entries.count >= 2 {
+                Chart(entries) { entry in
+                    LineMark(x: .value("Date", entry.date), y: .value("Weight", metric ? entry.pounds * 0.453592 : entry.pounds))
+                        .foregroundStyle(Color.lokiGold)
+                        .interpolationMethod(.catmullRom)
+                    PointMark(x: .value("Date", entry.date), y: .value("Weight", metric ? entry.pounds * 0.453592 : entry.pounds))
+                        .foregroundStyle(Color.lokiGold)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 120)
+                .accessibilityLabel("Weight over time")
+            }
+            ForEach(Array(entries.suffix(5).reversed())) { entry in
+                HStack {
+                    Text(entry.date, format: .dateTime.month(.abbreviated).day().year())
+                    Spacer()
+                    Text(Format.weight(entry.pounds, metric: metric)).fontWeight(.semibold)
+                }
+            }
+            if entries.isEmpty {
+                Text("Change the weight above and tap Save to start a history.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Weight history")
+        } footer: {
+            Text("A new weigh-in is saved whenever the weight changes. It's included in the vet report.")
+        }
+    }
+
     private func load() {
         guard !loaded else { return }
         loaded = true
@@ -159,6 +202,7 @@ struct DogEditView: View {
         target.color = color
         target.birthday = hasBirthday ? birthday : nil
         target.goalMinutes = Int(goal)
+        DataController.shared.logWeight(weight, for: target)
         DataController.shared.save()
         UserDefaults.standard.set(target.id.uuidString, forKey: Selection.key)
         dismiss()

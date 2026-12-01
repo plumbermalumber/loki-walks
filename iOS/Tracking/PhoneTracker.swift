@@ -1,0 +1,119 @@
+import Foundation
+import CoreLocation
+import Observation
+
+/// Tracks a walk, jog or play session with just the iPhone, for anyone without an Apple Watch.
+/// Distance comes from the phone's GPS and keeps counting with the screen off.
+@Observable
+final class PhoneTracker: NSObject, CLLocationManagerDelegate {
+    static let shared = PhoneTracker()
+
+    private(set) var kind: ActivityKind?
+    private(set) var dogIDs: [UUID] = []
+    private(set) var startDate: Date?
+    private(set) var distanceMeters: Double = 0
+    private(set) var isPaused = false
+    private(set) var authorization: CLAuthorizationStatus = .notDetermined
+
+    var isActive: Bool { kind != nil }
+    var locationDenied: Bool { authorization == .denied || authorization == .restricted }
+
+    private let manager = CLLocationManager()
+    private var accumulated: TimeInterval = 0
+    private var resumedAt: Date?
+    private var lastLocation: CLLocation?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.activityType = .fitness
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = 5
+        authorization = manager.authorizationStatus
+    }
+
+    /// Seconds spent moving, with pauses removed.
+    func elapsed(at now: Date = .now) -> TimeInterval {
+        accumulated + (resumedAt.map { now.timeIntervalSince($0) } ?? 0)
+    }
+
+    func start(_ kind: ActivityKind, dogIDs: [UUID]) {
+        self.kind = kind
+        self.dogIDs = dogIDs
+        startDate = .now
+        distanceMeters = 0
+        accumulated = 0
+        resumedAt = .now
+        isPaused = false
+        lastLocation = nil
+        if kind.tracksDistance { startLocation() }
+    }
+
+    func togglePause() {
+        guard isActive else { return }
+        if isPaused {
+            resumedAt = .now
+            isPaused = false
+            lastLocation = nil
+            if kind?.tracksDistance == true { startLocation() }
+        } else {
+            accumulated = elapsed()
+            resumedAt = nil
+            isPaused = true
+            manager.stopUpdatingLocation()
+        }
+    }
+
+    /// Stops tracking and returns the finished record (not yet saved).
+    func end(walker: String?) -> ActivityRecord? {
+        guard let kind, let startDate else { return nil }
+        let record = ActivityRecord(
+            dogIDs: dogIDs, kind: kind, start: startDate, end: .now,
+            activeSeconds: elapsed(), distanceMeters: distanceMeters,
+            source: .phone, walker: walker)
+        reset()
+        return record
+    }
+
+    func cancel() { reset() }
+
+    private func reset() {
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+        kind = nil
+        dogIDs = []
+        startDate = nil
+        distanceMeters = 0
+        accumulated = 0
+        resumedAt = nil
+        isPaused = false
+        lastLocation = nil
+    }
+
+    private func startLocation() {
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        manager.startUpdatingLocation()
+    }
+
+    // MARK: CLLocationManagerDelegate
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        for location in locations {
+            // Skip fuzzy fixes so GPS wobble doesn't add fake distance.
+            guard !isPaused, location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 25 else { continue }
+            if let last = lastLocation {
+                let step = location.distance(from: last)
+                if step < 100 { distanceMeters += step }
+            }
+            lastLocation = location
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        authorization = manager.authorizationStatus
+    }
+}

@@ -1,26 +1,30 @@
-# LOKI Walks (alpha 1)
+# LOKI Walks (alpha 2)
 
 Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom breaks.
 
-## What's in alpha 1
+## What's in it
 
 **Apple Watch**
 - One activity per screen. Turn the Digital Crown to move between Walk, Jog, Play and Bathroom.
-- Walk and Jog track time and GPS distance. Play tracks time.
+- Walk and Jog track time and distance (HealthKit, with the watch's own GPS as a backup). Play tracks time.
 - Bathroom is a one-tap Pee or Poop log.
 - Pause and resume. "Count for me too" saves the walk to your own Apple Health.
+- If the app closes mid-walk, the walk is picked back up.
+- Can be started from the iPhone ("Start on Apple Watch").
 - Animated reward when a session unlocks a badge.
 
 **iPhone**
+- Start a walk, jog or play session on the iPhone alone, with GPS distance (alpha 2).
 - Today: minutes vs. goal, the week's chart and today's log. Tap + to add something you forgot to track.
 - Catches walks and runs from Apple's Workout app and asks whether your dog came along.
 - Rewards: streak and 6 badges.
-- Dogs: profile and a size and age based goal suggestion.
-- Vet: 7, 30 or 90 day PDF report you can send anywhere.
+- Dogs: profile, goal suggestion by size and age, weight history (alpha 2).
+- Vet: 7, 30 or 90 day PDF report, now with weight history.
+- Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
 
-**Privacy:** everything stays on your iPhone and watch. No accounts, no servers, no analytics, no ads.
+**Privacy:** everything stays on your iPhone and watch. No accounts, no servers, no analytics, no ads, no AI.
 
-Not yet: partner sharing, packs, tracking from iPhone alone, multiple-page PDF, iCloud backup.
+Not yet: partner sharing (needs the paid Apple Developer Program for iCloud), packs.
 
 ## Build it
 
@@ -36,8 +40,17 @@ You need a Mac with Xcode, an iPhone and an Apple Watch.
    ```
 3. Open `LOKI.xcodeproj`.
 4. For both the **LOKI** and **LOKIWatch** targets, open Signing & Capabilities and pick your Team.
-   If Xcode says the bundle ID is taken, change `com.plumbermalumber.lokiwalks` in `project.yml`
-   (keep the watch one as the same ID plus `.watchkitapp`, and update `WKCompanionAppBundleIdentifier`), then run `xcodegen` again.
-5. Plug in your iPhone, choose the **LOKI** scheme and your iPhone, and press Run. The watch app installs with it.
+   You have to pick it again every time you run `xcodegen`.
+5. Plug in your iPhone, choose the **LOKI** scheme and your iPhone, and press Run.
 
-Run `xcodegen` again whenever files are added or `project.yml` changes.
+Run `xcodegen` again whenever you pull new code.
+
+## If the watch app won't install
+
+The watch must be paired with the Mac in Xcode first. On watchOS 27 this is done directly between the watch and the Mac:
+
+1. Turn off any VPN on the iPhone and Mac.
+2. In Xcode, open the devices window (click the run destination at the top, then **Manage Devices…**), then **+ → Pair Nearby Device…** and leave it open.
+3. On the watch: **Settings → Privacy & Security → Developer Mode**, turn it on, then open the paired devices option and wait for **Pair with [your Mac]**. Enter the code shown on the Mac.
+4. Some people only got this working with the iPhone turned off during pairing.
+5. If the iPhone and watch run a beta, use the matching Xcode beta.

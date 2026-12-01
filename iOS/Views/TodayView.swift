@@ -8,7 +8,10 @@ struct TodayView: View {
     @AppStorage(Selection.key) private var selectedID = ""
     @Environment(WorkoutImporter.self) private var importer
     @State private var showingAdd = false
+    @State private var showingStart = false
+    @State private var showingTracking = PhoneTracker.shared.isActive
     @State private var appeared = false
+    @AppStorage(Units.key) private var metric = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -30,6 +33,10 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         header
                         if let dog {
+                            Button { showingStart = true } label: {
+                                Label("Start a walk", systemImage: "play.fill")
+                            }
+                            .buttonStyle(TintedButtonStyle())
                             ForEach(importer.candidates) { candidate in
                                 ImportCard(candidate: candidate, dogs: dogs, defaultDog: dog)
                             }
@@ -52,6 +59,12 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 NavigationStack { AddActivityView(preselected: dog) }
+            }
+            .sheet(isPresented: $showingStart) {
+                NavigationStack { StartTrackingView { showingTracking = true } }
+            }
+            .fullScreenCover(isPresented: $showingTracking) {
+                TrackingFlowView { showingTracking = false }
             }
             .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
         }
@@ -174,7 +187,7 @@ struct TodayView: View {
                     .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 8)
             }
             ForEach(todayActivities) { activity in
-                ActivityRow(activity: activity)
+                ActivityRow(activity: activity, metric: metric)
                     .contextMenu {
                         Button(role: .destructive) { DataController.shared.delete(activity) } label: {
                             Label("Delete", systemImage: "trash")
@@ -196,6 +209,7 @@ struct DayMinutes: Identifiable {
 
 struct ActivityRow: View {
     let activity: Activity
+    var metric = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -221,9 +235,10 @@ struct ActivityRow: View {
             return activity.record.bathroom?.title ?? "Bathroom"
         }
         var parts = [Format.minutes(activity.activeSeconds)]
-        if activity.kind.tracksDistance, activity.distanceMeters > 0 { parts.append("\(Format.miles(activity.distanceMeters)) mi") }
+        if activity.kind.tracksDistance, activity.distanceMeters > 0 { parts.append(Format.distance(activity.distanceMeters, metric: metric)) }
         if let walker = activity.walker { parts.append("by \(walker)") }
         if activity.record.source == .workoutApp { parts.append("from Workout app") }
+        if activity.record.source == .phone { parts.append("iPhone") }
         return parts.joined(separator: " · ")
     }
 }
@@ -234,13 +249,14 @@ struct ImportCard: View {
     let dogs: [Dog]
     let defaultDog: Dog
     @Environment(WorkoutImporter.self) private var importer
+    @AppStorage(Units.key) private var metric = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("FROM YOUR WORKOUT APP").font(.caption2.weight(.bold)).tracking(1.5).foregroundStyle(.secondary)
             Text("\(candidate.kind == .jog ? "Run" : "Walk") at \(candidate.start.formatted(date: .omitted, time: .shortened))")
                 .font(.headline)
-            Text("\(Format.minutes(candidate.activeSeconds)) · \(Format.miles(candidate.distanceMeters)) mi")
+            Text("\(Format.minutes(candidate.activeSeconds)) · \(Format.distance(candidate.distanceMeters, metric: metric))")
                 .font(.subheadline).foregroundStyle(.secondary)
             Text("Was \(dogs.count > 1 ? "a dog" : defaultDog.name) with you?").font(.title3.weight(.bold))
             HStack(spacing: 10) {

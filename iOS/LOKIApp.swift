@@ -25,6 +25,7 @@ struct LOKIApp: App {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             PhoneSync.shared.pushSnapshot()
+            Reminders.reschedule()
             Task { await importer.refresh() }
         }
     }

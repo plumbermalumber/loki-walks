@@ -1,15 +1,36 @@
 import SwiftUI
+import HealthKit
+import WatchKit
+
+/// Lets the iPhone start a walk on the watch, and picks a walk back up if the app was closed mid-walk.
+final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() {
+        WatchModel.shared.activate()
+    }
+
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        let kind = WorkoutManager.kind(for: workoutConfiguration.activityType)
+        DispatchQueue.main.async {
+            guard !WatchModel.shared.workout.isActive else { return }
+            WatchModel.shared.start(kind)
+        }
+    }
+
+    func handleActiveWorkoutRecovery() {
+        WatchModel.shared.workout.recover()
+    }
+}
 
 @main
 struct LOKIWatchApp: App {
-    @State private var model = WatchModel()
+    @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
+    @State private var model = WatchModel.shared
 
     var body: some Scene {
         WindowGroup {
             WatchRootView()
                 .environment(model)
                 .task {
-                    model.activate()
                     await model.workout.requestAuthorization()
                 }
         }

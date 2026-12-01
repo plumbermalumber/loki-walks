@@ -15,6 +15,8 @@ struct AddActivityView: View {
     @State private var bathroom: BathroomType = .pee
     @State private var selectedDogs: Set<UUID> = []
     @State private var walker = ""
+    @AppStorage(Units.key) private var metric = false
+    @AppStorage("walkerName") private var defaultWalker = ""
 
     var body: some View {
         Form {
@@ -31,7 +33,7 @@ struct AddActivityView: View {
                 } else {
                     Stepper("\(Int(minutes)) min", value: $minutes, in: 1...240, step: 1)
                     if kind.tracksDistance {
-                        Stepper(String(format: "%.1f mi", miles), value: $miles, in: 0...20, step: 0.1)
+                        Stepper(String(format: "%.1f \(Format.distanceUnit(metric: metric))", miles), value: $miles, in: 0...30, step: 0.1)
                     }
                 }
             }
@@ -54,7 +56,10 @@ struct AddActivityView: View {
                 Button("Save") { save() }.disabled(selectedDogs.isEmpty)
             }
         }
-        .onAppear { if let preselected { selectedDogs = [preselected.id] } }
+        .onAppear {
+            if let preselected { selectedDogs = [preselected.id] }
+            if walker.isEmpty { walker = defaultWalker }
+        }
     }
 
     private func save() {
@@ -62,7 +67,7 @@ struct AddActivityView: View {
         let record = ActivityRecord(
             dogIDs: Array(selectedDogs), kind: kind, start: start, end: start.addingTimeInterval(seconds),
             activeSeconds: seconds,
-            distanceMeters: kind.tracksDistance ? miles * RewardEngine.metersPerMile : 0,
+            distanceMeters: kind.tracksDistance ? miles * (metric ? 1000 : RewardEngine.metersPerMile) : 0,
             bathroom: kind == .bathroom ? bathroom : nil,
             source: .manual,
             walker: walker.trimmingCharacters(in: .whitespaces).isEmpty ? nil : walker)

@@ -10,7 +10,9 @@ struct VetView: View {
     @State private var includeProfile = true
     @State private var includeActivity = true
     @State private var includeBathroom = true
+    @State private var includeWeight = true
     @State private var pdfURL: URL?
+    @AppStorage(Units.key) private var metric = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -35,6 +37,8 @@ struct VetView: View {
                             Toggle("Walks, jogs and play", isOn: $includeActivity).padding(.vertical, 8)
                             Divider().overlay(.white.opacity(0.08))
                             Toggle("Bathroom log", isOn: $includeBathroom).padding(.vertical, 8)
+                            Divider().overlay(.white.opacity(0.08))
+                            Toggle("Weight history", isOn: $includeWeight).padding(.vertical, 8)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 4)
                         .glassCard()
@@ -63,7 +67,7 @@ struct VetView: View {
     }
 
     private var settingsKey: String {
-        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(activities.count)"
+        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(metric)-\(activities.count)"
     }
 
     private func report(_ dog: Dog) -> VetReport {
@@ -72,7 +76,9 @@ struct VetView: View {
         return VetReport(
             name: dog.name, breed: dog.breed, size: dog.size, weightLb: dog.weightLb,
             birthday: dog.birthday, goal: dog.goalMinutes, since: since, days: days, records: records,
-            includeProfile: includeProfile, includeActivity: includeActivity, includeBathroom: includeBathroom)
+            includeProfile: includeProfile, includeActivity: includeActivity, includeBathroom: includeBathroom,
+            includeWeight: includeWeight, weights: DataController.shared.weights(for: dog.id).map { (date: $0.date, pounds: $0.pounds) },
+            metric: metric)
     }
 
     @MainActor
@@ -107,6 +113,9 @@ struct VetReport: View {
     let includeProfile: Bool
     let includeActivity: Bool
     let includeBathroom: Bool
+    let includeWeight: Bool
+    let weights: [(date: Date, pounds: Double)]
+    let metric: Bool
 
     private var timed: [ActivityRecord] { records.filter { $0.kind.isTimed } }
     private var bathroom: [ActivityRecord] { records.filter { $0.kind == .bathroom } }
@@ -136,12 +145,24 @@ struct VetReport: View {
                 if includeActivity {
                     stat("\(dailyMinutes.reduce(0, +) / max(1, days)) min", "Avg active per day")
                     stat("\(dailyMinutes.filter { $0 >= goal }.count) of \(days)", "Days goal met")
-                    stat(String(format: "%.1f mi", timed.reduce(0) { $0 + $1.miles }), "Total distance")
+                    stat(Format.distance(timed.reduce(0) { $0 + $1.distanceMeters }, metric: metric), "Total distance")
                     stat("\(timed.count)", "Sessions (walk \(count(.walk)), jog \(count(.jog)), play \(count(.play)))")
                 }
                 if includeBathroom {
                     stat(String(format: "%.1f per day", Double(bathroom.count) / Double(max(1, days))), "Bathroom trips")
                     stat("\(bathroom.filter { $0.bathroom == .pee }.count) / \(bathroom.filter { $0.bathroom == .poop }.count)", "Pee / poop")
+                }
+            }
+
+            if includeWeight, let first = weights.first, let last = weights.last {
+                Text("Weight").font(.system(size: 13, weight: .bold)).padding(.top, 4)
+                Text(weightLine(first: first.pounds, last: last.pounds, since: first.date))
+                    .font(.system(size: 11))
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(weights.suffix(8).enumerated()), id: \.offset) { _, w in
+                        Text("\(w.date.formatted(date: .abbreviated, time: .omitted))  \(Format.weight(w.pounds, metric: metric))")
+                            .font(.system(size: 10, design: .monospaced))
+                    }
                 }
             }
 
@@ -157,7 +178,7 @@ struct VetReport: View {
                 }
             }
 
-            Text("Tracked with LOKI on Apple Watch and iPhone. Distances come from the owner's watch GPS. Goals are general guidance, not veterinary advice.")
+            Text("Tracked with LOKI on Apple Watch and iPhone. Distances come from GPS on the owner's Apple Watch or iPhone. Goals are general guidance, not veterinary advice.")
                 .font(.system(size: 9)).foregroundStyle(.gray).padding(.top, 6)
         }
         .padding(32)
@@ -171,12 +192,19 @@ struct VetReport: View {
         var parts: [String] = []
         if !breed.isEmpty { parts.append(breed) }
         parts.append(size.title)
-        parts.append("\(Int(weightLb)) lb")
+        parts.append(Format.weight(weightLb, metric: metric))
         if let months = Goals.ageInMonths(birthday: birthday) {
             parts.append(months < 12 ? "\(months) months" : "\(months / 12) yrs")
         }
         parts.append("Goal \(goal) min a day")
         return parts.joined(separator: " · ")
+    }
+
+    private func weightLine(first: Double, last: Double, since: Date) -> String {
+        let change = last - first
+        let sign = change > 0 ? "+" : (change < 0 ? "-" : "")
+        let amount = Format.weight(abs(change), metric: metric)
+        return "Now \(Format.weight(last, metric: metric)). Change since \(since.formatted(date: .abbreviated, time: .omitted)): \(sign)\(amount)."
     }
 
     private func count(_ kind: ActivityKind) -> Int { records.filter { $0.kind == kind }.count }
@@ -188,7 +216,7 @@ struct VetReport: View {
             .map { r in
                 let when = r.start.formatted(.dateTime.month(.abbreviated).day().hour().minute())
                 if r.kind == .bathroom { return "\(when)  Bathroom  \(r.bathroom?.title ?? "")" }
-                let dist = r.kind.tracksDistance ? String(format: "  %.2f mi", r.miles) : ""
+                let dist = r.kind.tracksDistance ? "  " + Format.distance(r.distanceMeters, metric: metric) : ""
                 return "\(when)  \(r.kind.title)  \(r.minutes) min\(dist)"
             }
     }
