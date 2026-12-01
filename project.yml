@@ -33,6 +33,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
@@ -72,6 +73,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
+        ITSAppUsesNonExemptEncryption: false
         WKCompanionAppBundleIdentifier: com.plumbermalumber.lokiwalks
         WKBackgroundModes: [workout-processing]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your watch and iPhone.
