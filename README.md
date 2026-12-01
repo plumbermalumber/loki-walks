@@ -8,7 +8,7 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - One activity per screen. Turn the Digital Crown to move between Walk, Pee & Poop, Play and Jog.
 - Walk and Jog track time and distance (HealthKit, with the watch's own GPS as a backup). Play tracks time.
 - Bathroom is a one-tap Pee or Poop log.
-- Live walk screen: round buttons for pee, poop, a screen light (steady or flashing), the recall sound, pause and end.
+- Live walk screen: round buttons for pee, poop, the recall sound, pause and end.
 - Summary closes itself after 10 seconds (or tap anywhere).
 - Pause and resume. "Count for me too" saves the walk to your own Apple Health.
 - If the app closes mid-walk, the walk is picked back up.
