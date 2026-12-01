@@ -29,12 +29,12 @@ extension ActivityKind {
 extension Badge {
     var color: Color {
         switch self {
-        case .firstMile: return .lokiMint
-        case .streak5: return .lokiPeach
-        case .earlyBird: return .lokiButter
-        case .fetchMarathon: return .lokiSky
-        case .nightPatrol: return .lokiLilac
-        case .hundredMiles: return .lokiGold
+        case .firstSteps, .firstMile, .streak3, .scenicRoute, .packLeader: return .lokiMint
+        case .zoomies, .streak5, .goldenHour, .doubleFeature: return .lokiPeach
+        case .earlyBird, .lunchBreak, .newLeash, .weekendWarrior: return .lokiButter
+        case .tenMiles, .fetchMarathon, .proFetcher, .streak7: return .lokiSky
+        case .nightPatrol, .numberTwo, .multitasker, .scoopTroop: return .lokiLilac
+        case .fiftyMiles, .hundredMiles, .streak30, .centurion: return .lokiGold
         }
     }
 }

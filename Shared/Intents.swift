@@ -116,7 +116,7 @@ struct LogBathroomIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let text = try logBathroomForSiri(type.type, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        let text = try logBathroomForSiri(type.type, dog: dog, needsDog: { $dog.needsValueError("Which dog?") })
         return .result(dialog: dialog(text))
     }
 }
@@ -131,7 +131,7 @@ struct LogPoopIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let text = try logBathroomForSiri(.poop, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        let text = try logBathroomForSiri(.poop, dog: dog, needsDog: { $dog.needsValueError("Which dog?") })
         return .result(dialog: dialog(text))
     }
 }
@@ -146,7 +146,7 @@ struct LogPeeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let text = try logBathroomForSiri(.pee, dog: dog, needsDog: { try $dog.needsValueError("Which dog?") })
+        let text = try logBathroomForSiri(.pee, dog: dog, needsDog: { $dog.needsValueError("Which dog?") })
         return .result(dialog: dialog(text))
     }
 }
