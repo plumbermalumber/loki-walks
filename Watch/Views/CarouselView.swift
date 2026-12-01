@@ -26,7 +26,6 @@ struct CarouselView: View {
                 }
             }
             .sheet(isPresented: $showingDogs) { DogPickerView() }
-            .overlay(alignment: .bottom) { ToastView() }
         }
     }
 }

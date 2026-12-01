@@ -103,6 +103,7 @@ struct TrackingFlowView: View {
 
     @State private var tracker = PhoneTracker.shared
     @State private var summary: PhoneSummary?
+    @State private var toast: String?
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
 
@@ -154,6 +155,22 @@ struct TrackingFlowView: View {
                     }
                 }
                 Spacer()
+                HStack(spacing: 12) {
+                    ForEach(BathroomType.allCases) { type in
+                        Button {
+                            DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
+                            withAnimation { toast = Quips.bathroom(type) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { withAnimation { toast = nil } }
+                        } label: {
+                            Label(type.title, systemImage: type == .pee ? "drop.fill" : "leaf.fill")
+                        }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+                    }
+                }
+                if let toast {
+                    Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(Color.lokiLilac)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 HStack(spacing: 12) {
                     Button(paused ? "Resume" : "Pause") { tracker.togglePause() }
                         .buttonStyle(TintedButtonStyle(tint: .lokiButter))

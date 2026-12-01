@@ -49,6 +49,21 @@ final class DataController {
         return reward
     }
 
+    /// The dog the iPhone is showing, or the first dog.
+    func defaultDogIDs() -> [UUID] {
+        let all = dogs()
+        let selected = UserDefaults.standard.string(forKey: Selection.key) ?? ""
+        if let dog = all.first(where: { $0.id.uuidString == selected }) ?? all.first { return [dog.id] }
+        return []
+    }
+
+    func logBathroom(_ type: BathroomType, dogIDs: [UUID]) {
+        let now = Date()
+        let name = UserDefaults.standard.string(forKey: "walkerName") ?? ""
+        insert(ActivityRecord(dogIDs: dogIDs, kind: .bathroom, start: now, end: now, activeSeconds: 0,
+                              bathroom: type, source: .phone, walker: name.isEmpty ? nil : name))
+    }
+
     func delete(_ activity: Activity) {
         context.delete(activity)
         save()

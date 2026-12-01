@@ -10,6 +10,7 @@ struct TodayView: View {
     @State private var showingAdd = false
     @State private var showingStart = false
     @State private var showingTracking = PhoneTracker.shared.isActive
+    @State private var tracker = PhoneTracker.shared
     @State private var appeared = false
     @AppStorage(Units.key) private var metric = false
 
@@ -66,6 +67,8 @@ struct TodayView: View {
             .fullScreenCover(isPresented: $showingTracking) {
                 TrackingFlowView { showingTracking = false }
             }
+            // A walk started by Siri opens the live screen too.
+            .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
             .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
         }
     }
