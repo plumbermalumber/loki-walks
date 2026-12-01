@@ -68,6 +68,19 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                Button { RecallSound.shared.play() } label: {
+                    Label("Play recall sound", systemImage: "speaker.wave.2.fill")
+                }
+                NavigationLink { RecallGuideView() } label: {
+                    Label("How to train your dog to come to it", systemImage: "graduationcap.fill")
+                }
+            } header: {
+                Text("Recall sound")
+            } footer: {
+                Text("One consistent sound that means \"come back for a treat\". It's also on the live walk screen on your watch and iPhone.")
+            }
+
             Section("About exercise goals") {
                 Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
             }
@@ -126,5 +139,35 @@ enum FeatureFlags {
         parts.path = supportEmail
         parts.queryItems = [URLQueryItem(name: "subject", value: "\(subject) (v\(version))")]
         return parts.url
+    }
+}
+
+struct RecallGuideView: View {
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(RecallGuide.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.headline)
+                            .foregroundStyle(Color.lokiSky)
+                            .frame(width: 28, height: 28)
+                            .background(Color.lokiSky.opacity(0.16), in: Circle())
+                        Text(step).font(.subheadline)
+                    }
+                    .padding(.vertical, 4)
+                }
+            } footer: {
+                Text(RecallGuide.caveat)
+            }
+            Section {
+                Button { RecallSound.shared.play() } label: {
+                    Label("Play the sound", systemImage: "speaker.wave.2.fill")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
+        .navigationTitle("Recall training")
     }
 }

@@ -32,7 +32,7 @@ final class Dog {
         set { sizeRaw = newValue.rawValue }
     }
 
-    var info: DogInfo { DogInfo(id: id, name: name, goalMinutes: goalMinutes) }
+    var info: DogInfo { DogInfo(id: id, name: name, goalMinutes: goalMinutes, birthday: birthday) }
 
     var advice: GoalAdvice { Goals.suggestion(size: size, birthday: birthday) }
 }

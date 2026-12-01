@@ -42,6 +42,7 @@ struct TodayView: View {
                             ForEach(importer.candidates) { candidate in
                                 ImportCard(candidate: candidate, dogs: dogs, defaultDog: dog)
                             }
+                            if let card = birthdayCard(dog) { card }
                             heroCard(dog)
                             weekCard(dog)
                             logCard
@@ -76,6 +77,39 @@ struct TodayView: View {
             .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
             .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
         }
+    }
+
+    private func birthdayCard(_ dog: Dog) -> AnyView? {
+        guard let birthday = dog.birthday else { return nil }
+        let cal = Calendar.current
+        let b = cal.dateComponents([.month, .day], from: birthday)
+        let t = cal.dateComponents([.month, .day], from: .now)
+        guard b.month == t.month, b.day == t.day else { return nil }
+        let years = cal.dateComponents([.year], from: birthday, to: .now).year ?? 0
+        let cake = Image(systemName: "birthday.cake.fill")
+            .font(.title)
+            .foregroundStyle(Color.lokiButter)
+        return AnyView(
+            HStack(spacing: 14) {
+                Group {
+                    // A repeating bounce needs iOS 18; iOS 17 gets a repeating pulse instead.
+                    if #available(iOS 18.0, *) {
+                        cake.symbolEffect(.bounce, options: .repeating.speed(0.5))
+                    } else {
+                        cake.symbolEffect(.pulse, options: .repeating.speed(0.5))
+                    }
+                }
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Happy birthday, \(dog.name)!").font(.headline)
+                    Text(years > 0 ? "\(years) today. Extra sniffs are mandatory." : "Extra sniffs are mandatory.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(16)
+            .glassCard(radius: 24)
+        )
     }
 
     private var header: some View {

@@ -87,11 +87,18 @@ struct DogEditView: View {
                 }
                 Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
                 TextField("Color (optional)", text: $color)
+            }
+            Section {
                 Toggle("Add birthday", isOn: $hasBirthday.animation())
                 if hasBirthday {
                     DatePicker("Birthday", selection: $birthday, in: ...Date.now, displayedComponents: .date)
                 }
+            } header: {
+                Label("Birthday", systemImage: "birthday.cake.fill")
+            } footer: {
+                Text("On the day, LOKI says happy birthday, and any walk, jog or play earns the Birthday Zoomies badge. Not sure of the exact date? An adoption day works too.")
             }
+
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {

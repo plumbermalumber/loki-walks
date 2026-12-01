@@ -9,7 +9,8 @@ struct CarouselView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                ForEach(ActivityKind.allCases) { kind in
+                // Order: Walk, Pee & Poop, Play, Jog.
+                ForEach([ActivityKind.walk, .bathroom, .play, .jog]) { kind in
                     ActivityPage(kind: kind)
                         .tag(kind)
                 }

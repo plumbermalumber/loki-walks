@@ -4,24 +4,37 @@ import Foundation
 /// and none of them reward overdoing it. Each day's goal counts once.
 enum Badge: String, Codable, CaseIterable, Identifiable {
     // Getting started
-    case firstSteps, zoomies, numberTwo
+    case firstSteps, zoomies, gameOn, numberTwo
     // Distance
     case firstMile, tenMiles, fiftyMiles, hundredMiles
-    // Streaks
-    case streak3, streak5, streak7, streak30
-    // Time of day and calendar
-    case earlyBird, lunchBreak, goldenHour, nightPatrol, weekendWarrior, newLeash
+    // Goal streaks
+    case streak3, streak5, streak7, streak30, perfectWeek, perfectMonth
+    // Logging habits
+    case pupparazzi, dearDiary, clockwork
+    // Time of day
+    case earlyBird, lunchBreak, goldenHour, nightPatrol
     // Sessions
-    case scenicRoute, doubleFeature, packLeader, fetchMarathon, proFetcher, centurion
+    case scenicRoute, doubleFeature, weekendWarrior, varietyPack, packLeader, fetchMarathon, proFetcher, centurion
     // Bathroom
-    case multitasker, scoopTroop
+    case multitasker, hydrantHistorian, scoopTroop
+    // Special days
+    case birthday, newLeash, puppyLove, petDay, earthDay, dogDay, halloween, thanksgiving, christmas
 
     var id: String { rawValue }
+
+    /// Limited to one day a year, like Apple's limited edition awards.
+    var isSpecialDay: Bool {
+        switch self {
+        case .birthday, .newLeash, .puppyLove, .petDay, .earthDay, .dogDay, .halloween, .thanksgiving, .christmas: return true
+        default: return false
+        }
+    }
 
     var title: String {
         switch self {
         case .firstSteps: return "Leash Day One"
         case .zoomies: return "Zoomies Unlocked"
+        case .gameOn: return "Game On"
         case .numberTwo: return "Number Two, Logged"
         case .firstMile: return "First Mile Club"
         case .tenMiles: return "Ten Mile Tail"
@@ -31,20 +44,35 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .streak5: return "5 Day Streak"
         case .streak7: return "Week of Woofs"
         case .streak30: return "Creature of Habit"
+        case .perfectWeek: return "Perfect Week"
+        case .perfectMonth: return "Perfect Month"
+        case .pupparazzi: return "Pupparazzi"
+        case .dearDiary: return "Dear Dog Diary"
+        case .clockwork: return "Regular as Clockwork"
         case .earlyBird: return "Early Bird"
         case .lunchBreak: return "Lunch Break Legend"
         case .goldenHour: return "Golden Hour"
         case .nightPatrol: return "Night Patrol"
-        case .weekendWarrior: return "Weekend Warrior"
-        case .newLeash: return "New Leash on Life"
         case .scenicRoute: return "The Scenic Route"
         case .doubleFeature: return "Double Feature"
+        case .weekendWarrior: return "Weekend Warrior"
+        case .varietyPack: return "Variety Pack"
         case .packLeader: return "Pack Leader"
         case .fetchMarathon: return "Fetch Marathon"
         case .proFetcher: return "Professional Fetcher"
         case .centurion: return "Century of Strolls"
         case .multitasker: return "Multitasker"
+        case .hydrantHistorian: return "Hydrant Historian"
         case .scoopTroop: return "The Scoop Troop"
+        case .birthday: return "Birthday Zoomies"
+        case .newLeash: return "New Leash on Life"
+        case .puppyLove: return "Puppy Love"
+        case .petDay: return "Pet Day Parade"
+        case .earthDay: return "Earth Day Explorer"
+        case .dogDay: return "National Dog Day"
+        case .halloween: return "Boo-tiful Walk"
+        case .thanksgiving: return "Gobble Gobble Stroll"
+        case .christmas: return "Jingle Paws"
         }
     }
 
@@ -53,6 +81,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .firstSteps: return "The first of many sniffs. Officially a LOKI dog."
         case .zoomies: return "First jog. The leash has never moved this fast."
+        case .gameOn: return "First play session. Fun has been officially logged."
         case .numberTwo: return "First poop logged. A proud, if slightly odd, milestone."
         case .firstMile: return "One mile down. Zero complaints filed."
         case .tenMiles: return "Ten miles. That's a lot of wags per mile."
@@ -60,22 +89,37 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .hundredMiles: return "100 miles. Every fire hydrant in town knows your name."
         case .streak3: return "Three days in a row. A pattern is forming."
         case .streak5: return "Consistency is a treat. Literally, give one."
-        case .streak7: return "A whole week. The leash knows the drill now."
+        case .streak7: return "Seven days straight. The leash knows the drill now."
         case .streak30: return "30 days straight. You're basically a sundial with a dog."
+        case .perfectWeek: return "Goal hit every day, Monday to Sunday. Chef's kiss. Dog's lick."
+        case .perfectMonth: return "Every single day of the month. Somebody frame this."
+        case .pupparazzi: return "Something logged 7 days in a row. Every moment, documented."
+        case .dearDiary: return "30 days of logging. This dog has a better journal than you."
+        case .clockwork: return "A poop logged 7 days running. Very regular. Very proud."
         case .earlyBird: return "Out before 7 AM. The squirrels never saw it coming."
         case .lunchBreak: return "A midday walk. Emails can wait. Squirrels can't."
         case .goldenHour: return "A sunset stroll. Very cinematic. Very sniffy."
         case .nightPatrol: return "A walk after 9 PM. The neighborhood is secure."
-        case .weekendWarrior: return "Saturday and Sunday walks. Weekends are for the dogs."
-        case .newLeash: return "A New Year's Day walk. Resolution: more sniffs."
         case .scenicRoute: return "An hour-long walk. Every bush has been thoroughly reviewed."
         case .doubleFeature: return "Two walks in one day. The sequel was even better."
-        case .packLeader: return "Walking more than one dog. Leash juggling: expert."
+        case .weekendWarrior: return "Saturday and Sunday walks. Weekends are for the dogs."
+        case .varietyPack: return "A walk, a jog and a play session in one week. Range!"
+        case .packLeader: return "More than one dog at once. Leash juggling: expert."
         case .fetchMarathon: return "30 minutes of play. Your arm: tired. The dog: unbothered."
         case .proFetcher: return "25 play sessions. The ball has asked for a vacation."
         case .centurion: return "100 walks. Your shoes would like a word."
         case .multitasker: return "Logged a poop mid-walk without missing a step."
+        case .hydrantHistorian: return "50 pees logged. Every tree has been notified."
         case .scoopTroop: return "100 bathroom breaks logged. You are the scoop."
+        case .birthday: return "Out on their birthday. Another trip around the sun, with extra sniffs."
+        case .newLeash: return "A New Year's Day walk. Resolution: more sniffs."
+        case .puppyLove: return "A Valentine's Day outing. Best date ever, honestly."
+        case .petDay: return "Out and about on National Pet Day. A celebrity sighting."
+        case .earthDay: return "An Earth Day walk. Leave only paw prints."
+        case .dogDay: return "Out on National Dog Day. Their holiday, their rules."
+        case .halloween: return "A Halloween walk. Spooky season, sniffy reason."
+        case .thanksgiving: return "A Thanksgiving stroll. Thankful for walks (and dropped turkey)."
+        case .christmas: return "A Christmas Day outing. Best present: you, a leash, and time."
         }
     }
 
@@ -83,6 +127,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .firstSteps: return "Track your first walk, jog or play session."
         case .zoomies: return "Go for your first jog."
+        case .gameOn: return "Log your first play session."
         case .numberTwo: return "Log your first poop."
         case .firstMile: return "Walk or jog 1 mile in total."
         case .tenMiles: return "Walk or jog 10 miles in total."
@@ -92,20 +137,35 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .streak5: return "Hit the daily goal 5 days in a row."
         case .streak7: return "Hit the daily goal 7 days in a row."
         case .streak30: return "Hit the daily goal 30 days in a row."
+        case .perfectWeek: return "Hit the daily goal every day from Monday to Sunday."
+        case .perfectMonth: return "Hit the daily goal every day of a calendar month."
+        case .pupparazzi: return "Log anything 7 days in a row."
+        case .dearDiary: return "Log anything 30 days in a row."
+        case .clockwork: return "Log a poop 7 days in a row."
         case .earlyBird: return "Start a walk or jog before 7 AM."
         case .lunchBreak: return "Start a walk between 11:30 AM and 1:30 PM."
         case .goldenHour: return "Start a walk or jog between 5 and 7 PM."
         case .nightPatrol: return "Start a walk or jog after 9 PM. Reflective collar recommended."
-        case .weekendWarrior: return "Walk on both Saturday and Sunday of the same weekend."
-        case .newLeash: return "Walk or jog on January 1."
         case .scenicRoute: return "Take a walk of 60 minutes or more."
         case .doubleFeature: return "Take two walks in one day."
+        case .weekendWarrior: return "Walk on both Saturday and Sunday of the same weekend."
+        case .varietyPack: return "Walk, jog and play in the same week (Monday to Sunday)."
         case .packLeader: return "Track a session with two or more dogs."
         case .fetchMarathon: return "Play for 30 minutes in one session."
         case .proFetcher: return "Log 25 play sessions."
         case .centurion: return "Take 100 walks."
         case .multitasker: return "Log a poop during a walk or jog."
+        case .hydrantHistorian: return "Log 50 pees."
         case .scoopTroop: return "Log 100 bathroom breaks."
+        case .birthday: return "Walk, jog or play on your dog's birthday. Add it in their profile."
+        case .newLeash: return "Walk, jog or play on January 1."
+        case .puppyLove: return "Walk, jog or play on February 14."
+        case .petDay: return "Walk, jog or play on National Pet Day, April 11."
+        case .earthDay: return "Walk, jog or play on Earth Day, April 22."
+        case .dogDay: return "Walk, jog or play on National Dog Day, August 26."
+        case .halloween: return "Walk, jog or play on October 31."
+        case .thanksgiving: return "Walk, jog or play on Thanksgiving Day."
+        case .christmas: return "Walk, jog or play on December 25."
         }
     }
 
@@ -113,6 +173,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .firstSteps: return "pawprint.fill"
         case .zoomies: return "hare.fill"
+        case .gameOn: return "gamecontroller.fill"
         case .numberTwo: return "checkmark.seal.fill"
         case .firstMile: return "flag.fill"
         case .tenMiles: return "map.fill"
@@ -122,20 +183,35 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .streak5: return "flame.fill"
         case .streak7: return "calendar"
         case .streak30: return "sun.max.fill"
+        case .perfectWeek: return "star.circle.fill"
+        case .perfectMonth: return "crown.fill"
+        case .pupparazzi: return "camera.fill"
+        case .dearDiary: return "book.closed.fill"
+        case .clockwork: return "clock.fill"
         case .earlyBird: return "sunrise.fill"
         case .lunchBreak: return "fork.knife"
         case .goldenHour: return "sunset.fill"
         case .nightPatrol: return "moon.stars.fill"
-        case .weekendWarrior: return "sparkles"
-        case .newLeash: return "party.popper.fill"
         case .scenicRoute: return "leaf.fill"
         case .doubleFeature: return "film.fill"
+        case .weekendWarrior: return "sparkles"
+        case .varietyPack: return "square.grid.3x3.fill"
         case .packLeader: return "pawprint.circle.fill"
         case .fetchMarathon: return "tennisball.fill"
         case .proFetcher: return "trophy.fill"
         case .centurion: return "shoeprints.fill"
         case .multitasker: return "wand.and.stars"
+        case .hydrantHistorian: return "drop.circle.fill"
         case .scoopTroop: return "bag.fill"
+        case .birthday: return "birthday.cake.fill"
+        case .newLeash: return "party.popper.fill"
+        case .puppyLove: return "heart.fill"
+        case .petDay: return "star.fill"
+        case .earthDay: return "globe.americas.fill"
+        case .dogDay: return "medal.fill"
+        case .halloween: return "moon.haze.fill"
+        case .thanksgiving: return "leaf.circle.fill"
+        case .christmas: return "gift.fill"
         }
     }
 }
@@ -177,19 +253,44 @@ enum RewardEngine {
         calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
     }
 
+    /// The special day a date falls on, if any.
+    static func specialDay(_ date: Date, birthday: Date?, calendar: Calendar = .current) -> Badge? {
+        let parts = calendar.dateComponents([.month, .day, .weekday], from: date)
+        guard let month = parts.month, let day = parts.day else { return nil }
+        if let birthday {
+            let b = calendar.dateComponents([.month, .day], from: birthday)
+            if b.month == month, b.day == day { return .birthday }
+        }
+        switch (month, day) {
+        case (1, 1): return .newLeash
+        case (2, 14): return .puppyLove
+        case (4, 11): return .petDay
+        case (4, 22): return .earthDay
+        case (8, 26): return .dogDay
+        case (10, 31): return .halloween
+        case (12, 25): return .christmas
+        default: break
+        }
+        // Thanksgiving (US): the fourth Thursday of November.
+        if month == 11, parts.weekday == 5, (22...28).contains(day) { return .thanksgiving }
+        return nil
+    }
+
     /// Badges a single record earns by itself, whatever came before it.
-    private static func momentBadges(_ r: ActivityRecord, calendar: Calendar) -> [Badge] {
+    private static func momentBadges(_ r: ActivityRecord, birthday: Date?, calendar: Calendar) -> [Badge] {
         var found: [Badge] = []
         let minute = minuteOfDay(r.start, calendar)
         if r.kind.isTimed { found.append(.firstSteps) }
         if r.kind == .jog { found.append(.zoomies) }
+        if r.kind == .play { found.append(.gameOn) }
         if r.kind == .bathroom, r.bathroom == .poop { found.append(.numberTwo) }
         if r.kind.tracksDistance {
             if minute < 7 * 60 { found.append(.earlyBird) }
             if minute >= 17 * 60, minute < 19 * 60 { found.append(.goldenHour) }
             if minute >= 21 * 60 { found.append(.nightPatrol) }
-            let parts = calendar.dateComponents([.month, .day], from: r.start)
-            if parts.month == 1, parts.day == 1 { found.append(.newLeash) }
+        }
+        if r.kind.isTimed, let special = specialDay(r.start, birthday: birthday, calendar: calendar) {
+            found.append(special)
         }
         if r.kind == .walk {
             if minute >= 11 * 60 + 30, minute < 13 * 60 + 30 { found.append(.lunchBreak) }
@@ -201,18 +302,31 @@ enum RewardEngine {
     }
 
     /// Every badge earned so far by one dog's records, with the date it was earned.
-    static func earned(in records: [ActivityRecord], goal: Int, now: Date = .now, calendar: Calendar = .current) -> [Badge: Date] {
+    /// Special-day badges can be earned once, ever (the date shown is the first time).
+    static func earned(in records: [ActivityRecord], goal: Int, birthday: Date? = nil,
+                       now: Date = .now, calendar: Calendar = .current) -> [Badge: Date] {
         var result: [Badge: Date] = [:]
         func give(_ badge: Badge, _ date: Date) { if result[badge] == nil { result[badge] = date } }
 
         let sorted = records.sorted { $0.start < $1.start }
-        let timed = sorted.filter { $0.kind.tracksDistance }
+        let distance = sorted.filter { $0.kind.tracksDistance }
         var miles = 0.0
-        var walks = 0, plays = 0, bathrooms = 0
+        var walks = 0, plays = 0, bathrooms = 0, pees = 0
         var walkDays: [Date: Int] = [:]
 
+        // Per-day facts, worked out once.
+        var minutesByDay: [Date: Double] = [:]
+        var loggedDays = Set<Date>()
+        var poopDays = Set<Date>()
+        var kindsByDay: [Date: Set<ActivityKind>] = [:]
+
         for r in sorted {
-            for badge in momentBadges(r, calendar: calendar) { give(badge, r.end) }
+            let day = calendar.startOfDay(for: r.start)
+            loggedDays.insert(day)
+            kindsByDay[day, default: []].insert(r.kind)
+            if r.kind.isTimed { minutesByDay[day, default: 0] += r.activeSeconds / 60 }
+
+            for badge in momentBadges(r, birthday: birthday, calendar: calendar) { give(badge, r.end) }
             miles += r.miles
             if miles >= 1 { give(.firstMile, r.end) }
             if miles >= 10 { give(.tenMiles, r.end) }
@@ -222,7 +336,6 @@ enum RewardEngine {
             case .walk:
                 walks += 1
                 if walks >= 100 { give(.centurion, r.end) }
-                let day = calendar.startOfDay(for: r.start)
                 walkDays[day, default: 0] += 1
                 if walkDays[day, default: 0] >= 2 { give(.doubleFeature, r.end) }
                 if calendar.component(.weekday, from: r.start) == 1,
@@ -235,47 +348,81 @@ enum RewardEngine {
             case .bathroom:
                 bathrooms += 1
                 if bathrooms >= 100 { give(.scoopTroop, r.end) }
-                if r.bathroom == .poop, timed.contains(where: { $0.start <= r.start && r.start <= $0.end }) {
-                    give(.multitasker, r.end)
+                if r.bathroom == .pee {
+                    pees += 1
+                    if pees >= 50 { give(.hydrantHistorian, r.end) }
+                }
+                if r.bathroom == .poop {
+                    poopDays.insert(day)
+                    if distance.contains(where: { $0.start <= r.start && r.start <= $0.end }) { give(.multitasker, r.end) }
                 }
             case .jog:
                 break
             }
         }
 
-        // Streaks, walking forward one day at a time.
-        if let first = sorted.first {
-            var day = calendar.startOfDay(for: first.start)
-            let last = calendar.startOfDay(for: now)
-            var run = 0
-            while day <= last {
-                if goalMet(on: day, in: sorted, goal: goal, calendar: calendar) {
-                    run += 1
-                    if run >= 3 { give(.streak3, day) }
-                    if run >= 5 { give(.streak5, day) }
-                    if run >= 7 { give(.streak7, day) }
-                    if run >= 30 { give(.streak30, day) }
-                } else {
-                    run = 0
-                }
-                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-                day = next
+        // Walk forward one day at a time for streaks, perfect weeks and months.
+        guard let first = sorted.first else { return result }
+        var day = calendar.startOfDay(for: first.start)
+        let today = calendar.startOfDay(for: now)
+        var goalRun = 0, logRun = 0, poopRun = 0
+        var weekAllMet = true, weekKinds = Set<ActivityKind>()
+        var monthAllMet = true
+        var monthStartedClean = calendar.component(.day, from: day) == 1
+
+        while day <= today {
+            let met = Int((minutesByDay[day] ?? 0).rounded()) >= goal
+            let weekday = calendar.component(.weekday, from: day)   // 1 = Sunday, 2 = Monday
+            let dayOfMonth = calendar.component(.day, from: day)
+
+            if weekday == 2 { weekAllMet = true; weekKinds = [] }
+            if dayOfMonth == 1 { monthAllMet = true; monthStartedClean = true }
+
+            goalRun = met ? goalRun + 1 : 0
+            if goalRun >= 3 { give(.streak3, day) }
+            if goalRun >= 5 { give(.streak5, day) }
+            if goalRun >= 7 { give(.streak7, day) }
+            if goalRun >= 30 { give(.streak30, day) }
+
+            logRun = loggedDays.contains(day) ? logRun + 1 : 0
+            if logRun >= 7 { give(.pupparazzi, day) }
+            if logRun >= 30 { give(.dearDiary, day) }
+
+            poopRun = poopDays.contains(day) ? poopRun + 1 : 0
+            if poopRun >= 7 { give(.clockwork, day) }
+
+            if !met { weekAllMet = false; monthAllMet = false }
+            weekKinds.formUnion(kindsByDay[day] ?? [])
+            if weekKinds.isSuperset(of: [.walk, .jog, .play]) { give(.varietyPack, day) }
+
+            // Sunday closes a Monday-to-Sunday week. Only full weeks count.
+            if weekday == 1, weekAllMet,
+               let monday = calendar.date(byAdding: .day, value: -6, to: day), monday >= calendar.startOfDay(for: first.start) {
+                give(.perfectWeek, day)
             }
+            // The last day of the month closes it. Only full months count.
+            if let tomorrow = calendar.date(byAdding: .day, value: 1, to: day),
+               calendar.component(.day, from: tomorrow) == 1, monthAllMet, monthStartedClean {
+                give(.perfectMonth, day)
+            }
+
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
         }
         return result
     }
 
-    /// Badges a single new record unlocks, judged from the watch's summary numbers.
-    /// `duringWalk` is true when a bathroom break is logged in the middle of a walk or jog.
-    static func newBadges(for record: ActivityRecord, stats: DogStats, duringWalk: Bool = false,
-                          calendar: Calendar = .current) -> [Badge] {
+    /// Badges a single new record unlocks, judged on the watch from its summary numbers.
+    /// The iPhone works out the rest (perfect weeks, logging streaks) from the full history.
+    static func newBadges(for record: ActivityRecord, stats: DogStats, birthday: Date? = nil,
+                          duringWalk: Bool = false, calendar: Calendar = .current) -> [Badge] {
         let already = Set(stats.earned)
         var found: [Badge] = []
         func check(_ badge: Badge, _ condition: Bool) {
             if condition, !already.contains(badge), !found.contains(badge) { found.append(badge) }
         }
 
-        for badge in momentBadges(record, calendar: calendar) { check(badge, true) }
+        for badge in momentBadges(record, birthday: birthday, calendar: calendar) { check(badge, true) }
 
         let before = stats.totalMiles, after = stats.totalMiles + record.miles
         let marks: [(Badge, Double)] = [(.firstMile, 1), (.tenMiles, 10), (.fiftyMiles, 50), (.hundredMiles, 100)]
@@ -309,7 +456,8 @@ enum RewardEngine {
     }
 
     /// Builds the summary numbers for one dog.
-    static func stats(for dogID: UUID, goal: Int, records all: [ActivityRecord], now: Date = .now, calendar: Calendar = .current) -> DogStats {
+    static func stats(for dogID: UUID, goal: Int, birthday: Date? = nil, records all: [ActivityRecord],
+                      now: Date = .now, calendar: Calendar = .current) -> DogStats {
         let records = all.filter { $0.dogIDs.contains(dogID) }
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
         let walks = records.filter { $0.kind == .walk }
@@ -319,7 +467,7 @@ enum RewardEngine {
             goalMinutes: goal,
             streakBeforeToday: streak(endingOn: yesterday, in: records, goal: goal, calendar: calendar),
             totalMiles: records.reduce(0) { $0 + $1.miles },
-            earned: Array(earned(in: records, goal: goal, now: now, calendar: calendar).keys),
+            earned: Array(earned(in: records, goal: goal, birthday: birthday, now: now, calendar: calendar).keys),
             walkCount: walks.count,
             jogCount: records.filter { $0.kind == .jog }.count,
             playCount: records.filter { $0.kind == .play }.count,

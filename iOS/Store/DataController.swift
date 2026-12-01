@@ -64,8 +64,8 @@ final class DataController {
         var reward: (badge: Badge, dogName: String)?
         for dog in dogs() where record.dogIDs.contains(dog.id) {
             let mine = all.filter { $0.dogIDs.contains(dog.id) }
-            let before = Set(RewardEngine.earned(in: mine, goal: dog.goalMinutes).keys)
-            let after = RewardEngine.earned(in: mine + [record], goal: dog.goalMinutes).keys
+            let before = Set(RewardEngine.earned(in: mine, goal: dog.goalMinutes, birthday: dog.birthday).keys)
+            let after = RewardEngine.earned(in: mine + [record], goal: dog.goalMinutes, birthday: dog.birthday).keys
             if reward == nil, let badge = Badge.allCases.first(where: { after.contains($0) && !before.contains($0) }) {
                 reward = (badge, dog.name)
             }
@@ -123,7 +123,7 @@ final class DataController {
         var stats: [String: DogStats] = [:]
         let dogs = dogs()
         for dog in dogs {
-            stats[dog.id.uuidString] = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, records: all)
+            stats[dog.id.uuidString] = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, birthday: dog.birthday, records: all)
         }
         return WatchSnapshot(dogs: dogs.map(\.info), stats: stats,
                              metric: UserDefaults.standard.bool(forKey: Units.key))

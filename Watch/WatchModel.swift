@@ -129,7 +129,7 @@ final class WatchModel: NSObject {
             let key = dog.id.uuidString
             var stats = (snapshot.stats[key] ?? DogStats(asOf: .now, todayMinutes: 0, goalMinutes: dog.goalMinutes,
                                                           streakBeforeToday: 0, totalMiles: 0, earned: [])).current()
-            let fresh = RewardEngine.newBadges(for: record, stats: stats, duringWalk: duringWalk)
+            let fresh = RewardEngine.newBadges(for: record, stats: stats, birthday: dog.birthday, duringWalk: duringWalk)
             if reward == nil, let badge = fresh.first { reward = (badge, dog.name) }
             stats.add(record, newBadges: fresh)
             snapshot.stats[key] = stats

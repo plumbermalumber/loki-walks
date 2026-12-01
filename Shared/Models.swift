@@ -80,6 +80,8 @@ struct DogInfo: Codable, Identifiable, Hashable {
     var id: UUID
     var name: String
     var goalMinutes: Int
+    /// For the birthday badge. Optional so older saved data still loads.
+    var birthday: Date? = nil
 }
 
 /// One logged activity. This is what travels between watch and phone.

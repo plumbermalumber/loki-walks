@@ -155,6 +155,10 @@ struct TrackingFlowView: View {
                     }
                 }
                 Spacer()
+                Button { RecallSound.shared.play() } label: {
+                    Label("Recall sound", systemImage: "speaker.wave.2.fill")
+                }
+                .buttonStyle(TintedButtonStyle(tint: .lokiSky))
                 HStack(spacing: 12) {
                     ForEach(BathroomType.allCases) { type in
                         Button {

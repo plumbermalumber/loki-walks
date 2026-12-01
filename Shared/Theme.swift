@@ -29,12 +29,13 @@ extension ActivityKind {
 extension Badge {
     var color: Color {
         switch self {
-        case .firstSteps, .firstMile, .streak3, .scenicRoute, .packLeader: return .lokiMint
-        case .zoomies, .streak5, .goldenHour, .doubleFeature: return .lokiPeach
-        case .earlyBird, .lunchBreak, .newLeash, .weekendWarrior: return .lokiButter
-        case .tenMiles, .fetchMarathon, .proFetcher, .streak7: return .lokiSky
-        case .nightPatrol, .numberTwo, .multitasker, .scoopTroop: return .lokiLilac
-        case .fiftyMiles, .hundredMiles, .streak30, .centurion: return .lokiGold
+        case .firstSteps, .firstMile, .streak3, .scenicRoute, .packLeader, .earthDay, .pupparazzi: return .lokiMint
+        case .zoomies, .streak5, .goldenHour, .doubleFeature, .thanksgiving, .halloween: return .lokiPeach
+        case .earlyBird, .lunchBreak, .newLeash, .weekendWarrior, .perfectWeek, .birthday: return .lokiButter
+        case .tenMiles, .fetchMarathon, .proFetcher, .streak7, .gameOn, .varietyPack, .dogDay: return .lokiSky
+        case .nightPatrol, .numberTwo, .multitasker, .scoopTroop, .hydrantHistorian, .clockwork, .dearDiary: return .lokiLilac
+        case .fiftyMiles, .hundredMiles, .streak30, .centurion, .perfectMonth, .petDay: return .lokiGold
+        case .puppyLove, .christmas: return .lokiCoral
         }
     }
 }

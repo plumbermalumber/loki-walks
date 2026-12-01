@@ -5,10 +5,11 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 ## What's in it
 
 **Apple Watch**
-- One activity per screen. Turn the Digital Crown to move between Walk, Jog, Play and Bathroom.
+- One activity per screen. Turn the Digital Crown to move between Walk, Pee & Poop, Play and Jog.
 - Walk and Jog track time and distance (HealthKit, with the watch's own GPS as a backup). Play tracks time.
 - Bathroom is a one-tap Pee or Poop log.
-- Log a pee or poop mid-walk: tap the drop button, or turn the crown down.
+- Live walk screen: round buttons for pee, poop, a screen light (steady or flashing), the recall sound, pause and end.
+- Summary closes itself after 10 seconds (or tap anywhere).
 - Pause and resume. "Count for me too" saves the walk to your own Apple Health.
 - If the app closes mid-walk, the walk is picked back up.
 - Can be started from the iPhone ("Start on Apple Watch").
@@ -18,7 +19,7 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - Start a walk, jog or play session on the iPhone alone, with GPS distance (alpha 2).
 - Today: minutes vs. goal, the week's chart and today's log. Tap + to add something you forgot to track.
 - Catches walks and runs from Apple's Workout app and asks whether your dog came along.
-- Rewards: streak and 6 badges.
+- Rewards: streak and 41 badges, including one-day-a-year special days and a birthday badge.
 - Dogs: profile, goal suggestion by size and age, weight history (alpha 2).
 - Vet: 7, 30 or 90 day PDF report, now with weight history.
 - Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
@@ -35,6 +36,10 @@ Works on the watch and the iPhone, no setup needed:
 - "Log a poop for Biscuit in LOKI" / "Log a pee for Biscuit in LOKI"
 - "Log a poop in LOKI" / "Log a pee in LOKI" (works mid-walk too)
 - "End the walk in LOKI"
+
+## Uploading to TestFlight
+
+Raise `CURRENT_PROJECT_VERSION` in `project.yml` by 1 for every upload, run `xcodegen`, pick LOKI and Any iOS Device (arm64), then Product → Archive → Distribute App → TestFlight Internal Only.
 
 ## Build it
 

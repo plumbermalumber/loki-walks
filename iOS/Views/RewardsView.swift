@@ -22,7 +22,7 @@ struct RewardsView: View {
                 GlowBackground(colors: [.lokiButter, .lokiLilac, .lokiMint])
                 ScrollView {
                     if let dog {
-                        let earned = RewardEngine.earned(in: records, goal: dog.goalMinutes)
+                        let earned = RewardEngine.earned(in: records, goal: dog.goalMinutes, birthday: dog.birthday)
                         let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
                         VStack(alignment: .leading, spacing: 14) {
                             streakCard(streak: streak)
@@ -65,6 +65,28 @@ struct RewardsView: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
+    private func badgeCell(_ badge: Badge, earned: [Badge: Date]) -> some View {
+        let got = earned[badge] != nil
+        Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { selected = badge } } label: {
+            VStack(spacing: 6) {
+                Image(systemName: badge.symbol)
+                    .font(.title3)
+                    .foregroundStyle(got ? badge.color : Color.secondary)
+                    .frame(width: 60, height: 60)
+                    .background(got ? badge.color.opacity(0.18) : Color.white.opacity(0.04), in: Circle())
+                    .overlay(Circle().strokeBorder(got ? badge.color.opacity(0.5) : Color.white.opacity(0.2),
+                                                   style: StrokeStyle(lineWidth: 1.5, dash: got ? [] : [4, 3])))
+                    .scaleEffect(selected == badge ? 1.1 : 1)
+                    .shadow(color: selected == badge && got ? badge.color.opacity(0.5) : .clear, radius: 10)
+                Text(badge.title).font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
+                    .foregroundStyle(got ? Color.primary : Color.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(badge.title), \(got ? "earned" : "locked")")
+    }
+
     private func badgesCard(earned: [Badge: Date]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -73,25 +95,16 @@ struct RewardsView: View {
                 Text("\(earned.count) of \(Badge.allCases.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
-                ForEach(Badge.allCases) { badge in
-                    let got = earned[badge] != nil
-                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { selected = badge } } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: badge.symbol)
-                                .font(.title3)
-                                .foregroundStyle(got ? badge.color : Color.secondary)
-                                .frame(width: 60, height: 60)
-                                .background(got ? badge.color.opacity(0.18) : Color.white.opacity(0.04), in: Circle())
-                                .overlay(Circle().strokeBorder(got ? badge.color.opacity(0.5) : Color.white.opacity(0.2),
-                                                               style: StrokeStyle(lineWidth: 1.5, dash: got ? [] : [4, 3])))
-                                .scaleEffect(selected == badge ? 1.1 : 1)
-                                .shadow(color: selected == badge && got ? badge.color.opacity(0.5) : .clear, radius: 10)
-                            Text(badge.title).font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
-                                .foregroundStyle(got ? Color.primary : Color.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(badge.title), \(got ? "earned" : "locked")")
+                ForEach(Badge.allCases.filter { !$0.isSpecialDay }) { badge in
+                    badgeCell(badge, earned: earned)
+                }
+            }
+            Text("Special days").font(.subheadline.weight(.bold)).padding(.top, 6)
+            Text("One day a year each. Miss it, and it's back next year.")
+                .font(.caption).foregroundStyle(.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
+                ForEach(Badge.allCases.filter { $0.isSpecialDay }) { badge in
+                    badgeCell(badge, earned: earned)
                 }
             }
             let got = earned[selected]
