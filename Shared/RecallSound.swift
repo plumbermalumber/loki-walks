@@ -75,5 +75,5 @@ enum RecallGuide {
         "Keep it special. Don't overuse it, and stop if your dog seems stressed by it."
     ]
 
-    static let caveat = "It takes weeks of practice and works best up close, since a watch speaker is quiet. It's a training tool, not a replacement for a leash."
+    static let caveat = "It takes weeks of practice and works best up close. Turn your iPhone volume up. It's a training tool, not a replacement for a leash."
 }

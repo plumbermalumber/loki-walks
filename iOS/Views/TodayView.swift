@@ -13,6 +13,9 @@ struct TodayView: View {
     @State private var tracker = PhoneTracker.shared
     @State private var editingNote: Activity?
     @State private var appeared = false
+    @State private var showingReorder = false
+    @State private var barsGrown = false
+    @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
     @AppStorage(Units.key) private var metric = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
@@ -35,30 +38,48 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         header
                         if let dog {
-                            Button { showingStart = true } label: {
-                                Label("Start a walk", systemImage: "play.fill")
-                            }
-                            .buttonStyle(TintedButtonStyle())
                             ForEach(importer.candidates) { candidate in
                                 ImportCard(candidate: candidate, dogs: dogs, defaultDog: dog)
+                                    .transition(.move(edge: .top).combined(with: .opacity))
                             }
                             if let card = birthdayCard(dog) { card }
-                            heroCard(dog)
-                            weekCard(dog)
-                            logCard
+                            // The rest is in the order the person chose.
+                            ForEach(Array(TodayCard.order(from: orderRaw).enumerated()), id: \.element) { index, card in
+                                Group {
+                                    switch card {
+                                    case .start:
+                                        Button { showingStart = true } label: {
+                                            Label("Start a walk", systemImage: "play.fill")
+                                        }
+                                        .buttonStyle(TintedButtonStyle())
+                                    case .progress: heroCard(dog)
+                                    case .week: weekCard(dog)
+                                    case .log: logCard
+                                    }
+                                }
+                                // Cards drift in one after another.
+                                .opacity(appeared ? 1 : 0)
+                                .offset(y: appeared ? 0 : 16)
+                                .animation(.spring(response: 0.6, dampingFraction: 0.85).delay(Double(index) * 0.07), value: appeared)
+                            }
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 24)
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 12)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.85), value: orderRaw)
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showingReorder = true } label: { Image(systemName: "arrow.up.arrow.down") }
+                        .accessibilityLabel("Reorder this page")
                     Button { showingAdd = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Add an activity by hand")
                 }
+            }
+            .sheet(isPresented: $showingReorder) {
+                NavigationStack { ReorderTodayView(orderRaw: $orderRaw) }
+                    .presentationDetents([.medium])
             }
             .sheet(isPresented: $showingAdd) {
                 NavigationStack { AddActivityView(preselected: dog) }
@@ -75,7 +96,7 @@ struct TodayView: View {
             }
             // A walk started by Siri opens the live screen too.
             .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
-            .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) { appeared = true } }
+            .onAppear { appeared = true }
         }
     }
 
@@ -205,7 +226,7 @@ struct TodayView: View {
             }
             Chart {
                 ForEach(days) { day in
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.minutes))
+                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", barsGrown ? day.minutes : 0))
                         .foregroundStyle(day.minutes >= dog.goalMinutes ? Color.lokiMint : Color.lokiMint.opacity(0.35))
                         .cornerRadius(6)
                 }
@@ -215,7 +236,10 @@ struct TodayView: View {
             }
             .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
             .chartYAxis(.hidden)
+            .chartYScale(domain: 0...max(dog.goalMinutes, days.map(\.minutes).max() ?? 0, 1))
             .frame(height: 120)
+            // Bars grow up from zero the first time the page shows.
+            .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.8).delay(0.25)) { barsGrown = true } }
         }
         .padding(18)
         .glassCard(radius: 28)
@@ -362,5 +386,74 @@ struct PlayNoteView: View {
     private func save() {
         DataController.shared.setNote(text, for: activity)
         dismiss()
+    }
+}
+
+/// The parts of Today a person can reorder.
+enum TodayCard: String, CaseIterable, Identifiable {
+    case start, progress, week, log
+
+    static let storageKey = "todayOrder"
+    static let defaultOrder = "start,progress,week,log"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .start: return "Start a walk"
+        case .progress: return "Today's progress"
+        case .week: return "This week"
+        case .log: return "Today's log"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .start: return "play.fill"
+        case .progress: return "chart.bar.fill"
+        case .week: return "calendar"
+        case .log: return "list.bullet"
+        }
+    }
+
+    /// Reads the saved order, keeping any card that's missing (so new cards always show up).
+    static func order(from raw: String) -> [TodayCard] {
+        var cards = raw.split(separator: ",").compactMap { TodayCard(rawValue: String($0)) }
+        for card in allCases where !cards.contains(card) { cards.append(card) }
+        return cards
+    }
+}
+
+struct ReorderTodayView: View {
+    @Binding var orderRaw: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var cards: [TodayCard] = []
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(cards) { card in
+                    Label(card.title, systemImage: card.symbol)
+                }
+                .onMove { from, to in cards.move(fromOffsets: from, toOffset: to) }
+            } footer: {
+                Text("Drag the handles to put what matters most at the top.")
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Arrange Today")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Reset") { cards = TodayCard.order(from: TodayCard.defaultOrder) }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    orderRaw = cards.map(\.rawValue).joined(separator: ",")
+                    dismiss()
+                }
+            }
+        }
+        .onAppear { cards = TodayCard.order(from: orderRaw) }
     }
 }

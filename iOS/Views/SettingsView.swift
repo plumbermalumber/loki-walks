@@ -78,7 +78,7 @@ struct SettingsView: View {
             } header: {
                 Text("Recall sound")
             } footer: {
-                Text("One consistent sound that means \"come back for a treat\". It's also on the live walk screen on your watch and iPhone.")
+                Text("One consistent sound that means \"come back for a treat\". It's also on the iPhone's live walk screen. (A watch speaker isn't loud enough for it.)")
             }
 
             Section("About exercise goals") {

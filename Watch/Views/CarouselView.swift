@@ -34,6 +34,8 @@ struct CarouselView: View {
 struct ActivityPage: View {
     let kind: ActivityKind
     @Environment(WatchModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -42,7 +44,13 @@ struct ActivityPage: View {
                 .foregroundStyle(kind.color)
                 .frame(width: 62, height: 62)
                 .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(kind.color.opacity(0.45)))
+                .overlay(Circle().strokeBorder(kind.color.opacity(breathe ? 0.7 : 0.35)))
+                // A slow, gentle "breathing" so the screen feels alive.
+                .scaleEffect(breathe ? 1.05 : 1)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
+                }
                 .accessibilityHidden(true)
             Text(kind.title)
                 .font(.title2.weight(.heavy))

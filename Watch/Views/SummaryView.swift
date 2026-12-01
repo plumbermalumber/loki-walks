@@ -15,12 +15,16 @@ struct SummaryView: View {
 
     var body: some View {
         ZStack {
-            // Countdown ring around the screen edge.
-            RoundedRectangle(cornerRadius: 40, style: .continuous)
-                .trim(from: 0, to: countdown ? 0 : 1)
-                .stroke(tint.opacity(0.6), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
+            // Countdown ring hugging the screen's edge, rounded corners included.
+            GeometryReader { geo in
+                let inset: CGFloat = 2
+                RoundedRectangle(cornerRadius: ScreenShape.cornerRadius(for: geo.size) - inset, style: .continuous)
+                    .trim(from: 0, to: countdown ? 0 : 1)
+                    .stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .padding(inset)
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
 
             VStack(spacing: 5) {
                 if let reward = summary.reward {
@@ -35,9 +39,13 @@ struct SummaryView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                 } else {
-                    Text("\(summary.record.kind.title) complete").font(.headline)
+                    // No words here. Words are saved for badges.
+                    Image(systemName: summary.record.kind.symbol)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(summary.record.kind.color)
+                        .symbolEffect(.bounce, value: popped)
+                        .accessibilityLabel("\(summary.record.kind.title) complete")
                     progressRing
-                    Text(summary.quip).font(.caption2).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
                     stat(Format.minutes(summary.record.activeSeconds))
@@ -45,7 +53,6 @@ struct SummaryView: View {
                         stat(Format.distance(summary.record.distanceMeters, metric: model.metric))
                     }
                 }
-                Text("Tap to close").font(.system(size: 10)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 8)
             .opacity(popped ? 1 : 0)
@@ -103,7 +110,7 @@ struct SummaryView: View {
                 .animation(.easeOut(duration: 1).delay(0.2), value: popped)
             VStack(spacing: 0) {
                 Text("\(summary.todayMinutes)").font(.headline.weight(.heavy))
-                Text("of \(summary.goal) min").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("/ \(summary.goal)").font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
         .frame(width: 66, height: 66)
@@ -116,5 +123,15 @@ struct SummaryView: View {
             .font(.caption.weight(.bold))
             .padding(.horizontal, 10).padding(.vertical, 5)
             .glassCard(radius: 12)
+    }
+}
+
+/// The Apple Watch display has rounded corners. Apps can't read the exact radius,
+/// so this estimates it from the screen size (about a quarter of the width on current models).
+enum ScreenShape {
+    static func cornerRadius(for size: CGSize) -> CGFloat {
+        let width = min(size.width, size.height)
+        guard width > 0 else { return 40 }
+        return width * 0.25
     }
 }
