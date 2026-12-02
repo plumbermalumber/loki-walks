@@ -9,11 +9,36 @@ struct BadgeIcon: View {
     let size: CGFloat
     /// Full-strength motion in the badge's bubble; a gentler version in the grid.
     var lively = true
+    /// The dog's own photo. A cut-out dog moves on its own; a plain photo sits in a circle.
+    /// Black and white while locked, full color once earned.
+    var art: Image? = nil
+    var artIsCutout = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on = false
 
     private var tint: Color { earned ? badge.color : .gray }
+
+    @ViewBuilder
+    private var base: some View {
+        if let art, artIsCutout {
+            art.resizable().scaledToFit()
+                .frame(width: size * 0.66, height: size * 0.66)
+                .grayscale(earned ? 0 : 1)
+                .opacity(earned ? 1 : 0.6)
+                .shadow(color: earned ? badge.color.opacity(0.6) : .clear, radius: 4)
+        } else if let art {
+            art.resizable().scaledToFill()
+                .frame(width: size * 0.8, height: size * 0.8)
+                .clipShape(Circle())
+                .grayscale(earned ? 0 : 1)
+                .opacity(earned ? 1 : 0.6)
+        } else {
+            Image(systemName: badge.dogBase)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(earned ? badge.color : Color.secondary)
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -21,9 +46,7 @@ struct BadgeIcon: View {
                 .fill(tint.opacity(earned ? 0.18 : 0.06))
             Circle()
                 .strokeBorder(tint.opacity(earned ? 0.55 : 0.3), style: StrokeStyle(lineWidth: max(1.5, size / 40), dash: earned ? [] : [4, 3]))
-            Image(systemName: badge.dogBase)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(earned ? badge.color : Color.secondary)
+            base
                 .modifier(DogMove(move: badge.dogMove, on: on, gentle: !lively || !earned, size: size))
             Image(systemName: badge.symbol)
                 .font(.system(size: size * 0.2, weight: .bold))
@@ -113,8 +136,8 @@ private struct DogMove: ViewModifier {
             content.scaleEffect(1 + 0.14 * a * k)
                 .animation(.easeInOut(duration: 0.6).speed(speed).repeatForever(autoreverses: true), value: on)
         case .flip:
-            content.rotation3DEffect(.degrees(360 * a), axis: (x: 0, y: 1, z: 0))
-                .animation(.easeInOut(duration: gentle ? 5 : 2.4).repeatForever(autoreverses: false), value: on)
+            content.rotation3DEffect(.degrees(40 * a * k), axis: (x: 0, y: 1, z: 0))
+                .animation(.easeInOut(duration: 1.3).speed(speed).repeatForever(autoreverses: true), value: on)
         case .swing:
             content.rotationEffect(.degrees(14 * a * k), anchor: .top)
                 .animation(.easeInOut(duration: 1).speed(speed).repeatForever(autoreverses: true), value: on)

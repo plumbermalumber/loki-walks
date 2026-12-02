@@ -18,6 +18,7 @@ struct TodayView: View {
     @State private var appeared = false
     @State private var showingReorder = false
     @State private var barsGrown = false
+    @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
     @AppStorage(Units.key) private var metric = false
 
@@ -82,6 +83,7 @@ struct TodayView: View {
                                         }
                                         .buttonStyle(TintedButtonStyle())
                                     case .progress: heroCard(dog)
+                                    case .bathroom: bathroomCard(dog)
                                     case .week: weekCard(dog)
                                     case .log: logCard
                                     }
@@ -205,7 +207,6 @@ struct TodayView: View {
         let today = RewardEngine.minutes(on: .now, in: dogRecords)
         let byKind = Dictionary(grouping: todayActivities.filter { $0.kind.isTimed }, by: \.kind)
             .mapValues { $0.reduce(0.0) { $0 + $1.activeSeconds } / 60 }
-        let bathroomCount = todayActivities.filter { $0.kind == .bathroom }.count
         let total = max(1, byKind.values.reduce(0, +))
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -234,7 +235,6 @@ struct TodayView: View {
                 ForEach([ActivityKind.walk, .jog, .play], id: \.self) { kind in
                     legend(kind.title, "\(Int((byKind[kind] ?? 0).rounded()))m", kind.color)
                 }
-                legend("Bathroom", "\(bathroomCount)×", .lokiLilac)
             }
         }
         .padding(20)
@@ -288,7 +288,34 @@ struct TodayView: View {
 
     private var logCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Today's log").font(.headline).padding(.bottom, 6)
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { logOpen.toggle() }
+            } label: {
+                HStack {
+                    Text("Today's log").font(.headline)
+                    Spacer()
+                    Text("\(todayActivities.count + todayWeights.count)")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(logOpen ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Today's log, \(todayActivities.count + todayWeights.count) entries")
+            .accessibilityHint(logOpen ? "Folds the log up" : "Opens the log")
+            if logOpen { logRows.padding(.top, 10).transition(.opacity.combined(with: .move(edge: .top))) }
+        }
+        .padding(18)
+        .glassCard(radius: 28)
+        .clipped()
+    }
+
+    @ViewBuilder
+    private var logRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if todayActivities.isEmpty && todayWeights.isEmpty {
                 Text("Nothing yet. Start something on your watch, or tap + if you forgot.")
                     .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 8)
@@ -312,8 +339,45 @@ struct TodayView: View {
                 if entry.id != todayWeights.last?.id { Divider().overlay(.white.opacity(0.08)) }
             }
         }
-        .padding(18)
-        .glassCard(radius: 28)
+    }
+
+    /// When each happened last, big and easy to read, plus today's count.
+    private func bathroomCard(_ dog: Dog) -> some View {
+        let breaks = dogRecords.filter { $0.kind == .bathroom }
+        let today = todayActivities.filter { $0.kind == .bathroom }
+        return HStack(spacing: 12) {
+            bathroomTile(.pee, last: breaks.filter { $0.bathroom == .pee }.map(\.end).max(),
+                         today: today.filter { $0.bathroomRaw == BathroomType.pee.rawValue }.count)
+            bathroomTile(.poop, last: breaks.filter { $0.bathroom == .poop }.map(\.end).max(),
+                         today: today.filter { $0.bathroomRaw == BathroomType.poop.rawValue }.count)
+        }
+    }
+
+    private func bathroomTile(_ type: BathroomType, last: Date?, today: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Group {
+                    if type == .poop {
+                        PoopShape().fill(Color.lokiLilac).frame(width: 18, height: 16)
+                    } else {
+                        Image(systemName: "drop.fill").foregroundStyle(Color.lokiLilac)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(type == .pee ? "Last pee" : "Last poop").font(.subheadline.weight(.bold)).foregroundStyle(Color.lokiLilac)
+            }
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(last.map { Format.ago($0) } ?? "Not yet")
+                    .font(.title2.weight(.heavy))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(today == 0 ? "None today" : "\(today) today")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 24)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -438,10 +502,10 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, progress, week, log
+    case start, progress, bathroom, week, log
 
     static let storageKey = "todayOrder"
-    static let defaultOrder = "start,progress,week,log"
+    static let defaultOrder = "start,progress,bathroom,week,log"
 
     var id: String { rawValue }
 
@@ -449,6 +513,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         switch self {
         case .start: return "Start a walk"
         case .progress: return "Today's progress"
+        case .bathroom: return "Bathroom"
         case .week: return "This week"
         case .log: return "Today's log"
         }
@@ -458,6 +523,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         switch self {
         case .start: return "play.fill"
         case .progress: return "chart.bar.fill"
+        case .bathroom: return "drop.fill"
         case .week: return "calendar"
         case .log: return "list.bullet"
         }
@@ -466,7 +532,14 @@ enum TodayCard: String, CaseIterable, Identifiable {
     /// Reads the saved order, keeping any card that's missing (so new cards always show up).
     static func order(from raw: String) -> [TodayCard] {
         var cards = raw.split(separator: ",").compactMap { TodayCard(rawValue: String($0)) }
-        for card in allCases where !cards.contains(card) { cards.append(card) }
+        for card in allCases where !cards.contains(card) {
+            // New cards land in their natural spot: bathroom right under today's progress.
+            if card == .bathroom, let i = cards.firstIndex(of: .progress) {
+                cards.insert(card, at: i + 1)
+            } else {
+                cards.append(card)
+            }
+        }
         return cards
     }
 }

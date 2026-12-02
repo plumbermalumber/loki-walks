@@ -225,6 +225,21 @@ enum Format {
         "\(distanceValue(meters, metric: metric)) \(distanceUnit(metric: metric))"
     }
 
+    /// "Just now", "12 min ago", "3 hr ago", "Yesterday", "4 days ago".
+    static func ago(_ date: Date, now: Date = .now) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        switch seconds {
+        case ..<60: return "Just now"
+        case ..<3600: return "\(Int(seconds / 60)) min ago"
+        case ..<86_400:
+            let hours = Int(seconds / 3600), minutes = Int(seconds.truncatingRemainder(dividingBy: 3600) / 60)
+            return hours < 6 && minutes >= 10 ? "\(hours) hr \(minutes) min ago" : "\(hours) hr ago"
+        default:
+            let days = Int(seconds / 86_400)
+            return days == 1 ? "Yesterday" : "\(days) days ago"
+        }
+    }
+
     static func weight(_ pounds: Double, metric: Bool) -> String {
         metric ? String(format: "%.1f kg", pounds * 0.453592) : String(format: "%.0f lb", pounds)
     }

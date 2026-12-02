@@ -10,6 +10,7 @@ struct RewardsView: View {
     @State private var detail: Badge?
     @State private var bounce = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(DogArt.animateKey) private var animatePhotos = true
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -28,7 +29,7 @@ struct RewardsView: View {
                         let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
                         VStack(alignment: .leading, spacing: 14) {
                             streakCard(streak: streak)
-                            badgesCard(earned: earned)
+                            badgesCard(earned: earned, art: art)
                             Text("Badges only count things LOKI measures. No pressure to overdo it: each day's goal counts once.")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
@@ -38,6 +39,8 @@ struct RewardsView: View {
                 }
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
+            // Leaving the tab closes any open badge bubble so it can't float over another page.
+            .onDisappear { detail = nil }
             // Earned badges give a little hop each time the page opens.
             .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { bounce.toggle() } }
         }
@@ -75,8 +78,15 @@ struct RewardsView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The dog's photo for the badges: lifted out of the photo when it can be, else the round photo.
+    private var art: (image: Image?, cutout: Bool) {
+        guard let dog, let photo = dog.photo else { return (nil, false) }
+        if animatePhotos, let lifted = DogArt.shared.cutout(for: dog) { return (Image(uiImage: lifted), true) }
+        return (UIImage(data: photo).map { Image(uiImage: $0) }, false)
+    }
+
     @ViewBuilder
-    private func badgeCell(_ badge: Badge, earned: [Badge: Date]) -> some View {
+    private func badgeCell(_ badge: Badge, earned: [Badge: Date], art: (image: Image?, cutout: Bool)) -> some View {
         let got = earned[badge] != nil
         let index = Badge.allCases.firstIndex(of: badge) ?? 0
         Button {
@@ -84,14 +94,14 @@ struct RewardsView: View {
             detail = badge
         } label: {
             VStack(spacing: 6) {
-                BadgeIcon(badge: badge, earned: got, size: 66, lively: false)
+                BadgeIcon(badge: badge, earned: got, size: 66, lively: false, art: art.image, artIsCutout: art.cutout)
                     // Earned badges catch the light now and then, each at its own moment.
                     .overlay { if got { BadgeShine(delay: Double(index % 9) * 0.5).clipShape(Circle()) } }
                     .keyframeAnimator(initialValue: 0.0, trigger: bounce) { view, y in
                         view.offset(y: got ? y : 0)
                     } keyframes: { _ in
                         KeyframeTrack {
-                            LinearKeyframe(0, duration: Double(index % 12) * 0.04)
+                            LinearKeyframe(0, duration: 0.05 + Double(index % 12) * 0.04)
                             SpringKeyframe(-10, duration: 0.18)
                             SpringKeyframe(0, duration: 0.35, spring: .bouncy)
                         }
@@ -106,12 +116,12 @@ struct RewardsView: View {
         .accessibilityLabel("\(badge.title), \(got ? "earned" : "locked")")
         // A small bubble pointing at the badge, not a full-screen card.
         .popover(isPresented: Binding(get: { detail == badge }, set: { if !$0 { detail = nil } })) {
-            BadgeBubble(badge: badge, earnedOn: earned[badge])
+            BadgeBubble(badge: badge, earnedOn: earned[badge], art: art.image, artIsCutout: art.cutout)
                 .presentationCompactAdaptation(.popover)
         }
     }
 
-    private func badgesCard(earned: [Badge: Date]) -> some View {
+    private func badgesCard(earned: [Badge: Date], art: (image: Image?, cutout: Bool)) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Badges").font(.headline)
@@ -121,7 +131,7 @@ struct RewardsView: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
                 ForEach(Badge.allCases.filter { !$0.isSpecialDay }) { badge in
-                    badgeCell(badge, earned: earned)
+                    badgeCell(badge, earned: earned, art: art)
                 }
             }
             Text("Special days").font(.subheadline.weight(.bold)).padding(.top, 6)
@@ -129,7 +139,7 @@ struct RewardsView: View {
                 .font(.caption).foregroundStyle(.secondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
                 ForEach(Badge.allCases.filter { $0.isSpecialDay }) { badge in
-                    badgeCell(badge, earned: earned)
+                    badgeCell(badge, earned: earned, art: art)
                 }
             }
         }

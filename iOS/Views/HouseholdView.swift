@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 
 /// Share your dogs with a partner, family member or dog walker.
 struct HouseholdView: View {
@@ -7,6 +8,7 @@ struct HouseholdView: View {
     @State private var working = false
     @State private var confirmLeave = false
     @State private var pastedLink = ""
+    @State private var copied = false
 
     var body: some View {
         Form {
@@ -62,7 +64,18 @@ struct HouseholdView: View {
                 Text("Your partner, family or dog walker can track walks and see everything, from their own iPhone and watch.")
             }
             Section {
-                TextField("Paste an invite link", text: $pastedLink)
+                // One tap if the link was copied from a text or email.
+                PasteButton(payloadType: String.self) { strings in
+                    guard let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          let url = URL(string: text) else { return }
+                    Task { @MainActor in
+                        working = true
+                        _ = await sync.join(url, name: name)
+                        working = false
+                    }
+                }
+                .disabled(working)
+                TextField("Or paste an invite link here", text: $pastedLink)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("Join") {
@@ -74,7 +87,7 @@ struct HouseholdView: View {
             } header: {
                 Text("Got an invite?")
             } footer: {
-                Text("Tapping the link on this iPhone works too.")
+                Text("Easiest: scan their QR code with your iPhone Camera, or tap the link they sent you. Either one opens LOKI and joins.")
             }
         }
     }
@@ -82,13 +95,40 @@ struct HouseholdView: View {
     private func sharingSection(_ invite: URL) -> some View {
         Group {
             Section {
+                // Easiest in person: they point their iPhone camera here and tap "Open in LOKI".
+                if let code = QRCode.image(for: invite.absoluteString) {
+                    VStack(spacing: 10) {
+                        Image(uiImage: code)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 200, height: 200)
+                            .padding(12)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                            .accessibilityLabel("Invite QR code")
+                        Text("Next to them? Have them open the Camera on their iPhone, point it here, and tap Open in LOKI.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                // Not together: text or email it.
                 ShareLink(item: invite,
                           subject: Text("Join our dogs on LOKI"),
-                          message: Text("Tap this on your iPhone to join our dogs on LOKI.")) {
-                    Label("Invite someone", systemImage: "square.and.arrow.up")
+                          message: Text("Join our dogs on LOKI. Open this on your iPhone (LOKI needs to be installed first):")) {
+                    Label("Text or email the invite", systemImage: "paperplane.fill")
                 }
+                Button {
+                    UIPasteboard.general.url = invite
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                } label: {
+                    Label(copied ? "Copied" : "Copy invite link", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+            } header: {
+                Text("Invite someone")
             } footer: {
-                Text("Anyone with this link can join, so only send it to people you trust.")
+                Text("Anyone with this code or link can join, so only share it with people you trust.")
             }
             Section("Who's in") {
                 if sync.members.isEmpty {
@@ -113,5 +153,17 @@ struct HouseholdView: View {
                 Button("Stop sharing", role: .destructive) { confirmLeave = true }
             }
         }
+    }
+}
+
+/// Turns the invite link into a QR code, made on this iPhone.
+enum QRCode {
+    static func image(for text: String) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }

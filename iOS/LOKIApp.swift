@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SwiftData
 
 @main
@@ -73,16 +74,19 @@ struct RootView: View {
             // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
             .modifier(MinimizeTabBarOnScroll())
             .sensoryFeedback(.selection, trigger: tab)
+            // Tapping a tab mid-swipe puts everything straight.
+            .onChange(of: tab) { _, _ in if !swipe.busy { swipe.offset = 0 } }
         }
     }
 }
 
-/// Each tab: swipe left or right anywhere to move to the next tab. No transition effect.
 /// Swipe left or right anywhere to change tabs, like Safari's back and forward swipe:
 /// the page follows your finger, then slides away and the next one slides in.
 @Observable
 final class TabSwipe {
     var offset: CGFloat = 0
+    /// True while a page is sliding away or in, so a second swipe can't tangle with it.
+    var busy = false
 }
 
 /// Places that use sideways swipes themselves (like swipe to delete), so tab swiping leaves them alone.
@@ -113,85 +117,131 @@ struct TabPage: ViewModifier {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 390
-    /// nil until the drag shows which way it's going; true once it's a tab swipe.
-    @State private var tracking: Bool?
-    @GestureState private var dragging = false
 
     private var isCurrent: Bool { selection == index }
     private var progress: CGFloat { min(abs(swipe.offset) / max(width, 1), 1) }
 
     func body(content: Content) -> some View {
-        content
+        let page = content
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .scaleEffect(isCurrent ? 1 - progress * 0.06 : 1)
             .offset(x: isCurrent ? swipe.offset : 0)
             .shadow(color: .black.opacity(isCurrent && swipe.offset != 0 ? 0.5 : 0), radius: 24)
-            .onChange(of: dragging) { _, now in if !now { cancelled() } }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 14, coordinateSpace: .global)
-                    .updating($dragging) { _, state, _ in state = true }
-                    .onChanged { value in
-                        let dx = value.translation.width, dy = value.translation.height
-                        if tracking == nil {
-                            // A clearly sideways drag that doesn't start at the very left edge (that's "back")
-                            // or on something that swipes itself.
-                            tracking = abs(dx) > abs(dy) * 1.5
-                                && value.startLocation.x > 30
-                                && !NoTabSwipeZones.contains(value.startLocation)
-                        }
-                        guard tracking == true, !reduceMotion else { return }
-                        let next = selection + (dx < 0 ? 1 : -1)
-                        // No page that way: a little rubber band, like Safari.
-                        swipe.offset = (0..<count).contains(next) ? dx : dx * 0.2
-                    }
+            // Never leave a page parked off to the side.
+            .onAppear { if !swipe.busy { swipe.offset = 0 } }
+        if #available(iOS 18.0, *) {
+            // A UIKit pan always reports when it ends or is interrupted, so the page can't get stuck.
+            page.gesture(TabPan(changed: changed, ended: ended, cancelled: snapBack))
+        } else {
+            page.simultaneousGesture(
+                DragGesture(minimumDistance: 40, coordinateSpace: .global)
                     .onEnded { value in
-                        defer { tracking = nil }
-                        guard tracking == true else { return }
-                        let dx = value.translation.width
-                        let flung = value.predictedEndTranslation.width
+                        let dx = value.translation.width, dy = value.translation.height
+                        guard abs(dx) > 90, abs(dx) > abs(dy) * 2, value.startLocation.x > 30,
+                              !NoTabSwipeZones.contains(value.startLocation) else { return }
                         let next = selection + (dx < 0 ? 1 : -1)
-                        let goes = (0..<count).contains(next) && (abs(dx) > width * 0.3 || abs(flung) > width * 0.6)
-                        guard goes else {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { swipe.offset = 0 }
-                            return
-                        }
-                        let direction: CGFloat = dx < 0 ? -1 : 1
-                        if reduceMotion {
-                            swipe.offset = 0
-                            switchTo(next)
-                            return
-                        }
-                        withAnimation(.easeIn(duration: 0.16)) { swipe.offset = direction * width }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                            // The new page starts just off to the other side and glides in.
-                            var instant = Transaction()
-                            instant.disablesAnimations = true
-                            withTransaction(instant) {
-                                swipe.offset = -direction * width * 0.35
-                                selection = next
-                            }
-                            DispatchQueue.main.async {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { swipe.offset = 0 }
-                            }
-                        }
+                        if (0..<count).contains(next) { switchTo(next) }
                     }
             )
+        }
     }
 
-    private func cancelled() {
-        // The system took the touch (say, a scroll): put the page back.
-        // Checked a moment later, so a normal finish (onEnded) always goes first.
-        DispatchQueue.main.async {
-            guard tracking == true else { return }
-            tracking = nil
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { swipe.offset = 0 }
+    private func changed(_ dx: CGFloat) {
+        guard !swipe.busy, !reduceMotion else { return }
+        let next = selection + (dx < 0 ? 1 : -1)
+        // No page that way: a little rubber band, like Safari.
+        swipe.offset = (0..<count).contains(next) ? dx : dx * 0.2
+    }
+
+    private func ended(_ dx: CGFloat, _ velocity: CGFloat) {
+        guard !swipe.busy else { return }
+        let next = selection + (dx < 0 ? 1 : -1)
+        let goes = (0..<count).contains(next) && (abs(dx) > width * 0.3 || (abs(velocity) > 600 && velocity.sign == dx.sign))
+        guard goes else { snapBack(); return }
+        if reduceMotion {
+            swipe.offset = 0
+            switchTo(next)
+            return
         }
+        let direction: CGFloat = dx < 0 ? -1 : 1
+        swipe.busy = true
+        // Safety net: never stay locked, even if an animation is interrupted.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            guard swipe.busy else { return }
+            swipe.busy = false
+            withAnimation(.snappy) { swipe.offset = 0 }
+        }
+        withAnimation(.easeIn(duration: 0.16)) {
+            swipe.offset = direction * width
+        } completion: {
+            // The new page starts just off to the other side and glides in.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                swipe.offset = -direction * width * 0.35
+                selection = next
+            }
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                swipe.offset = 0
+            } completion: {
+                swipe.busy = false
+                swipe.offset = 0
+            }
+        }
+    }
+
+    private func snapBack() {
+        guard !swipe.busy else { return }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { swipe.offset = 0 }
     }
 
     private func switchTo(_ next: Int) {
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) { selection = next }
+    }
+}
+
+/// A sideways pan that only starts for clearly sideways drags, away from the left edge
+/// (that's "back") and away from rows that swipe themselves.
+@available(iOS 18.0, *)
+struct TabPan: UIGestureRecognizerRepresentable {
+    var changed: (CGFloat) -> Void
+    var ended: (CGFloat, CGFloat) -> Void
+    var cancelled: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: nil)
+            let start = CGPoint(x: pan.location(in: nil).x - pan.translation(in: nil).x,
+                                y: pan.location(in: nil).y - pan.translation(in: nil).y)
+            return abs(velocity.x) > abs(velocity.y) * 1.5
+                && start.x > 30
+                && !NoTabSwipeZones.contains(start)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.maximumNumberOfTouches = 1
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let dx = recognizer.translation(in: nil).x
+        switch recognizer.state {
+        case .changed: changed(dx)
+        case .ended: ended(dx, recognizer.velocity(in: nil).x)
+        case .cancelled, .failed: cancelled()
+        default: break
+        }
     }
 }
 

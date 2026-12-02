@@ -258,6 +258,7 @@ struct AboutView: View {
 /// Pick a color theme, or use your own photo as the background.
 struct AppearanceView: View {
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    @AppStorage(DogArt.animateKey) private var animatePhotos = true
     @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
@@ -291,6 +292,15 @@ struct AppearanceView: View {
                 }
                 Text("Your photo is blurred and darkened so everything stays readable. It stays on this iPhone.")
                     .font(.caption).foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Animate dog photos", isOn: $animatePhotos)
+                        .font(.headline)
+                    Text("Your dog hops out of their photo on their profile page and in badges. LOKI finds your dog in the photo the same way Photos does when you touch and hold a picture. It happens on this iPhone, nothing is uploaded, and nothing is made up: it's your real photo.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .glassCard()
             }
             .padding(20)
         }

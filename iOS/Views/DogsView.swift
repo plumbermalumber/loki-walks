@@ -59,10 +59,21 @@ struct DogsView: View {
            next.timeIntervalSinceNow < 14 * 86_400 {
             return (today, streak, CardNote(text: "Birthday \(next.formatted(.relative(presentation: .named)))", symbol: "birthday.cake.fill", urgent: false))
         }
-        if let last = records.filter({ $0.kind.isTimed }).map(\.end).max() {
-            return (today, streak, CardNote(text: "Last out \(last.formatted(.relative(presentation: .named)))", symbol: "clock", urgent: false))
-        }
         return (today, streak, nil)
+    }
+
+    private func lastBreak(_ date: Date?, poop: Bool) -> some View {
+        HStack(spacing: 4) {
+            if poop {
+                PoopShape().fill(Color.lokiLilac).frame(width: 14, height: 12)
+            } else {
+                Image(systemName: "drop.fill").foregroundStyle(Color.lokiLilac)
+            }
+            Text(date.map { Format.ago($0).replacingOccurrences(of: " ago", with: "") } ?? "None")
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Last \(poop ? "poop" : "pee"): \(date.map { Format.ago($0) } ?? "none yet")")
     }
 
     private func ageAndWeight(_ dog: Dog) -> String {
@@ -96,6 +107,16 @@ struct DogsView: View {
                 if facts.streak > 0 {
                     Label("\(StreakText.headline(facts.streak).big) streak", systemImage: "flame.fill")
                         .font(.subheadline).foregroundStyle(Color.lokiPeach)
+                }
+                // Last pee and poop: things only the owner logs, so a commute can't sneak in.
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    let breaks = activities.filter { $0.dogIDs.contains(dog.id) && $0.kind == .bathroom }
+                    HStack(spacing: 12) {
+                        lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.pee.rawValue }.map(\.end).max(), poop: false)
+                        lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.poop.rawValue }.map(\.end).max(), poop: true)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
                 if let note = facts.note {
                     Label(note.text, systemImage: note.symbol)
@@ -279,6 +300,13 @@ struct DogEditView: View {
             if dog == nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
+            if dog != nil {
+                // Settings lives here too, so it's always one tap away.
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button(dog == nil ? "Add" : "Done") { save() }
                     .fontWeight(.bold)
@@ -331,11 +359,14 @@ struct DogEditView: View {
 
     // MARK: Sections
 
+    static let draftID = UUID()
+
     private var photoHeader: some View {
         Section {
             VStack(spacing: 10) {
-                DogAvatar(dog: dog, size: 120, photoData: photoData)
-                    .shadow(color: Color.lokiGold.opacity(0.4), radius: 16)
+                DogPhotoStage(id: dog?.id ?? Self.draftID, photo: photoData, size: 150,
+                              fallback: AnyView(DogAvatar(dog: dog, size: 120, photoData: photoData)
+                                .shadow(color: Color.lokiGold.opacity(0.4), radius: 16)))
                     .frame(maxWidth: .infinity)
                     // Tap the photo to crop it again.
                     .onTapGesture {
@@ -689,36 +720,77 @@ enum WeightRange: String, CaseIterable, Identifiable {
 }
 
 /// Every weigh-in, grouped by month, kept forever. Swipe to delete a mistake.
+/// Every weigh-in, by year, then by month. Tap a year or month to fold it up or open it.
 struct WeightHistoryView: View {
     let dogID: UUID
     @Query(sort: \WeightEntry.date, order: .reverse) private var all: [WeightEntry]
     @Environment(\.modelContext) private var context
     @AppStorage(Units.key) private var metric = false
+    /// Only this year and this month start open; the rest stay folded.
+    @State private var openYears: Set<Int> = [Calendar.current.component(.year, from: .now)]
+    @State private var openMonths: Set<Date> = [Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now]
 
     var body: some View {
+        let cal = Calendar.current
         let entries = all.filter { $0.dogID == dogID }
-        let months = Dictionary(grouping: entries) { Calendar.current.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
+        let years = Dictionary(grouping: entries) { cal.component(.year, from: $0.date) }
         List {
-            ForEach(months.keys.sorted(by: >), id: \.self) { month in
-                Section(month.formatted(.dateTime.month(.wide).year())) {
-                    ForEach(months[month] ?? []) { entry in
-                        HStack {
-                            Text(entry.date, format: .dateTime.month(.abbreviated).day())
-                            Spacer()
-                            Text(Format.weight(entry.pounds, metric: metric)).fontWeight(.semibold)
+            ForEach(years.keys.sorted(by: >), id: \.self) { year in
+                let inYear = years[year] ?? []
+                let months = Dictionary(grouping: inYear) { cal.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
+                Section(isExpanded: binding(year)) {
+                    ForEach(months.keys.sorted(by: >), id: \.self) { month in
+                        DisclosureGroup(isExpanded: binding(month)) {
+                            let list = months[month] ?? []
+                            ForEach(list) { entry in
+                                HStack {
+                                    Text(entry.date, format: .dateTime.month(.abbreviated).day())
+                                    Spacer()
+                                    Text(Format.weight(entry.pounds, metric: metric)).fontWeight(.semibold)
+                                }
+                            }
+                            .onDelete { offsets in
+                                for index in offsets { context.delete(list[index]) }
+                                DataController.shared.save()
+                            }
+                        } label: {
+                            HStack {
+                                Text(month, format: .dateTime.month(.wide)).fontWeight(.semibold)
+                                Spacer()
+                                Text(summary(months[month] ?? [])).font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                    .onDelete { offsets in
-                        let list = months[month] ?? []
-                        for index in offsets { context.delete(list[index]) }
-                        DataController.shared.save()
+                } header: {
+                    HStack {
+                        Text(String(year))
+                        Spacer()
+                        Text("\(inYear.count) weigh-in\(inYear.count == 1 ? "" : "s")")
                     }
                 }
             }
         }
+        .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiGold, .lokiPeach, .lokiMint]))
         .navigationTitle("Weigh-ins")
+    }
+
+    /// The latest weight that month, and how many weigh-ins.
+    private func summary(_ list: [WeightEntry]) -> String {
+        guard let latest = list.max(by: { $0.date < $1.date }) else { return "" }
+        return list.count == 1 ? Format.weight(latest.pounds, metric: metric)
+            : "\(Format.weight(latest.pounds, metric: metric)) · \(list.count)"
+    }
+
+    private func binding(_ year: Int) -> Binding<Bool> {
+        Binding(get: { openYears.contains(year) },
+                set: { open in withAnimation { if open { openYears.insert(year) } else { openYears.remove(year) } } })
+    }
+
+    private func binding(_ month: Date) -> Binding<Bool> {
+        Binding(get: { openMonths.contains(month) },
+                set: { open in withAnimation { if open { openMonths.insert(month) } else { openMonths.remove(month) } } })
     }
 }
 
