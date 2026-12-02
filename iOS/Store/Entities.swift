@@ -32,6 +32,12 @@ final class Dog {
     var vetName: String = ""
     var vetPhone: String = ""
 
+    // Sitter pass: set on a sitter's iPhone while someone else's dog is staying with them.
+    var visitingUntil: Date?
+    var visitingFrom: String = ""
+
+    var isVisiting: Bool { visitingUntil != nil }
+
     /// True once any part of the health profile has been filled in.
     var hasHealthProfile: Bool {
         ![conditions, allergies, medications, behavior, diet, microchip].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }

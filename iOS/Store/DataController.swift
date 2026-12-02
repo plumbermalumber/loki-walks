@@ -134,6 +134,27 @@ final class DataController {
         if let v = try? context.fetch(FetchDescriptor<Vaccine>(predicate: #Predicate { $0.id == id })).first { context.delete(v) }
     }
 
+    /// Marks a dog as staying here on a sitter pass.
+    func markVisiting(_ id: UUID, until: Date, from name: String) {
+        guard let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first else { return }
+        if dog.visitingUntil != until { dog.visitingUntil = until }
+        if dog.visitingFrom != name { dog.visitingFrom = name }
+    }
+
+    /// A sitter pass ended: the visiting dog and everything about it leaves this iPhone.
+    /// Walks the sitter's own dogs shared with it stay, just without the visitor.
+    func removeVisitingDog(_ id: UUID) {
+        let mine = Set(dogs().filter { !$0.isVisiting }.map(\.id))
+        for a in (try? context.fetch(FetchDescriptor<Activity>())) ?? [] where a.dogIDs.contains(id) {
+            let kept = a.dogIDs.filter { mine.contains($0) }
+            if kept.isEmpty { context.delete(a) } else { a.dogIDs = kept }
+        }
+        for w in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where w.dogID == id { context.delete(w) }
+        for v in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where v.dogID == id { context.delete(v) }
+        if let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first { context.delete(dog) }
+        save(fromSync: true)
+    }
+
     func delete(_ activity: Activity) {
         context.delete(activity)
         save()
@@ -184,7 +205,10 @@ final class DataController {
 
     func save(fromSync: Bool = false) {
         try? context.save()
-        if !fromSync { HouseholdSync.shared.scheduleSync() }
+        if !fromSync {
+            HouseholdSync.shared.scheduleSync()
+            PassSync.shared.scheduleSync()
+        }
         PhoneSync.shared.pushSnapshot()
         Reminders.reschedule()
         LokiShortcuts.updateAppShortcutParameters()

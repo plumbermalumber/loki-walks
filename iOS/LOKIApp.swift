@@ -17,7 +17,7 @@ struct LOKIApp: App {
                 .environment(importer)
                 // Opening an invite link joins the household.
                 .onOpenURL { url in
-                    Task { await HouseholdSync.shared.join(url, name: UserDefaults.standard.string(forKey: "walkerName") ?? "") }
+                    Task { await InviteRouter.open(url) }
                 }
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
@@ -33,7 +33,10 @@ struct LOKIApp: App {
             PhoneSync.shared.pushSnapshot()
             Reminders.reschedule()
             Task { await importer.refresh() }
-            Task { await HouseholdSync.shared.syncNow() }
+            Task {
+                await HouseholdSync.shared.syncNow()
+                await PassSync.shared.syncNow()
+            }
         }
     }
 }
@@ -46,6 +49,7 @@ enum Selection {
 struct RootView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @State private var tab = 0
+    @State private var passes = PassSync.shared
     private let tabCount = 4
 
     var body: some View {
@@ -73,6 +77,10 @@ struct RootView: View {
             // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
             .modifier(MinimizeTabBarOnScroll())
             .sensoryFeedback(.selection, trigger: tab)
+            // "Biscuit is staying with you" / "Biscuit went home".
+            .alert(passes.notice ?? "", isPresented: Binding(get: { passes.notice != nil }, set: { if !$0 { passes.notice = nil } })) {
+                Button("OK") { passes.notice = nil }
+            }
         }
     }
 }

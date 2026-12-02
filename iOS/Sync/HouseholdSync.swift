@@ -38,7 +38,7 @@ final class HouseholdSync {
     var isConfigured: Bool { SupabaseConfig.isSet }
     var isSharing: Bool { membership != nil }
 
-    private var client: SupabaseClient?
+    private(set) var client: SupabaseClient?
     private var pending: Task<Void, Never>?
     private var rejoined = false
     private var applyingRemote = false
@@ -72,6 +72,39 @@ final class HouseholdSync {
     }
 
     // MARK: Start, join, leave
+
+    /// Who started this household. Only they can remove people.
+    private(set) var startedBy: UUID?
+    private(set) var myID: UUID?
+    var canRemovePeople: Bool { startedBy != nil && startedBy == myID }
+
+    func isMember(_ h: UUID) async throws -> Bool {
+        guard let client else { throw SyncError.server }
+        let me = try await client.auth.session.user.id
+        struct Row: Decodable { let user_id: UUID }
+        let rows: [Row] = try await client.from("household_members").select("user_id")
+            .eq("household_id", value: h.uuidString).eq("user_id", value: me.uuidString).execute().value
+        return !rows.isEmpty
+    }
+
+    /// Removes someone (for example after a breakup). Their phone stops getting updates right away,
+    /// and old invite links stop working. What's already on their phone stays there.
+    func remove(_ member: Member) async {
+        guard let client, let membership else { return }
+        do {
+            struct Params: Encodable { let h: UUID; let member: UUID }
+            let code: String = try await client.rpc("remove_member", params: Params(h: membership.householdID, member: member.user_id))
+                .execute().value
+            var updated = membership
+            updated.joinCode = code
+            self.membership = updated
+            if let data = try? JSONEncoder().encode(updated) { Keychain.save(data) }
+            members.removeAll { $0.user_id == member.user_id }
+            problem = nil
+        } catch {
+            problem = "Couldn't remove them. Check your internet connection. If it keeps failing, run the newest update file in Supabase (see the README)."
+        }
+    }
 
     func startSharing(name: String) async {
         guard let client else { return }
@@ -124,8 +157,13 @@ final class HouseholdSync {
                 .eq("user_id", value: user.uuidString)
                 .execute()
         }
-        self.membership = nil
+        forget()
+    }
+
+    private func forget() {
+        membership = nil
         members = []
+        startedBy = nil
         Keychain.delete()
         fingerprints = [:]
         saveFingerprints()
@@ -151,12 +189,31 @@ final class HouseholdSync {
         defer { isSyncing = false }
         do {
             try await signIn()
-            // A new iPhone (or a fresh sign-in) rejoins automatically with the saved invite.
-            if !rejoined {
-                _ = try await joinOnServer(membership.householdID, code: membership.joinCode,
-                                           name: UserDefaults.standard.string(forKey: "walkerName") ?? "")
-                rejoined = true
+            // Still in? A new iPhone (or a fresh sign-in) rejoins automatically with the saved invite.
+            // If that fails, someone removed this iPhone: stop quietly and say so.
+            if !(try await isMember(membership.householdID)) {
+                let back = try await joinOnServer(membership.householdID, code: membership.joinCode,
+                                                  name: UserDefaults.standard.string(forKey: "walkerName") ?? "")
+                if !back {
+                    forget()
+                    problem = "You're no longer in this household. Everything already on this iPhone stays here."
+                    return
+                }
             }
+            rejoined = true
+            // Pick up a new invite code if people were removed.
+            struct Home: Decodable { let join_code: String; let created_by: UUID }
+            if let home: Home = try? await client.from("households").select("join_code, created_by")
+                .eq("id", value: membership.householdID.uuidString).single().execute().value {
+                startedBy = home.created_by
+                if home.join_code != membership.joinCode {
+                    var updated = membership
+                    updated.joinCode = home.join_code
+                    self.membership = updated
+                    if let data = try? JSONEncoder().encode(updated) { Keychain.save(data) }
+                }
+            }
+            myID = try? await client.auth.session.user.id
             let key = SymmetricKey(data: membership.key)
             try await pull(client, membership, key)
             try await push(client, membership, key)
@@ -169,7 +226,7 @@ final class HouseholdSync {
         }
     }
 
-    private struct RecordRow: Codable {
+    struct RecordRow: Codable {
         let id: UUID
         let household_id: UUID
         let kind: String
@@ -234,16 +291,19 @@ final class HouseholdSync {
         let context = DataController.shared.context
         let encoder = JSONCoding.encoder
         var out: [String: (kind: String, json: Data)] = [:]
-        for dog in (try? context.fetch(FetchDescriptor<Dog>())) ?? [] {
+        // Dogs staying on a sitter pass belong to someone else: never shared with this household.
+        let visiting = Set(((try? context.fetch(FetchDescriptor<Dog>())) ?? []).filter(\.isVisiting).map(\.id))
+        for dog in (try? context.fetch(FetchDescriptor<Dog>())) ?? [] where !dog.isVisiting {
             if let json = try? encoder.encode(DogPayload(dog)) { out[dog.id.uuidString] = ("dog", json) }
         }
-        for activity in (try? context.fetch(FetchDescriptor<Activity>())) ?? [] {
+        for activity in (try? context.fetch(FetchDescriptor<Activity>())) ?? []
+        where !activity.dogIDs.allSatisfy({ visiting.contains($0) }) || activity.dogIDs.isEmpty {
             if let json = try? encoder.encode(activity.record) { out[activity.id.uuidString] = ("activity", json) }
         }
-        for weight in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] {
+        for weight in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where !visiting.contains(weight.dogID) {
             if let json = try? encoder.encode(WeightPayload(weight)) { out[weight.id.uuidString] = ("weight", json) }
         }
-        for shot in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] {
+        for shot in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where !visiting.contains(shot.dogID) {
             if let json = try? encoder.encode(VaccinePayload(shot)) { out[shot.id.uuidString] = ("vaccine", json) }
         }
         return out
@@ -251,16 +311,16 @@ final class HouseholdSync {
 
     // MARK: Helpers
 
-    private enum SyncError: Error { case server }
+    enum SyncError: Error { case server }
 
-    private func signIn() async throws {
+    func signIn() async throws {
         guard let client else { throw SyncError.server }
         if (try? await client.auth.session) == nil {
             _ = try await client.auth.signInAnonymously()
         }
     }
 
-    private func joinOnServer(_ h: UUID, code: String, name: String) async throws -> Bool {
+    func joinOnServer(_ h: UUID, code: String, name: String) async throws -> Bool {
         guard let client else { throw SyncError.server }
         struct Params: Encodable { let h: UUID; let c: String; let display_name: String }
         return try await client.rpc("join_household", params: Params(h: h, c: code, display_name: name)).execute().value
@@ -285,28 +345,28 @@ final class HouseholdSync {
         try? JSONEncoder().encode(fingerprints).write(to: Self.fingerprintsURL, options: .atomic)
     }
 
-    private static func fingerprint(_ data: Data) -> String {
+    static func fingerprint(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func seal(_ data: Data, _ key: SymmetricKey) throws -> String {
+    static func seal(_ data: Data, _ key: SymmetricKey) throws -> String {
         guard let combined = try AES.GCM.seal(data, using: key).combined else { throw SyncError.server }
         return combined.base64EncodedString()
     }
 
-    private static func open(_ text: String, _ key: SymmetricKey) throws -> Data {
+    static func open(_ text: String, _ key: SymmetricKey) throws -> Data {
         guard let data = Data(base64Encoded: text) else { throw SyncError.server }
         return try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key)
     }
 
-    private static func base64URL(_ data: Data) -> String {
+    static func base64URL(_ data: Data) -> String {
         data.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
 
-    private static func data(base64URL text: String) -> Data? {
+    static func data(base64URL text: String) -> Data? {
         var s = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while s.count % 4 != 0 { s += "=" }
         return Data(base64Encoded: s)

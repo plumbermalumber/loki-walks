@@ -101,6 +101,15 @@ struct DogsView: View {
                 if !dog.breed.isEmpty {
                     Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
+                if let until = dog.visitingUntil {
+                    Label("Visiting until \(until.formatted(.dateTime.weekday(.abbreviated).hour().minute()))", systemImage: "house.and.flag.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.lokiMint)
+                } else if let pass = PassSync.shared.lent(dog.id) {
+                    Label("With sitter until \(pass.endsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))", systemImage: "ticket.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.lokiMint)
+                }
                 // Age and weight at a glance.
                 Label(ageAndWeight(dog), systemImage: "pawprint.fill")
                     .font(.subheadline.weight(.semibold))
@@ -207,6 +216,10 @@ struct DogEditView: View {
     var body: some View {
         Form {
             photoHeader
+
+            if let dog, dog.isVisiting {
+                Section { VisitingBanner(dog: dog) }
+            }
 
             Section("About") {
                 TextField("Name", text: $name)

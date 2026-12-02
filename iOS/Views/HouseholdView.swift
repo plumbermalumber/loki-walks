@@ -9,6 +9,7 @@ struct HouseholdView: View {
     @State private var confirmLeave = false
     @State private var pastedLink = ""
     @State private var copied = false
+    @State private var removing: HouseholdSync.Member?
     @State private var nearby = NearbyInvite.shared
 
     var body: some View {
@@ -43,6 +44,14 @@ struct HouseholdView: View {
         .navigationTitle("Household")
         .task { await sync.syncNow() }
         .onDisappear { if nearby.mode != .idle && nearby.asking == nil { nearby.stop() } }
+        .confirmationDialog("Remove \(removing?.display_name.isEmpty == false ? removing!.display_name : "them")? They'll stop getting updates right away.",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                if let member = removing { Task { await sync.remove(member) } }
+                removing = nil
+            }
+        }
         .alert("Let \(nearby.asking?.displayName ?? "them") join?",
                isPresented: Binding(get: { nearby.asking != nil }, set: { if !$0 && nearby.asking != nil { nearby.respond(allow: false) } })) {
             Button("Allow") { nearby.respond(allow: true) }
@@ -110,7 +119,8 @@ struct HouseholdView: View {
                           let url = URL(string: text) else { return }
                     Task { @MainActor in
                         working = true
-                        _ = await sync.join(url, name: name)
+                        UserDefaults.standard.set(name, forKey: "walkerName")
+                        _ = await InviteRouter.open(url)
                         working = false
                     }
                 }
@@ -121,7 +131,11 @@ struct HouseholdView: View {
                 Button("Join") {
                     guard let url = URL(string: pastedLink.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
                     working = true
-                    Task { await sync.join(url, name: name); working = false }
+                    Task {
+                        UserDefaults.standard.set(name, forKey: "walkerName")
+                        await InviteRouter.open(url)
+                        working = false
+                    }
                 }
                 .disabled(pastedLink.isEmpty || working)
             } header: {
@@ -189,13 +203,29 @@ struct HouseholdView: View {
             } footer: {
                 Text("Anyone with this code or link can join, so only share it with people you trust.")
             }
-            Section("Who's in") {
+            Section {
                 if sync.members.isEmpty {
                     Text("Just you so far.").foregroundStyle(.secondary)
                 }
                 ForEach(sync.members) { member in
-                    Label(member.display_name.isEmpty ? "Someone" : member.display_name, systemImage: "person.fill")
+                    HStack {
+                        Label(member.display_name.isEmpty ? "Someone" : member.display_name, systemImage: "person.fill")
+                        if member.user_id == sync.myID {
+                            Text("You").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if sync.canRemovePeople && member.user_id != sync.myID {
+                            Button("Remove", role: .destructive) { removing = member }
+                                .buttonStyle(.borderless)
+                        }
+                    }
                 }
+            } header: {
+                Text("Who's in")
+            } footer: {
+                Text(sync.canRemovePeople
+                     ? "Removing someone stops their updates right away and old invites stop working. Anything already on their phone stays there, since it's their copy."
+                     : "Only the person who started sharing can remove people. You can leave anytime with Stop sharing.")
             }
             Section {
                 HStack {
@@ -210,6 +240,8 @@ struct HouseholdView: View {
                 }
                 Button("Sync now") { Task { await sync.syncNow() } }
                 Button("Stop sharing", role: .destructive) { confirmLeave = true }
+            } footer: {
+                Text("Stop sharing takes this iPhone out of the household. Your dogs and history stay here; you just stop getting their updates, and they stop getting yours.")
             }
         }
     }

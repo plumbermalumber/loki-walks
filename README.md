@@ -30,6 +30,8 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 
 **Household sharing:** partners, family or a dog walker share the same dogs. No accounts; every record is encrypted on the phone (AES-GCM 256) before it reaches the sync server (Supabase), and the key travels only inside the invite link. The format is plain JSON + standard AES-GCM so a future Android app can use it.
 
+**Sitter passes:** lend one dog to a sitter who has LOKI until a set time (Share tab, Sitter). They see only that dog; what they log comes back to the owner; the dog leaves their phone when the pass ends. Needs `supabase/update-2-sitter-and-remove.sql` run once in Supabase (SQL Editor), which also lets the person who started a household remove someone.
+
 ## Siri
 
 Works on the watch and the iPhone, no setup needed:

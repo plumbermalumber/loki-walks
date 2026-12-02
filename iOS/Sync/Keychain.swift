@@ -5,25 +5,23 @@ import Security
 /// so a new iPhone signed into the same Apple ID can rejoin automatically.
 enum Keychain {
     private static let service = "lokiwalks.household"
-    private static let account = "membership"
-
-    private static var base: [String: Any] {
+    private static func base(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: account,
          kSecAttrSynchronizable as String: kCFBooleanTrue as Any]
     }
 
-    static func save(_ data: Data) {
-        SecItemDelete(base as CFDictionary)
-        var item = base
+    static func save(_ data: Data, account: String = "membership") {
+        SecItemDelete(base(account) as CFDictionary)
+        var item = base(account)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(item as CFDictionary, nil)
     }
 
-    static func load() -> Data? {
-        var query = base
+    static func load(account: String = "membership") -> Data? {
+        var query = base(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
@@ -31,7 +29,7 @@ enum Keychain {
         return result as? Data
     }
 
-    static func delete() {
-        SecItemDelete(base as CFDictionary)
+    static func delete(account: String = "membership") {
+        SecItemDelete(base(account) as CFDictionary)
     }
 }

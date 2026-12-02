@@ -26,7 +26,6 @@ final class NearbyInvite: NSObject {
     @ObservationIgnored private var browser: MCNearbyServiceBrowser?
     @ObservationIgnored private var invite: URL?
     @ObservationIgnored private var answer: ((Bool, MCSession?) -> Void)?
-    @ObservationIgnored private var joinName = ""
 
     private func freshSession(name: String) -> MCSession {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -53,7 +52,6 @@ final class NearbyInvite: NSObject {
     /// The person joining: look for a nearby iPhone that's sharing.
     func startLooking(name: String) {
         stop()
-        joinName = name
         let session = freshSession(name: name)
         let browser = MCNearbyServiceBrowser(peer: session.myPeerID, serviceType: Self.service)
         browser.delegate = self
@@ -104,10 +102,10 @@ final class NearbyInvite: NSObject {
     fileprivate func received(_ data: Data) {
         guard mode == .looking, let text = String(data: data, encoding: .utf8), let url = URL(string: text) else { return }
         status = "Got the invite. Joining…"
-        let name = joinName
         Task {
-            let ok = await HouseholdSync.shared.join(url, name: name)
-            status = ok ? "You're in! Their dogs will show up in a moment." : (HouseholdSync.shared.problem ?? "That didn't work. Try the QR code.")
+            let ok = await InviteRouter.open(url)
+            let problem = url.host == "pass" ? PassSync.shared.problem : HouseholdSync.shared.problem
+            status = ok ? "You're in! The dog will show up in a moment." : (problem ?? "That didn't work. Try the QR code.")
             browser?.stopBrowsingForPeers()
             session?.disconnect()
             mode = .idle

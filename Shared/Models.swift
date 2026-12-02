@@ -174,6 +174,8 @@ enum JSONCoding {
     static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
+        // Same order every time, so a record's fingerprint only changes when its content does.
+        e.outputFormatting = [.sortedKeys]
         return e
     }()
 

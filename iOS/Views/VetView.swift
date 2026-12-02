@@ -29,6 +29,12 @@ struct VetView: View {
                             ForEach(ShareAudience.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
+                        if audience == .sitter, let dog, !dog.isVisiting {
+                            // Sitter has LOKI: lend the dog. No LOKI: the care sheet PDF below.
+                            LendToSitterCard(dog: dog)
+                            Text("No LOKI? Send a care sheet instead")
+                                .font(.headline).padding(.top, 6)
+                        }
                         Picker("Range", selection: $days) {
                             Text("7 days").tag(7)
                             Text("30 days").tag(30)
