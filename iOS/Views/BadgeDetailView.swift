@@ -284,3 +284,67 @@ struct BadgeFlipCard: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: onClose)
     }
 }
+
+/// Tap a badge: a small bubble points at it, with the badge moving and what it means.
+struct BadgeBubble: View {
+    let badge: Badge
+    let earnedOn: Date?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var moving = false
+
+    private var earned: Bool { earnedOn != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill((earned ? badge.color : .gray).opacity(0.18))
+                    Image(systemName: badge.symbol)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(earned ? badge.color : Color.secondary)
+                }
+                .frame(width: 48, height: 48)
+                .modifier(MotionModifier(motion: BadgeMotion.of(badge), on: moving, slow: !earned))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(badge.title).font(.headline).foregroundStyle(earned ? badge.color : Color.primary)
+                    Text(earnedOn.map { "Earned \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Locked")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+            Text(earned ? badge.line : badge.teaser)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            if !earned {
+                Label(badge.howToEarn, systemImage: "lock.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(width: 280, alignment: .leading)
+        .onAppear { moving = !reduceMotion }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A soft light that sweeps across an earned badge every few seconds.
+struct BadgeShine: View {
+    let delay: Double
+    @State private var sweep = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+            .frame(width: 26)
+            .rotationEffect(.degrees(20))
+            .offset(x: sweep ? 160 : -160)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 4.5).delay(delay).repeatForever(autoreverses: false)) { sweep = true }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}

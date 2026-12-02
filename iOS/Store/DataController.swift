@@ -101,7 +101,11 @@ final class DataController {
         var latest = FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.dogID == id },
                                                   sortBy: [SortDescriptor(\.date, order: .reverse)])
         latest.fetchLimit = 1
-        if let last = try? context.fetch(latest).first, abs(last.pounds - pounds) < 0.05 { return }
+        if let last = try? context.fetch(latest).first {
+            if abs(last.pounds - pounds) < 0.05 { return }
+            // Several changes on the same day count as one weigh-in.
+            if Calendar.current.isDateInToday(last.date) { last.pounds = pounds; last.date = .now; return }
+        }
         context.insert(WeightEntry(dogID: dog.id, pounds: pounds))
     }
 

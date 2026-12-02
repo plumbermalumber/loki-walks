@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UserNotifications
 
 struct SettingsView: View {
@@ -29,6 +30,12 @@ struct SettingsView: View {
             Section {
                 NavigationLink { NotificationSettingsView() } label: {
                     Label("Notifications", systemImage: "bell.badge.fill")
+                }
+                NavigationLink { AppearanceView() } label: {
+                    Label("Appearance", systemImage: "paintpalette.fill")
+                }
+                NavigationLink { AccessibilitySettingsView() } label: {
+                    Label("Accessibility", systemImage: "accessibility")
                 }
                 NavigationLink { AboutView() } label: {
                     Label("About LOKI", systemImage: "pawprint.circle.fill")
@@ -283,5 +290,119 @@ struct AboutView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
+    }
+}
+
+/// Pick a color theme, or use your own photo as the background.
+struct AppearanceView: View {
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    @State private var photoItem: PhotosPickerItem?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Same LOKI style, different colors.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                    ForEach(AppTheme.allCases.filter { $0 != .photo }) { theme in
+                        Button { withAnimation(.easeInOut(duration: 0.4)) { themeRaw = theme.rawValue } } label: {
+                            swatch(theme)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(theme.title) theme")
+                        .accessibilityAddTraits(themeRaw == theme.rawValue ? [.isSelected] : [])
+                    }
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        VStack(spacing: 8) {
+                            ZStack {
+                                Circle().fill(Color.white.opacity(0.08))
+                                Image(systemName: "photo.on.rectangle.angled").font(.title2)
+                            }
+                            .frame(width: 72, height: 72)
+                            .overlay(Circle().strokeBorder(themeRaw == AppTheme.photo.rawValue ? Color.lokiMint : Color.white.opacity(0.2),
+                                                           lineWidth: themeRaw == AppTheme.photo.rawValue ? 3 : 1))
+                            Text("Your photo").font(.caption.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Use your own photo as the background")
+                }
+                Text("Your photo is blurred and darkened so everything stays readable. It stays on this iPhone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(20)
+        }
+        .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
+        .navigationTitle("Appearance")
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let small = DogEditView.shrink(data, maxSide: 1600) {
+                    await MainActor.run {
+                        BackgroundPhoto.save(small)
+                        withAnimation(.easeInOut(duration: 0.4)) { themeRaw = AppTheme.photo.rawValue }
+                    }
+                }
+            }
+        }
+    }
+
+    private func swatch(_ theme: AppTheme) -> some View {
+        let colors = theme.colors ?? [.lokiMint, .lokiSky, .lokiLilac]
+        let selected = themeRaw == theme.rawValue
+        return VStack(spacing: 8) {
+            Circle()
+                .fill(AngularGradient(colors: colors + [colors[0]], center: .center))
+                .frame(width: 72, height: 72)
+                .overlay(Circle().strokeBorder(selected ? Color.lokiMint : Color.white.opacity(0.2), lineWidth: selected ? 3 : 1))
+                .scaleEffect(selected ? 1.06 : 1)
+            Text(theme.title).font(.caption.weight(.semibold))
+        }
+    }
+}
+
+/// LOKI follows the iPhone's accessibility settings automatically. These are extras inside LOKI.
+struct AccessibilitySettingsView: View {
+    @AppStorage(AppTheme.calmKey) private var calm = false
+    @AppStorage(AppTheme.outlinesKey) private var outlines = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $calm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Calmer screens")
+                        Text("Stops the slowly moving background glow and tab animations.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: $outlines) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Stronger outlines")
+                        Text("Clearer edges around cards and buttons.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("In LOKI")
+            }
+            Section {
+                Label("Text size follows your iPhone's text size", systemImage: "textformat.size")
+                Label("VoiceOver reads every button, badge and chart", systemImage: "speaker.wave.2")
+                Label("Reduce Motion turns animations off", systemImage: "figure.walk.motion")
+                Label("Increase Contrast strengthens outlines", systemImage: "circle.lefthalf.filled")
+                Label("Siri can start walks and log bathroom breaks", systemImage: "mic.fill")
+                Button("Open iPhone Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } header: {
+                Text("Works automatically")
+            } footer: {
+                Text("Missing something you need? We want LOKI to work for everyone.")
+            }
+            .font(.subheadline)
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
+        .navigationTitle("Accessibility")
     }
 }

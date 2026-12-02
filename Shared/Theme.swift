@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 extension Color {
     init(r: Double, g: Double, b: Double) {
@@ -45,12 +48,52 @@ extension Badge {
 }
 
 /// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
+/// The look a person picked in Settings → Appearance (iPhone).
+enum AppTheme: String, CaseIterable, Identifiable {
+    case loki, sunset, ocean, lavender, mono, photo
+
+    static let key = "theme"
+    static let calmKey = "a11y.calm"
+    static let outlinesKey = "a11y.outlines"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .loki: return "LOKI"
+        case .sunset: return "Sunset"
+        case .ocean: return "Ocean"
+        case .lavender: return "Lavender"
+        case .mono: return "Mono"
+        case .photo: return "Your photo"
+        }
+    }
+
+    /// Nil means "use each screen's own colors".
+    var colors: [Color]? {
+        switch self {
+        case .loki, .photo: return nil
+        case .sunset: return [.lokiPeach, .lokiCoral, .lokiButter]
+        case .ocean: return [.lokiSky, .lokiMint, .lokiLilac]
+        case .lavender: return [.lokiLilac, .lokiSky, .lokiCoral]
+        case .mono: return [Color(white: 0.75), Color(white: 0.5), Color(white: 0.6)]
+        }
+    }
+}
+
+/// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
+/// On iPhone it follows the chosen theme, including a blurred, darkened photo.
 struct GlowBackground: View {
     var colors: [Color] = [.lokiMint, .lokiSky, .lokiLilac]
     var strength: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    @AppStorage(AppTheme.calmKey) private var calm = false
+    @AppStorage("themeStamp") private var stamp = 0
     @State private var drift = false
+
+    private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .loki }
 
     var body: some View {
         GeometryReader { geo in
@@ -60,36 +103,75 @@ struct GlowBackground: View {
                 CGPoint(x: w * 0.95, y: geo.size.height * 0.15),
                 CGPoint(x: w * 0.05, y: geo.size.height * 0.6)
             ]
+            let palette = theme.colors ?? colors
             ZStack {
                 Color.black
-                ForEach(Array(colors.prefix(3).enumerated()), id: \.offset) { index, color in
-                    Circle()
-                        .fill(RadialGradient(
-                            colors: [color.opacity((index == 0 ? 0.45 : 0.3) * strength), .clear],
-                            center: .center, startRadius: 0, endRadius: w * 0.6))
-                        .frame(width: w * 1.2, height: w * 1.2)
-                        .position(spots[index])
-                        .offset(x: drift ? 24 : 0, y: drift ? 32 : 0)
+                #if os(iOS)
+                if theme == .photo, let image = BackgroundPhoto.image(stamp: stamp) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 28)
+                        .clipped()
+                    // Darken so text always stays readable on any photo.
+                    Color.black.opacity(0.5)
+                }
+                #endif
+                if theme != .photo {
+                    ForEach(Array(palette.prefix(3).enumerated()), id: \.offset) { index, color in
+                        Circle()
+                            .fill(RadialGradient(
+                                colors: [color.opacity((index == 0 ? 0.45 : 0.3) * strength), .clear],
+                                center: .center, startRadius: 0, endRadius: w * 0.6))
+                            .frame(width: w * 1.2, height: w * 1.2)
+                            .position(spots[index])
+                            .offset(x: drift ? 24 : 0, y: drift ? 32 : 0)
+                    }
                 }
             }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .onAppear {
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !calm else { return }
             withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
         }
     }
 }
+
+#if os(iOS)
+/// The custom background photo, kept on this iPhone only.
+enum BackgroundPhoto {
+    private static var cache: (stamp: Int, image: UIImage?)?
+
+    private static var url: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("background.jpg")
+    }
+
+    static func image(stamp: Int) -> UIImage? {
+        if let cache, cache.stamp == stamp { return cache.image }
+        let image = UIImage(contentsOfFile: url.path)
+        cache = (stamp, image)
+        return image
+    }
+
+    static func save(_ data: Data) {
+        try? data.write(to: url, options: .atomic)
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "themeStamp") + 1, forKey: "themeStamp")
+    }
+}
+#endif
 
 /// Frosted dark glass card.
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 24
     /// Stronger edges when the person turns on Increase Contrast.
     @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage(AppTheme.outlinesKey) private var outlines = false
 
     func body(content: Content) -> some View {
-        let strong = contrast == .increased
+        let strong = contrast == .increased || outlines
         content
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)

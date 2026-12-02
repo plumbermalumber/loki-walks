@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Charts
 
 struct VetView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
@@ -158,7 +159,9 @@ struct VetView: View {
         func addPage<V: View>(_ view: V) {
             let renderer = ImageRenderer(content: view.frame(width: 612))
             renderer.render { size, draw in
-                var box = CGRect(x: 0, y: 0, width: 612, height: max(792, size.height))
+                // Each page is exactly as tall as its content, so there's no empty space
+                // whether it's printed, read in an email, or opened on a phone.
+                var box = CGRect(x: 0, y: 0, width: 612, height: size.height)
                 let boxData = NSData(bytes: &box, length: MemoryLayout<CGRect>.size)
                 pdf.beginPDFPage([kCGPDFContextMediaBox as String: boxData] as CFDictionary)
                 draw(pdf)
@@ -229,14 +232,24 @@ struct VetReport: View {
             }
 
             if includeWeight, let first = weights.first, let last = weights.last {
+                // A small chart and a summary instead of a list, so it stays short no matter how long the history gets.
                 Text("Weight").font(.system(size: 13, weight: .bold)).padding(.top, 4)
                 Text(weightLine(first: first.pounds, last: last.pounds, since: first.date))
                     .font(.system(size: 11))
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(weights.suffix(8).enumerated()), id: \.offset) { _, w in
-                        Text("\(w.date.formatted(date: .abbreviated, time: .omitted))  \(Format.weight(w.pounds, metric: metric))")
-                            .font(.system(size: 10, design: .monospaced))
+                if weights.count >= 2 {
+                    Chart(Array(weights.enumerated()), id: \.offset) { _, w in
+                        LineMark(x: .value("Date", w.date), y: .value("Weight", metric ? w.pounds * 0.453592 : w.pounds))
+                            .foregroundStyle(.black)
+                        PointMark(x: .value("Date", w.date), y: .value("Weight", metric ? w.pounds * 0.453592 : w.pounds))
+                            .foregroundStyle(.black)
+                            .symbolSize(18)
                     }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .frame(height: 110)
+                    let low = weights.map { $0.pounds }.min() ?? first.pounds
+                    let high = weights.map { $0.pounds }.max() ?? first.pounds
+                    Text("\(weights.count) weigh-ins · lowest \(Format.weight(low, metric: metric)) · highest \(Format.weight(high, metric: metric))")
+                        .font(.system(size: 10)).foregroundStyle(.gray)
                 }
             }
 

@@ -7,6 +7,7 @@ struct TodayView: View {
     @Query(sort: \Activity.start, order: .reverse) private var activities: [Activity]
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
     @State private var showingProfile = false
+    @State private var birthdayDog: Dog?
     @AppStorage(Selection.key) private var selectedID = ""
     @Environment(WorkoutImporter.self) private var importer
     @State private var showingAdd = false
@@ -25,6 +26,23 @@ struct TodayView: View {
     private var dogRecords: [ActivityRecord] {
         guard let dog else { return [] }
         return activities.filter { $0.dogIDs.contains(dog.id) }.map(\.record)
+    }
+
+    /// Celebrates once a year per dog, the first time LOKI opens on their birthday.
+    private func checkBirthday() {
+        let cal = Calendar.current
+        let year = cal.component(.year, from: .now)
+        for dog in dogs {
+            guard let birthday = dog.birthday else { continue }
+            let b = cal.dateComponents([.month, .day], from: birthday)
+            let t = cal.dateComponents([.month, .day], from: .now)
+            let key = "celebrated.\(dog.id.uuidString).\(year)"
+            if b.month == t.month, b.day == t.day, !UserDefaults.standard.bool(forKey: key) {
+                UserDefaults.standard.set(true, forKey: key)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { birthdayDog = dog }
+                return
+            }
+        }
     }
 
     private var todayWeights: [WeightEntry] {
@@ -92,6 +110,11 @@ struct TodayView: View {
                     }
                 }
             }
+            .fullScreenCover(item: $birthdayDog) { dog in
+                BirthdayView(dog: dog) { birthdayDog = nil }
+                    .presentationBackground(.clear)
+            }
+            .onAppear(perform: checkBirthday)
             .sheet(isPresented: $showingProfile) {
                 if let dog { NavigationStack { DogEditView(dog: dog) } }
             }

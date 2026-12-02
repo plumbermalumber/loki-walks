@@ -8,6 +8,7 @@ struct RewardsView: View {
     @State private var selected: Badge = .firstMile
     @State private var flicker = false
     @State private var detail: Badge?
+    @State private var bounce = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
@@ -37,13 +38,8 @@ struct RewardsView: View {
                 }
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
-        }
-        .overlay {
-            if let badge = detail {
-                let date = dog.flatMap { DataController.shared.allEarned(for: $0, records: records)[badge] }
-                BadgeFlipCard(badge: badge, earnedOn: date) { detail = nil }
-                    .id(badge)
-            }
+            // Earned badges give a little hop each time the page opens.
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { bounce.toggle() } }
         }
     }
 
@@ -82,6 +78,7 @@ struct RewardsView: View {
     @ViewBuilder
     private func badgeCell(_ badge: Badge, earned: [Badge: Date]) -> some View {
         let got = earned[badge] != nil
+        let index = Badge.allCases.firstIndex(of: badge) ?? 0
         Button {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { selected = badge }
             detail = badge
@@ -94,6 +91,9 @@ struct RewardsView: View {
                     .background(got ? badge.color.opacity(0.18) : Color.white.opacity(0.04), in: Circle())
                     .overlay(Circle().strokeBorder(got ? badge.color.opacity(0.5) : Color.white.opacity(0.2),
                                                    style: StrokeStyle(lineWidth: 1.5, dash: got ? [] : [4, 3])))
+                    // Earned badges catch the light now and then, each at its own moment.
+                    .overlay { if got { BadgeShine(delay: Double(index % 9) * 0.5).clipShape(Circle()) } }
+                    .symbolEffect(.bounce, value: bounce && got)
                     .scaleEffect(selected == badge ? 1.1 : 1)
                     .shadow(color: selected == badge && got ? badge.color.opacity(0.5) : .clear, radius: 10)
                 Text(badge.title).font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
@@ -102,6 +102,11 @@ struct RewardsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(badge.title), \(got ? "earned" : "locked")")
+        // A small bubble pointing at the badge, not a full-screen card.
+        .popover(isPresented: Binding(get: { detail == badge }, set: { if !$0 { detail = nil } })) {
+            BadgeBubble(badge: badge, earnedOn: earned[badge])
+                .presentationCompactAdaptation(.popover)
+        }
     }
 
     private func badgesCard(earned: [Badge: Date]) -> some View {

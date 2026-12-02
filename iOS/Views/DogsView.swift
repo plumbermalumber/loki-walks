@@ -37,18 +37,26 @@ struct DogsView: View {
     }
 
     private func row(_ dog: Dog) -> some View {
-        HStack(spacing: 14) {
-            DogAvatar(dog: dog, size: 52)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(dog.name).font(.headline)
-                Text([dog.breed.isEmpty ? nil : dog.breed, dog.size.title, "Goal \(dog.goalMinutes) min"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 20) {
+            DogAvatar(dog: dog, size: 104)
+                .shadow(color: Color.lokiGold.opacity(0.35), radius: 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(dog.name).font(.title.weight(.heavy))
+                Text([dog.breed.isEmpty ? nil : dog.breed, dog.size.title].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Label("Goal \(dog.goalMinutes) min a day", systemImage: "target")
+                    .font(.subheadline).foregroundStyle(Color.lokiMint)
+                if let months = Goals.ageInMonths(birthday: dog.birthday) {
+                    Label(months < 12 ? "\(months) months old" : "\(months / 12) years old", systemImage: "birthday.cake")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
-            Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary).accessibilityHidden(true)
         }
-        .padding(16)
-        .glassCard()
+        .padding(24)
+        .frame(minHeight: 160)
+        .glassCard(radius: 32)
         .accessibilityElement(children: .combine)
     }
 }
@@ -100,6 +108,9 @@ struct DogEditView: View {
     @State private var photoData: Data?
     @State private var photoChanged = false
     @State private var cropTarget: CropTarget?
+    @State private var weightRange: WeightRange = .all
+    @State private var created: Dog?
+    @State private var removed = false
     // Health profile
     @State private var sex = ""
     @State private var neutered = false
@@ -218,11 +229,25 @@ struct DogEditView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button(dog == nil ? "Add" : "Done") { save() }
+                    .fontWeight(.bold)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            // A Done button above the keyboard that saves as it closes the keyboard.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    if dog != nil { persist() }
+                }
+                .fontWeight(.bold)
             }
         }
+        // Existing dogs save themselves when you leave the page. No Save button to forget.
+        .onDisappear { if dog != nil && !removed { persist() } }
         .confirmationDialog("Remove \(name)? Their activity history stays on this iPhone.", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
+                removed = true
                 if let dog { context.delete(dog); DataController.shared.save() }
                 dismiss()
             }
@@ -332,9 +357,22 @@ struct DogEditView: View {
     @ViewBuilder
     private func weightSection(_ dog: Dog) -> some View {
         let entries = allWeights.filter { $0.dogID == dog.id }
+        let span = (entries.last?.date ?? .now).timeIntervalSince(entries.first?.date ?? .now) / 86_400
+        // Range buttons appear only once there's enough history for them to matter.
+        let ranges = WeightRange.allCases.filter { $0 == .all || span > Double($0.days ?? 0) }
+        let shown = entries.filter { entry in
+            guard let days = weightRange.days, ranges.count > 1 else { return true }
+            return entry.date >= (Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .distantPast)
+        }
         Section {
-            if entries.count >= 2 {
-                Chart(entries) { entry in
+            if ranges.count > 1 {
+                Picker("Range", selection: $weightRange.animation(.snappy)) {
+                    ForEach(ranges) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            if shown.count >= 2 {
+                Chart(shown) { entry in
                     LineMark(x: .value("Date", entry.date), y: .value("Weight", metric ? entry.pounds * 0.453592 : entry.pounds))
                         .foregroundStyle(Color.lokiGold)
                         .interpolationMethod(.catmullRom)
@@ -342,18 +380,23 @@ struct DogEditView: View {
                         .foregroundStyle(Color.lokiGold)
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 120)
+                .frame(height: 140)
                 .accessibilityLabel("Weight over time")
             }
-            ForEach(Array(entries.suffix(5).reversed())) { entry in
+            if let last = entries.last {
                 HStack {
-                    Text(entry.date, format: .dateTime.month(.abbreviated).day().year())
+                    Text("Latest")
                     Spacer()
-                    Text(Format.weight(entry.pounds, metric: metric)).fontWeight(.semibold)
+                    Text("\(Format.weight(last.pounds, metric: metric)) · \(last.date.formatted(date: .abbreviated, time: .omitted))")
+                        .fontWeight(.semibold)
                 }
-            }
-            if entries.isEmpty {
-                Text("Change the weight above and tap Save to start a history.").foregroundStyle(.secondary)
+                NavigationLink {
+                    WeightHistoryView(dogID: dog.id)
+                } label: {
+                    Text("All weigh-ins (\(entries.count))")
+                }
+            } else {
+                Text("Change the weight above to start a history.").foregroundStyle(.secondary)
             }
         } header: {
             Text("Weight history")
@@ -379,10 +422,18 @@ struct DogEditView: View {
     }
 
     private func save() {
+        persist()
+        dismiss()
+    }
+
+    /// Writes everything to the database. Safe to call as often as needed.
+    private func persist() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let target = dog ?? {
+        guard !trimmed.isEmpty else { return }
+        let target = dog ?? created ?? {
             let d = Dog(name: trimmed)
             context.insert(d)
+            created = d
             return d
         }()
         target.name = trimmed
@@ -411,7 +462,6 @@ struct DogEditView: View {
         DataController.shared.save()
         UserDefaults.standard.set(target.id.uuidString, forKey: Selection.key)
         Task { await Reminders.askOnce() }
-        dismiss()
     }
 
     /// Shrinks a photo to at most 800 pixels wide, so it syncs quickly.
@@ -561,5 +611,62 @@ struct VaccinePickerView: View {
     private func pick(_ name: String) {
         selection = name
         dismiss()
+    }
+}
+
+enum WeightRange: String, CaseIterable, Identifiable {
+    case month, threeMonths, sixMonths, year, all
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .month: return "1M"
+        case .threeMonths: return "3M"
+        case .sixMonths: return "6M"
+        case .year: return "1Y"
+        case .all: return "All"
+        }
+    }
+    var days: Int? {
+        switch self {
+        case .month: return 30
+        case .threeMonths: return 90
+        case .sixMonths: return 180
+        case .year: return 365
+        case .all: return nil
+        }
+    }
+}
+
+/// Every weigh-in, grouped by month, kept forever. Swipe to delete a mistake.
+struct WeightHistoryView: View {
+    let dogID: UUID
+    @Query(sort: \WeightEntry.date, order: .reverse) private var all: [WeightEntry]
+    @Environment(\.modelContext) private var context
+    @AppStorage(Units.key) private var metric = false
+
+    var body: some View {
+        let entries = all.filter { $0.dogID == dogID }
+        let months = Dictionary(grouping: entries) { Calendar.current.dateInterval(of: .month, for: $0.date)?.start ?? $0.date }
+        List {
+            ForEach(months.keys.sorted(by: >), id: \.self) { month in
+                Section(month.formatted(.dateTime.month(.wide).year())) {
+                    ForEach(months[month] ?? []) { entry in
+                        HStack {
+                            Text(entry.date, format: .dateTime.month(.abbreviated).day())
+                            Spacer()
+                            Text(Format.weight(entry.pounds, metric: metric)).fontWeight(.semibold)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let list = months[month] ?? []
+                        for index in offsets { context.delete(list[index]) }
+                        DataController.shared.save()
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiGold, .lokiPeach, .lokiMint]))
+        .navigationTitle("Weigh-ins")
     }
 }
