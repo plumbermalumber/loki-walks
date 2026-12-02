@@ -5,6 +5,8 @@ import PhotosUI
 
 struct DogsView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
+    @Query private var activities: [Activity]
+    @Query private var vaccines: [Vaccine]
     @State private var showingAdd = false
 
     var body: some View {
@@ -36,19 +38,53 @@ struct DogsView: View {
         }
     }
 
+    /// Today's minutes, the streak, and the single most useful heads-up for the card.
+    private func cardFacts(_ dog: Dog) -> (today: Int, streak: Int, note: CardNote?) {
+        let records = activities.filter { $0.dogIDs.contains(dog.id) }.map(\.record)
+        let today = RewardEngine.minutes(on: .now, in: records)
+        let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
+        let shots = vaccines.filter { $0.dogID == dog.id }
+        if let overdue = shots.first(where: { $0.isOverdue }) {
+            return (today, streak, CardNote(text: "\(overdue.name) is overdue", symbol: "syringe.fill", urgent: true))
+        }
+        if let soon = shots.compactMap({ s in s.due.map { (s.name, $0) } }).filter({ $0.1 > .now }).min(by: { $0.1 < $1.1 }),
+           soon.1.timeIntervalSinceNow < 30 * 86_400 {
+            return (today, streak, CardNote(text: "\(soon.0) due \(soon.1.formatted(.relative(presentation: .named)))", symbol: "syringe", urgent: false))
+        }
+        if let birthday = dog.birthday,
+           let next = Calendar.current.nextDate(after: Calendar.current.startOfDay(for: .now),
+                                                matching: Calendar.current.dateComponents([.month, .day], from: birthday),
+                                                matchingPolicy: .nextTime),
+           next.timeIntervalSinceNow < 14 * 86_400 {
+            return (today, streak, CardNote(text: "Birthday \(next.formatted(.relative(presentation: .named)))", symbol: "birthday.cake.fill", urgent: false))
+        }
+        if let last = records.filter({ $0.kind.isTimed }).map(\.end).max() {
+            return (today, streak, CardNote(text: "Last out \(last.formatted(.relative(presentation: .named)))", symbol: "clock", urgent: false))
+        }
+        return (today, streak, nil)
+    }
+
     private func row(_ dog: Dog) -> some View {
         HStack(spacing: 20) {
             DogAvatar(dog: dog, size: 104)
                 .shadow(color: Color.lokiGold.opacity(0.35), radius: 12)
+            let facts = cardFacts(dog)
             VStack(alignment: .leading, spacing: 6) {
                 Text(dog.name).font(.title.weight(.heavy))
-                Text([dog.breed.isEmpty ? nil : dog.breed, dog.size.title].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                Label("Goal \(dog.goalMinutes) min a day", systemImage: "target")
-                    .font(.subheadline).foregroundStyle(Color.lokiMint)
-                if let months = Goals.ageInMonths(birthday: dog.birthday) {
-                    Label(months < 12 ? "\(months) months old" : "\(months / 12) years old", systemImage: "birthday.cake")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                if !dog.breed.isEmpty {
+                    Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                // What matters today, not static facts.
+                Label("\(facts.today) of \(dog.goalMinutes) min today", systemImage: facts.today >= dog.goalMinutes ? "checkmark.circle.fill" : "figure.walk")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(facts.today >= dog.goalMinutes ? Color.lokiMint : Color.primary)
+                if facts.streak > 0 {
+                    Label("\(StreakText.headline(facts.streak).big) streak", systemImage: "flame.fill")
+                        .font(.subheadline).foregroundStyle(Color.lokiPeach)
+                }
+                if let note = facts.note {
+                    Label(note.text, systemImage: note.symbol)
+                        .font(.subheadline).foregroundStyle(note.urgent ? Color.lokiCoral : Color.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -669,4 +705,11 @@ struct WeightHistoryView: View {
         .background(GlowBackground(colors: [.lokiGold, .lokiPeach, .lokiMint]))
         .navigationTitle("Weigh-ins")
     }
+}
+
+/// A one-line heads-up on a dog's card.
+struct CardNote {
+    let text: String
+    let symbol: String
+    let urgent: Bool
 }

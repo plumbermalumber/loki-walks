@@ -29,8 +29,6 @@ struct VetView: View {
                             ForEach(ShareAudience.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        Text(audience.blurb)
-                            .font(.subheadline).foregroundStyle(.secondary)
                         Picker("Range", selection: $days) {
                             Text("7 days").tag(7)
                             Text("30 days").tag(30)

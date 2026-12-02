@@ -28,7 +28,7 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 
 **Privacy:** data stays on your devices and syncs to your own private iCloud, so a new iPhone gets it back. No LOKI accounts, no LOKI servers, no analytics, no ads, no AI.
 
-Not yet: partner sharing (needs the paid Apple Developer Program for iCloud), packs.
+**Household sharing:** partners, family or a dog walker share the same dogs. No accounts; every record is encrypted on the phone (AES-GCM 256) before it reaches the sync server (Supabase), and the key travels only inside the invite link. The format is plain JSON + standard AES-GCM so a future Android app can use it.
 
 ## Siri
 
@@ -71,3 +71,9 @@ The watch must be paired with the Mac in Xcode first. On watchOS 27 this is done
 3. On the watch: **Settings → Privacy & Security → Developer Mode**, turn it on, then open the paired devices option and wait for **Pair with [your Mac]**. Enter the code shown on the Mac.
 4. Some people only got this working with the iPhone turned off during pairing.
 5. If the iPhone and watch run a beta, use the matching Xcode beta.
+
+## Setting up household sharing (once)
+
+1. In Supabase, open your project, then **SQL Editor → New query**. Paste all of `supabase/schema.sql` and click **Run**.
+2. **Authentication → Sign In / Providers**: turn on **Allow anonymous sign-ins**.
+3. **Project Settings → API**: copy the **Project URL** and the **anon public** key into `iOS/Sync/SupabaseConfig.swift`.

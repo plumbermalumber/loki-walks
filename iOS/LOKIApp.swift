@@ -14,6 +14,10 @@ struct LOKIApp: App {
         WindowGroup {
             RootView()
                 .environment(importer)
+                // Opening an invite link joins the household.
+                .onOpenURL { url in
+                    Task { await HouseholdSync.shared.join(url, name: UserDefaults.standard.string(forKey: "walkerName") ?? "") }
+                }
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
                 .task {
@@ -28,6 +32,7 @@ struct LOKIApp: App {
             PhoneSync.shared.pushSnapshot()
             Reminders.reschedule()
             Task { await importer.refresh() }
+            Task { await HouseholdSync.shared.syncNow() }
         }
     }
 }
@@ -71,22 +76,14 @@ struct RootView: View {
     }
 }
 
-/// Each tab: swipe left or right anywhere to move to the next tab, and when a tab opens
-/// it rises toward you, like lifting the lid off a box. Off with Reduce Motion.
+/// Each tab: swipe left or right anywhere to move to the next tab. No transition effect.
 struct TabPage: ViewModifier {
     let index: Int
     @Binding var selection: Int
     let count: Int
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(AppTheme.calmKey) private var calm = false
-    @State private var opened = true
-
     func body(content: Content) -> some View {
         content
-            .scaleEffect(opened ? 1 : 0.94, anchor: .bottom)
-            .rotation3DEffect(.degrees(opened ? 0 : 10), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
-            .opacity(opened ? 1 : 0.4)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 40)
                     .onEnded { value in
@@ -94,18 +91,13 @@ struct TabPage: ViewModifier {
                         // Only clearly sideways swipes that don't start at the very left edge (that's "back").
                         guard abs(dx) > 90, abs(dx) > abs(dy) * 2, value.startLocation.x > 30 else { return }
                         let next = selection + (dx < 0 ? 1 : -1)
-                        if (0..<count).contains(next) { selection = next }
+                        if (0..<count).contains(next) {
+                            var instant = Transaction()
+                            instant.disablesAnimations = true
+                            withTransaction(instant) { selection = next }
+                        }
                     }
             )
-            .onChange(of: selection) { old, new in
-                guard new == index, old != index, !reduceMotion, !calm else { return }
-                var instant = Transaction()
-                instant.disablesAnimations = true
-                withTransaction(instant) { opened = false }
-                DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) { opened = true }
-                }
-            }
     }
 }
 

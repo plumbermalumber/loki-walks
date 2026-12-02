@@ -253,7 +253,7 @@ struct LokiShortcuts: AppShortcutsProvider {
                 "\(.applicationName) poop for \(\.$dog)"
             ],
             shortTitle: "Poop for a dog",
-            systemImageName: "leaf.fill")
+            systemImageName: "drop.circle")
         AppShortcut(
             intent: LogPeeIntent(),
             phrases: [

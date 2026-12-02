@@ -90,6 +90,50 @@ final class DataController {
                                      bathroom: type, source: .phone, walker: name.isEmpty ? nil : name))
     }
 
+    // MARK: Household sharing
+
+    /// Adds or updates a record that came from someone else in the household.
+    func applyRemote(kind: String, json: Data) {
+        let decoder = JSONCoding.decoder
+        switch kind {
+        case "dog":
+            guard let p = try? decoder.decode(DogPayload.self, from: json) else { return }
+            let id = p.id
+            let existing = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first
+            let dog = existing ?? { let d = Dog(name: p.name); d.id = p.id; context.insert(d); return d }()
+            p.apply(to: dog)
+        case "activity":
+            guard let r = try? decoder.decode(ActivityRecord.self, from: json) else { return }
+            let id = r.id
+            if let existing = try? context.fetch(FetchDescriptor<Activity>(predicate: #Predicate { $0.id == id })).first {
+                context.delete(existing)
+            }
+            context.insert(Activity(record: r))
+        case "weight":
+            guard let p = try? decoder.decode(WeightPayload.self, from: json) else { return }
+            let id = p.id
+            let existing = try? context.fetch(FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.id == id })).first
+            let entry = existing ?? { let w = WeightEntry(dogID: p.dogID, pounds: p.pounds, date: p.date); w.id = p.id; context.insert(w); return w }()
+            entry.dogID = p.dogID; entry.date = p.date; entry.pounds = p.pounds
+        case "vaccine":
+            guard let p = try? decoder.decode(VaccinePayload.self, from: json) else { return }
+            let id = p.id
+            let existing = try? context.fetch(FetchDescriptor<Vaccine>(predicate: #Predicate { $0.id == id })).first
+            let shot = existing ?? { let v = Vaccine(dogID: p.dogID, name: p.name, given: p.given, due: p.due); v.id = p.id; context.insert(v); return v }()
+            shot.dogID = p.dogID; shot.name = p.name; shot.given = p.given; shot.due = p.due; shot.note = p.note
+        default:
+            break
+        }
+    }
+
+    /// Removes a record someone else in the household deleted.
+    func deleteRemote(id: UUID) {
+        if let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first { context.delete(dog) }
+        if let a = try? context.fetch(FetchDescriptor<Activity>(predicate: #Predicate { $0.id == id })).first { context.delete(a) }
+        if let w = try? context.fetch(FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.id == id })).first { context.delete(w) }
+        if let v = try? context.fetch(FetchDescriptor<Vaccine>(predicate: #Predicate { $0.id == id })).first { context.delete(v) }
+    }
+
     func delete(_ activity: Activity) {
         context.delete(activity)
         save()
@@ -138,8 +182,9 @@ final class DataController {
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    func save() {
+    func save(fromSync: Bool = false) {
         try? context.save()
+        if !fromSync { HouseholdSync.shared.scheduleSync() }
         PhoneSync.shared.pushSnapshot()
         Reminders.reschedule()
         LokiShortcuts.updateAppShortcutParameters()

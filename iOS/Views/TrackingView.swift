@@ -163,8 +163,8 @@ struct TrackingFlowView: View {
                 }
                 // Same three big round buttons as the watch: pee, poop, end.
                 HStack(spacing: 28) {
-                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80) { logBathroom(.pee) }
-                    RoundIconButton(symbol: "leaf.fill", tint: .lokiLilac, label: "Log a poop", size: 80) { logBathroom(.poop) }
+                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80, floater: "💧") { logBathroom(.pee) }
+                    RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 80, emoji: "💩", floater: "💩") { logBathroom(.poop) }
                     RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: 80) {
                         let name = walkerName.trimmingCharacters(in: .whitespaces)
                         guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }

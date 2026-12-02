@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.4.0"
     # Raise this by 1 for every TestFlight upload.
-    CURRENT_PROJECT_VERSION: "9"
+    CURRENT_PROJECT_VERSION: "10"
     CODE_SIGN_STYLE: Automatic
     # Settings Xcode recommends, so it stops asking to "Perform Changes".
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -19,6 +19,11 @@ settings:
     STRING_CATALOG_GENERATE_SYMBOLS: YES
     # Apple Developer Program team (paid), so the Team is set automatically after xcodegen.
     DEVELOPMENT_TEAM: 5BJ7292R66
+
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.20.0
 
 targets:
   LOKI:
@@ -37,6 +42,10 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        # Invite links: lokiwalks://join?...
+        CFBundleURLTypes:
+          - CFBundleURLName: com.plumbermalumber.lokiwalks
+            CFBundleURLSchemes: [lokiwalks]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, remote-notification]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
@@ -59,6 +68,8 @@ targets:
     # Makes Xcode show a "LOKI" scheme to run (the iPhone app, which installs the watch app too).
     scheme: {}
     dependencies:
+      - package: Supabase
+        product: Supabase
       - target: LOKIWidgets
         embed: true
       - target: LOKIWatch

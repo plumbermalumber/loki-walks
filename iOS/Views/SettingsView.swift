@@ -31,6 +31,9 @@ struct SettingsView: View {
                 NavigationLink { NotificationSettingsView() } label: {
                     Label("Notifications", systemImage: "bell.badge.fill")
                 }
+                NavigationLink { HouseholdView() } label: {
+                    Label("Household sharing", systemImage: "person.2.fill")
+                }
                 NavigationLink { AppearanceView() } label: {
                     Label("Appearance", systemImage: "paintpalette.fill")
                 }
@@ -67,25 +70,13 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
-                Button { RecallSound.shared.play() } label: {
-                    Label("Play recall sound", systemImage: "speaker.wave.2.fill")
-                }
-                NavigationLink { RecallGuideView() } label: {
-                    Label("How to train your dog to come to it", systemImage: "graduationcap.fill")
-                }
-            } header: {
-                Text("Recall sound")
-            } footer: {
-                Text("One consistent sound that means \"come back for a treat\". Play it from here while you practice.")
-            }
 
             Section("About exercise goals") {
                 Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
             }
 
             Section("Privacy") {
-                Label("Your data stays on your devices and in your own private iCloud. We never see it.", systemImage: "lock.fill")
+                Label("Your data stays on your devices and in your own private iCloud. If you share with your household, it's encrypted first, so we can't read it.", systemImage: "lock.fill")
                 Label(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", systemImage: "icloud.fill")
                 Label("No accounts, no servers, no ads, no tracking.", systemImage: "hand.raised.fill")
                 Label("No AI is used anywhere in LOKI.", systemImage: "sparkles")
@@ -131,35 +122,6 @@ enum FeatureFlags {
     }
 }
 
-struct RecallGuideView: View {
-    var body: some View {
-        List {
-            Section {
-                ForEach(Array(RecallGuide.steps.enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .top, spacing: 12) {
-                        Text("\(index + 1)")
-                            .font(.headline)
-                            .foregroundStyle(Color.lokiSky)
-                            .frame(width: 28, height: 28)
-                            .background(Color.lokiSky.opacity(0.16), in: Circle())
-                        Text(step).font(.subheadline)
-                    }
-                    .padding(.vertical, 4)
-                }
-            } footer: {
-                Text(RecallGuide.caveat)
-            }
-            Section {
-                Button { RecallSound.shared.play() } label: {
-                    Label("Play the sound", systemImage: "speaker.wave.2.fill")
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
-        .navigationTitle("Recall training")
-    }
-}
 
 /// Every notification type, each with its own switch.
 struct NotificationSettingsView: View {
@@ -253,7 +215,7 @@ struct AboutView: View {
                 Text("We count our own steps, track our sleep and keep our records ready for the doctor. LOKI does the same for the dog who's been walking beside you the whole time. It's a gentle motivator and an honest tracker: walks, play, bathroom breaks, weight, vaccines, all in one place, ready to share with the vet or the sitter.")
                     .font(.body)
                 aboutCard("Honest by design", "lock.shield.fill", [
-                    "Your data stays on your devices and in your own private iCloud. LOKI never sees it.",
+                    "Your data stays on your devices and in your own private iCloud. Household sharing is encrypted on your phone first, so LOKI can't read it.",
                     "No accounts, no ads, no tracking, nothing sold. Ever.",
                     "No AI is used anywhere in LOKI. If that ever changes, it will be clearly labeled, optional, and you'll decide."
                 ])

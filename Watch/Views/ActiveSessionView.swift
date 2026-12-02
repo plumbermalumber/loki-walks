@@ -38,10 +38,10 @@ struct ActiveSessionView: View {
                     let gap: CGFloat = 8
                     let size = min((geo.size.width - gap * 2) / 3, geo.size.height, 62)
                     HStack(spacing: gap) {
-                        RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: size) {
+                        RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: size, floater: "💧") {
                             model.logBathroom(.pee)
                         }
-                        RoundIconButton(symbol: "leaf.fill", tint: .lokiLilac, label: "Log a poop", size: size) {
+                        RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: size, emoji: "💩", floater: "💩") {
                             model.logBathroom(.poop)
                         }
                         RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: size) {
