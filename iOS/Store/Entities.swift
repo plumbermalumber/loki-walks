@@ -15,6 +15,28 @@ final class Dog {
     var goalMinutes: Int = 60
     var createdAt: Date = Date()
 
+    // Profile photo, stored outside the main database and synced through iCloud.
+    @Attribute(.externalStorage) var photo: Data?
+    var photoAddedAt: Date?
+    var profileFilledAt: Date?
+
+    // Health profile, shown on page 1 of the vet report. All optional free text.
+    var sex: String = ""
+    var neutered: Bool = false
+    var microchip: String = ""
+    var conditions: String = ""
+    var allergies: String = ""
+    var medications: String = ""
+    var behavior: String = ""
+    var diet: String = ""
+    var vetName: String = ""
+    var vetPhone: String = ""
+
+    /// True once any part of the health profile has been filled in.
+    var hasHealthProfile: Bool {
+        ![conditions, allergies, medications, behavior, diet, microchip].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     init(name: String, breed: String = "", size: DogSize = .medium, weightLb: Double = 40, color: String = "", birthday: Date? = nil, goalMinutes: Int? = nil) {
         self.id = UUID()
         self.name = name
@@ -93,4 +115,26 @@ final class Activity {
             walker: walker,
             note: note)
     }
+}
+
+/// A vaccine record, with an optional due date for a reminder.
+@Model
+final class Vaccine {
+    var id: UUID = UUID()
+    var dogID: UUID = UUID()
+    var name: String = ""
+    var given: Date = Date()
+    var due: Date?
+    var note: String = ""
+
+    init(dogID: UUID, name: String, given: Date, due: Date?, note: String = "") {
+        self.id = UUID()
+        self.dogID = dogID
+        self.name = name
+        self.given = given
+        self.due = due
+        self.note = note
+    }
+
+    var isOverdue: Bool { (due ?? .distantFuture) < Date() }
 }

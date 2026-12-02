@@ -5,6 +5,8 @@ import Charts
 struct TodayView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @Query(sort: \Activity.start, order: .reverse) private var activities: [Activity]
+    @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @State private var showingProfile = false
     @AppStorage(Selection.key) private var selectedID = ""
     @Environment(WorkoutImporter.self) private var importer
     @State private var showingAdd = false
@@ -23,6 +25,15 @@ struct TodayView: View {
     private var dogRecords: [ActivityRecord] {
         guard let dog else { return [] }
         return activities.filter { $0.dogIDs.contains(dog.id) }.map(\.record)
+    }
+
+    private var todayWeights: [WeightEntry] {
+        guard let dog else { return [] }
+        return weights.filter { $0.dogID == dog.id && Calendar.current.isDateInToday($0.date) }
+    }
+
+    private func previousWeight(before entry: WeightEntry) -> Double? {
+        weights.first { $0.dogID == entry.dogID && $0.date < entry.date }?.pounds
     }
 
     private var todayActivities: [Activity] {
@@ -75,7 +86,14 @@ struct TodayView: View {
                         .accessibilityLabel("Reorder this page")
                     Button { showingAdd = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Add an activity by hand")
+                    if let dog {
+                        Button { showingProfile = true } label: { DogAvatar(dog: dog, size: 30) }
+                            .accessibilityLabel("\(dog.name)'s profile")
+                    }
                 }
+            }
+            .sheet(isPresented: $showingProfile) {
+                if let dog { NavigationStack { DogEditView(dog: dog) } }
             }
             .sheet(isPresented: $showingReorder) {
                 NavigationStack { ReorderTodayView(orderRaw: $orderRaw) }
@@ -248,7 +266,7 @@ struct TodayView: View {
     private var logCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Today's log").font(.headline).padding(.bottom, 6)
-            if todayActivities.isEmpty {
+            if todayActivities.isEmpty && todayWeights.isEmpty {
                 Text("Nothing yet. Start something on your watch, or tap + if you forgot.")
                     .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 8)
             }
@@ -262,7 +280,12 @@ struct TodayView: View {
                             Label("Delete", systemImage: "trash")
                         }
                     }
-                if activity.id != todayActivities.last?.id { Divider().overlay(.white.opacity(0.08)) }
+                if activity.id != todayActivities.last?.id || !todayWeights.isEmpty { Divider().overlay(.white.opacity(0.08)) }
+            }
+            // Weigh-ins from today, added automatically when the weight changes.
+            ForEach(todayWeights) { entry in
+                WeightRow(entry: entry, previous: previousWeight(before: entry), metric: metric)
+                if entry.id != todayWeights.last?.id { Divider().overlay(.white.opacity(0.08)) }
             }
         }
         .padding(18)
@@ -455,5 +478,39 @@ struct ReorderTodayView: View {
             }
         }
         .onAppear { cards = TodayCard.order(from: orderRaw) }
+    }
+}
+
+/// A weigh-in row in Today's log, with the change since the last one.
+struct WeightRow: View {
+    let entry: WeightEntry
+    let previous: Double?
+    let metric: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "scalemass.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.lokiGold)
+                .frame(width: 36, height: 36)
+                .background(Color.lokiGold.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Weigh-in").font(.subheadline.weight(.bold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(entry.date, format: .dateTime.hour().minute())
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var detail: String {
+        let now = Format.weight(entry.pounds, metric: metric)
+        guard let previous else { return now }
+        let change = entry.pounds - previous
+        guard abs(change) >= 0.05 else { return now }
+        return "\(now) (\(change > 0 ? "+" : "-")\(Format.weight(abs(change), metric: metric)))"
     }
 }

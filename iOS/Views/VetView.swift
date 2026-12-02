@@ -11,6 +11,7 @@ struct VetView: View {
     @State private var includeActivity = true
     @State private var includeBathroom = true
     @State private var includeWeight = true
+    @State private var includeHealth = true
     @State private var pdfURL: URL?
     @AppStorage(Units.key) private var metric = false
 
@@ -33,6 +34,8 @@ struct VetView: View {
                         .pickerStyle(.segmented)
 
                         VStack(spacing: 0) {
+                            Toggle("Health profile and vaccines (page 1)", isOn: $includeHealth).padding(.vertical, 8)
+                            Divider().overlay(.white.opacity(0.08))
                             Toggle("Dog profile", isOn: $includeProfile).padding(.vertical, 8)
                             Divider().overlay(.white.opacity(0.08))
                             Toggle("Walks, jogs and play", isOn: $includeActivity).padding(.vertical, 8)
@@ -45,6 +48,11 @@ struct VetView: View {
                         .glassCard()
 
                         if let dog {
+                            if includeHealth {
+                                healthPage(dog)
+                                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                                    .accessibilityLabel("Health profile page preview")
+                            }
                             report(dog)
                                 .clipShape(RoundedRectangle(cornerRadius: 20))
                                 .accessibilityLabel("Report preview")
@@ -68,7 +76,7 @@ struct VetView: View {
     }
 
     private var settingsKey: String {
-        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(metric)-\(activities.count)"
+        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(metric)-\(activities.count)"
     }
 
     private func report(_ dog: Dog) -> VetReport {
@@ -82,20 +90,40 @@ struct VetView: View {
             metric: metric)
     }
 
+    private func healthPage(_ dog: Dog) -> HealthPage {
+        HealthPage(
+            name: dog.name, photo: dog.photo, breed: dog.breed, size: dog.size, color: dog.color,
+            sex: dog.sex, neutered: dog.neutered, birthday: dog.birthday, weightLb: dog.weightLb,
+            microchip: dog.microchip, conditions: dog.conditions, allergies: dog.allergies,
+            medications: dog.medications, behavior: dog.behavior, diet: dog.diet,
+            vetName: dog.vetName, vetPhone: dog.vetPhone,
+            vaccines: DataController.shared.vaccines(for: dog.id).map { (name: $0.name, given: $0.given, due: $0.due) },
+            metric: metric)
+    }
+
+    /// Builds a PDF: page 1 is the health profile (if included), then the activity report.
     @MainActor
     private func makePDF() {
         guard let dog else { pdfURL = nil; return }
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(dog.name) activity report.pdf")
-        let renderer = ImageRenderer(content: report(dog).frame(width: 612))
-        renderer.render { size, draw in
-            var box = CGRect(x: 0, y: 0, width: 612, height: max(792, size.height))
-            guard let pdf = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
-            pdf.beginPDFPage(nil)
-            draw(pdf)
-            pdf.endPDFPage()
-            pdf.closePDF()
+            .appendingPathComponent("\(dog.name) vet report.pdf")
+        var firstBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        guard let pdf = CGContext(url as CFURL, mediaBox: &firstBox, nil) else { pdfURL = nil; return }
+
+        func addPage<V: View>(_ view: V) {
+            let renderer = ImageRenderer(content: view.frame(width: 612))
+            renderer.render { size, draw in
+                var box = CGRect(x: 0, y: 0, width: 612, height: max(792, size.height))
+                let boxData = NSData(bytes: &box, length: MemoryLayout<CGRect>.size)
+                pdf.beginPDFPage([kCGPDFContextMediaBox as String: boxData] as CFDictionary)
+                draw(pdf)
+                pdf.endPDFPage()
+            }
         }
+
+        if includeHealth { addPage(healthPage(dog)) }
+        addPage(report(dog))
+        pdf.closePDF()
         pdfURL = url
     }
 }
@@ -206,5 +234,119 @@ struct VetReport: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color(white: 0.95), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Page 1 of the vet report: who this dog is, before any numbers.
+struct HealthPage: View {
+    let name: String
+    let photo: Data?
+    let breed: String
+    let size: DogSize
+    let color: String
+    let sex: String
+    let neutered: Bool
+    let birthday: Date?
+    let weightLb: Double
+    let microchip: String
+    let conditions: String
+    let allergies: String
+    let medications: String
+    let behavior: String
+    let diet: String
+    let vetName: String
+    let vetPhone: String
+    let vaccines: [(name: String, given: Date, due: Date?)]
+    let metric: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                if let photo, let image = UIImage(data: photo) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: 72, height: 72).clipShape(Circle())
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: 24, weight: .heavy))
+                    Text("Health profile").font(.system(size: 12)).foregroundStyle(.gray)
+                }
+                Spacer()
+                Text(Date.now.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 11))
+            }
+            Rectangle().fill(.black).frame(height: 2)
+
+            section("About") {
+                row("Breed", breed)
+                row("Size", size.title)
+                row("Color", color)
+                row("Sex", sex.isEmpty ? "" : sex + (neutered ? ", spayed/neutered" : ""))
+                row("Age", age)
+                row("Weight", Format.weight(weightLb, metric: metric))
+                row("Microchip", microchip)
+            }
+            section("Health") {
+                row("Known conditions", conditions)
+                row("Allergies", allergies)
+                row("Medications", medications)
+                row("Behavior", behavior)
+                row("Diet", diet)
+            }
+            if !vaccines.isEmpty {
+                section("Vaccines") {
+                    ForEach(Array(vaccines.enumerated()), id: \.offset) { _, shot in
+                        HStack {
+                            Text(shot.name).font(.system(size: 11, weight: .semibold))
+                            Spacer()
+                            Text("Given \(shot.given.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 10))
+                            if let due = shot.due {
+                                Text(due < .now ? "OVERDUE" : "Due \(due.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.system(size: 10, weight: due < .now ? .bold : .regular))
+                                    .frame(width: 110, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+            }
+            if !vetName.isEmpty || !vetPhone.isEmpty {
+                section("Vet") {
+                    row("Clinic", vetName)
+                    row("Phone", vetPhone)
+                }
+            }
+            Text("Provided by the owner. Not a medical record.")
+                .font(.system(size: 9)).foregroundStyle(.gray).padding(.top, 6)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.black)
+        .background(.white)
+        .environment(\.colorScheme, .light)
+    }
+
+    private var age: String {
+        guard let months = Goals.ageInMonths(birthday: birthday) else { return "" }
+        let born = birthday.map { " (born \($0.formatted(date: .abbreviated, time: .omitted)))" } ?? ""
+        return (months < 12 ? "\(months) months" : "\(months / 12) years") + born
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 13, weight: .bold))
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(white: 0.96), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func row(_ label: String, _ value: String) -> some View {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        HStack(alignment: .top) {
+            Text(label).font(.system(size: 10)).foregroundStyle(.gray).frame(width: 110, alignment: .leading)
+            Text(trimmed.isEmpty ? "Not provided" : trimmed)
+                .font(.system(size: 11))
+                .foregroundStyle(trimmed.isEmpty ? Color.gray : Color.black)
+        }
     }
 }

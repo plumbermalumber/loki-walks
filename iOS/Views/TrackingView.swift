@@ -57,7 +57,7 @@ struct StartTrackingView: View {
                     }
 
                     Button {
-                        PhoneTracker.shared.start(kind, dogIDs: Array(chosen))
+                        PhoneTracker.shared.start(kind, dogIDs: Array(chosen), dogNames: dogs.filter { chosen.contains($0.id) }.map(\.name).joined(separator: " & "))
                         onStartPhone()
                         dismiss()
                     } label: {

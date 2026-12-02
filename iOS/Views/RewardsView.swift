@@ -23,7 +23,7 @@ struct RewardsView: View {
                 GlowBackground(colors: [.lokiButter, .lokiLilac, .lokiMint])
                 ScrollView {
                     if let dog {
-                        let earned = RewardEngine.earned(in: records, goal: dog.goalMinutes, birthday: dog.birthday)
+                        let earned = DataController.shared.allEarned(for: dog, records: records)
                         let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
                         VStack(alignment: .leading, spacing: 14) {
                             streakCard(streak: streak)
@@ -38,7 +38,7 @@ struct RewardsView: View {
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
             .sheet(item: $detail) { badge in
-                let date = dog.flatMap { RewardEngine.earned(in: records, goal: $0.goalMinutes, birthday: $0.birthday)[badge] }
+                let date = dog.flatMap { DataController.shared.allEarned(for: $0, records: records)[badge] }
                 BadgeDetailView(badge: badge, earnedOn: date)
                     .presentationDetents([.large])
             }

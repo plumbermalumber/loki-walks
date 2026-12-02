@@ -17,6 +17,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     case scenicRoute, doubleFeature, weekendWarrior, varietyPack, packLeader, fetchMarathon, proFetcher, centurion
     // Bathroom
     case multitasker, hydrantHistorian, scoopTroop
+    // Health profile (iPhone only)
+    case sayCheese, openBook, weighToGo, scaleModel, shotCaller, boosterClub
     // Special days
     case birthday, newLeash, puppyLove, petDay, earthDay, dogDay, halloween, thanksgiving, christmas
 
@@ -32,6 +34,12 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .sayCheese: return "Say Cheese"
+        case .openBook: return "Open Book"
+        case .weighToGo: return "Weigh to Go"
+        case .scaleModel: return "Scale Model"
+        case .shotCaller: return "Shot Caller"
+        case .boosterClub: return "Booster Club"
         case .firstSteps: return "Leash Day One"
         case .zoomies: return "Zoomies Unlocked"
         case .gameOn: return "Game On"
@@ -79,6 +87,12 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     /// The witty line shown when it's earned.
     var line: String {
         switch self {
+        case .sayCheese: return "Profile photo added. Unreasonably photogenic."
+        case .openBook: return "Health profile filled in. Your vet will be thrilled."
+        case .weighToGo: return "First weigh-in logged. Numbers don't lie, but they do wag."
+        case .scaleModel: return "Weighed in four different months. Very on top of things."
+        case .shotCaller: return "First vaccine on record. Paperwork, but make it cute."
+        case .boosterClub: return "Every vaccine with a due date is up to date. Gold star."
         case .firstSteps: return "The first of many sniffs. Officially a LOKI dog."
         case .zoomies: return "First jog. The leash has never moved this fast."
         case .gameOn: return "First play session. Fun has been officially logged."
@@ -125,6 +139,12 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var howToEarn: String {
         switch self {
+        case .sayCheese: return "Add a profile photo for your dog."
+        case .openBook: return "Fill in part of the health profile (conditions, allergies, behavior...)."
+        case .weighToGo: return "Log a weight for your dog."
+        case .scaleModel: return "Log a weigh-in in four different months."
+        case .shotCaller: return "Add a vaccine record."
+        case .boosterClub: return "Have every vaccine with a due date be up to date."
         case .firstSteps: return "Track your first walk, jog or play session."
         case .zoomies: return "Go for your first jog."
         case .gameOn: return "Log your first play session."
@@ -172,6 +192,12 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     /// A different, playful nudge shown while the badge is still locked.
     var teaser: String {
         switch self {
+        case .sayCheese: return "That face deserves to be seen. Add a photo."
+        case .openBook: return "Allergies? Quirks? Fear of the vacuum? Tell your vet before they find out."
+        case .weighToGo: return "The scale is waiting. Bribes (treats) may be required."
+        case .scaleModel: return "Regular weigh-ins help your vet spot changes early."
+        case .shotCaller: return "Rabies, distemper... no one likes shots, everyone likes records."
+        case .boosterClub: return "Add due dates to your vaccines and stay ahead of them."
         case .firstSteps: return "Every legend starts with one leash click. Yours is hanging by the door."
         case .zoomies: return "Somewhere, a leash is begging to go faster."
         case .gameOn: return "The ball is right there. It's been staring at you."
@@ -218,6 +244,12 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .sayCheese: return "camera.circle.fill"
+        case .openBook: return "heart.text.square.fill"
+        case .weighToGo: return "scalemass.fill"
+        case .scaleModel: return "chart.line.uptrend.xyaxis"
+        case .shotCaller: return "syringe.fill"
+        case .boosterClub: return "checkmark.shield.fill"
         case .firstSteps: return "pawprint.fill"
         case .zoomies: return "hare.fill"
         case .gameOn: return "gamecontroller.fill"
@@ -522,5 +554,35 @@ enum RewardEngine {
             todayWalks: walks.filter { calendar.isDate($0.start, inSameDayAs: now) }.count,
             walkedYesterday: walks.contains { calendar.isDate($0.start, inSameDayAs: yesterday) }
         )
+    }
+}
+
+/// Facts from the dog's profile that some badges depend on. Built on the iPhone.
+struct ProfileFacts {
+    var photoAddedAt: Date?
+    var profileFilledAt: Date?
+    var vaccineDates: [Date] = []
+    /// Due dates of vaccines that have one.
+    var vaccineDueDates: [Date] = []
+    var weighInDates: [Date] = []
+}
+
+extension RewardEngine {
+    static func profileBadges(_ facts: ProfileFacts, now: Date = .now, calendar: Calendar = .current) -> [Badge: Date] {
+        var result: [Badge: Date] = [:]
+        if let date = facts.photoAddedAt { result[.sayCheese] = date }
+        if let date = facts.profileFilledAt { result[.openBook] = date }
+        if let first = facts.weighInDates.min() { result[.weighToGo] = first }
+        var months = Set<String>()
+        for date in facts.weighInDates.sorted() {
+            let parts = calendar.dateComponents([.year, .month], from: date)
+            months.insert("\(parts.year ?? 0)-\(parts.month ?? 0)")
+            if months.count >= 4 { result[.scaleModel] = date; break }
+        }
+        if let first = facts.vaccineDates.min() { result[.shotCaller] = first }
+        if !facts.vaccineDueDates.isEmpty, facts.vaccineDueDates.allSatisfy({ $0 >= now }) {
+            result[.boosterClub] = facts.vaccineDates.max() ?? now
+        }
+        return result
     }
 }

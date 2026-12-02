@@ -11,3 +11,4 @@ build/
 *.xcuserstate
 xcuserdata/
 .DS_Store
+Widgets/Info.plist

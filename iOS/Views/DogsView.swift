@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Charts
+import PhotosUI
 
 struct DogsView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
@@ -37,22 +38,45 @@ struct DogsView: View {
 
     private func row(_ dog: Dog) -> some View {
         HStack(spacing: 14) {
-            Text(String(dog.name.prefix(1)))
-                .font(.title2.weight(.heavy))
-                .frame(width: 52, height: 52)
-                .background(Color.lokiGold.opacity(0.22), in: Circle())
-                .overlay(Circle().strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: 2))
+            DogAvatar(dog: dog, size: 52)
             VStack(alignment: .leading, spacing: 2) {
                 Text(dog.name).font(.headline)
                 Text([dog.breed.isEmpty ? nil : dog.breed, dog.size.title, "Goal \(dog.goalMinutes) min"].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .padding(16)
         .glassCard()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The dog's photo in a circle, or their first initial if there's no photo yet.
+struct DogAvatar: View {
+    let dog: Dog?
+    var size: CGFloat = 40
+    var photoData: Data? = nil
+
+    var body: some View {
+        let data = photoData ?? dog?.photo
+        ZStack {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color.lokiGold.opacity(0.22)
+                Text(String((dog?.name ?? "?").prefix(1)).uppercased())
+                    .font(.system(size: size * 0.42, weight: .heavy))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: max(1.5, size / 30)))
+        .accessibilityLabel(dog.map { "\($0.name)'s photo" } ?? "Dog photo")
     }
 }
 
@@ -62,6 +86,7 @@ struct DogEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
+    // About
     @State private var name = ""
     @State private var breed = ""
     @State private var size: DogSize = .medium
@@ -70,24 +95,52 @@ struct DogEditView: View {
     @State private var hasBirthday = false
     @State private var birthday = Calendar.current.date(byAdding: .year, value: -3, to: .now) ?? .now
     @State private var goal = 60.0
+    // Photo
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoData: Data?
+    @State private var photoChanged = false
+    // Health profile
+    @State private var sex = ""
+    @State private var neutered = false
+    @State private var microchip = ""
+    @State private var conditions = ""
+    @State private var allergies = ""
+    @State private var medications = ""
+    @State private var behavior = ""
+    @State private var diet = ""
+    @State private var vetName = ""
+    @State private var vetPhone = ""
+
     @State private var loaded = false
     @State private var confirmDelete = false
+    @State private var addingVaccine = false
     @AppStorage(Units.key) private var metric = false
     @Query(sort: \WeightEntry.date) private var allWeights: [WeightEntry]
+    @Query(sort: \Vaccine.given, order: .reverse) private var allVaccines: [Vaccine]
 
     private var advice: GoalAdvice { Goals.suggestion(size: size, birthday: hasBirthday ? birthday : nil) }
 
     var body: some View {
         Form {
+            photoHeader
+
             Section("About") {
                 TextField("Name", text: $name)
                 TextField("Breed (optional)", text: $breed)
                 Picker("Size", selection: $size) {
                     ForEach(DogSize.allCases) { s in Text("\(s.title) (\(s.weightHint))").tag(s) }
                 }
-                Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
                 TextField("Color (optional)", text: $color)
             }
+
+            Section {
+                Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
+            } header: {
+                Text("Weight")
+            } footer: {
+                Text("When you change the weight and save, it's added as a weigh-in to Today's log and the weight history below.")
+            }
+
             Section {
                 Toggle("Add birthday", isOn: $hasBirthday.animation())
                 if hasBirthday {
@@ -98,6 +151,33 @@ struct DogEditView: View {
             } footer: {
                 Text("On the day, LOKI says happy birthday, and any walk, jog or play earns the Birthday Zoomies badge. Not sure of the exact date? An adoption day works too.")
             }
+
+            Section {
+                Picker("Sex", selection: $sex) {
+                    Text("Not set").tag("")
+                    Text("Male").tag("Male")
+                    Text("Female").tag("Female")
+                }
+                Toggle("Spayed or neutered", isOn: $neutered)
+                TextField("Microchip number", text: $microchip)
+                    .keyboardType(.numbersAndPunctuation)
+                longField("Known conditions or illnesses", text: $conditions, hint: "Hip dysplasia, diabetes...")
+                longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
+                longField("Medications", text: $medications, hint: "Name, dose, how often")
+                longField("Behavior notes", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
+                longField("Diet", text: $diet, hint: "Food, amount, treats")
+            } header: {
+                Label("Health profile", systemImage: "heart.text.square.fill")
+            } footer: {
+                Text("All optional. It goes on page 1 of the vet report, so your vet knows who's coming in before you arrive.")
+            }
+
+            Section("Vet") {
+                TextField("Clinic or vet name", text: $vetName)
+                TextField("Phone", text: $vetPhone).keyboardType(.phonePad)
+            }
+
+            if let dog { vaccineSection(dog) }
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {
@@ -119,9 +199,9 @@ struct DogEditView: View {
             } footer: {
                 Text(Disclaimers.exercise)
             }
-            if let dog {
-                weightSection(dog)
-            }
+
+            if let dog { weightSection(dog) }
+
             if dog != nil {
                 Section {
                     Button("Remove dog", role: .destructive) { confirmDelete = true }
@@ -146,8 +226,90 @@ struct DogEditView: View {
                 dismiss()
             }
         }
+        .sheet(isPresented: $addingVaccine) {
+            if let dog { NavigationStack { VaccineEditView(dog: dog) } }
+        }
         .onAppear(perform: load)
         .onChange(of: size) { _, _ in if dog == nil { goal = Double(advice.range.lowerBound) } }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let small = Self.shrink(data) {
+                    await MainActor.run {
+                        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { photoData = small; photoChanged = true }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    private var photoHeader: some View {
+        Section {
+            VStack(spacing: 10) {
+                DogAvatar(dog: dog, size: 120, photoData: photoData)
+                    .shadow(color: Color.lokiGold.opacity(0.4), radius: 16)
+                    .frame(maxWidth: .infinity)
+                HStack(spacing: 16) {
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label(photoData == nil ? "Add photo" : "Change photo", systemImage: "camera.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    if photoData != nil {
+                        Button(role: .destructive) {
+                            withAnimation { photoData = nil; photoChanged = true; photoItem = nil }
+                        } label: {
+                            Label("Remove", systemImage: "trash").font(.subheadline.weight(.semibold))
+                        }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private func longField(_ title: String, text: Binding<String>, hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            TextField(hint, text: text, axis: .vertical).lineLimit(1...4)
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func vaccineSection(_ dog: Dog) -> some View {
+        let shots = allVaccines.filter { $0.dogID == dog.id }
+        Section {
+            ForEach(shots) { shot in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(shot.name).font(.subheadline.weight(.semibold))
+                        Text("Given \(shot.given.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let due = shot.due {
+                        Text(shot.isOverdue ? "Overdue" : "Due \(due.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(shot.isOverdue ? Color.lokiCoral : Color.lokiMint)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .onDelete { offsets in
+                for index in offsets { context.delete(shots[index]) }
+                DataController.shared.save()
+                Reminders.rescheduleVaccines()
+            }
+            Button { addingVaccine = true } label: { Label("Add vaccine", systemImage: "plus.circle.fill") }
+        } header: {
+            Label("Vaccines", systemImage: "syringe.fill")
+        } footer: {
+            Text("Add a due date and LOKI reminds you a week before. Records go on page 1 of the vet report.")
+        }
     }
 
     @ViewBuilder
@@ -178,10 +340,10 @@ struct DogEditView: View {
             }
         } header: {
             Text("Weight history")
-        } footer: {
-            Text("A new weigh-in is saved whenever the weight changes. It's included in the vet report.")
         }
     }
+
+    // MARK: Load and save
 
     private func load() {
         guard !loaded else { return }
@@ -190,6 +352,10 @@ struct DogEditView: View {
             name = dog.name; breed = dog.breed; size = dog.size; weight = dog.weightLb; color = dog.color
             if let b = dog.birthday { hasBirthday = true; birthday = b }
             goal = Double(dog.goalMinutes)
+            photoData = dog.photo
+            sex = dog.sex; neutered = dog.neutered; microchip = dog.microchip
+            conditions = dog.conditions; allergies = dog.allergies; medications = dog.medications
+            behavior = dog.behavior; diet = dog.diet; vetName = dog.vetName; vetPhone = dog.vetPhone
         } else {
             goal = Double(advice.range.lowerBound)
         }
@@ -209,9 +375,87 @@ struct DogEditView: View {
         target.color = color
         target.birthday = hasBirthday ? birthday : nil
         target.goalMinutes = Int(goal)
+        if photoChanged {
+            if photoData != nil && target.photo == nil { target.photoAddedAt = .now }
+            target.photo = photoData
+        }
+        target.sex = sex
+        target.neutered = neutered
+        target.microchip = microchip
+        target.conditions = conditions
+        target.allergies = allergies
+        target.medications = medications
+        target.behavior = behavior
+        target.diet = diet
+        target.vetName = vetName
+        target.vetPhone = vetPhone
+        if target.hasHealthProfile && target.profileFilledAt == nil { target.profileFilledAt = .now }
         DataController.shared.logWeight(weight, for: target)
         DataController.shared.save()
         UserDefaults.standard.set(target.id.uuidString, forKey: Selection.key)
+        dismiss()
+    }
+
+    /// Shrinks a photo to at most 800 pixels wide, so it syncs quickly.
+    static func shrink(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let maxSide: CGFloat = 800
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.8)
+    }
+}
+
+struct VaccineEditView: View {
+    let dog: Dog
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var name = ""
+    @State private var given = Date.now
+    @State private var hasDue = true
+    @State private var due = Calendar.current.date(byAdding: .year, value: 1, to: .now) ?? .now
+    @State private var note = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Vaccine (rabies, DHPP, Bordetella...)", text: $name)
+                DatePicker("Given", selection: $given, in: ...Date.now, displayedComponents: .date)
+                Toggle("Next one due", isOn: $hasDue.animation())
+                if hasDue {
+                    DatePicker("Due", selection: $due, displayedComponents: .date)
+                }
+                TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...3)
+            } footer: {
+                Text("LOKI reminds you a week before the due date.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
+        .navigationTitle("Add vaccine")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func save() {
+        context.insert(Vaccine(dogID: dog.id, name: name.trimmingCharacters(in: .whitespaces), given: given,
+                               due: hasDue ? due : nil, note: note))
+        DataController.shared.save()
+        Task {
+            if hasDue { _ = await Reminders.requestPermission() }
+            await MainActor.run { Reminders.rescheduleVaccines() }
+        }
         dismiss()
     }
 }

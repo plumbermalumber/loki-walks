@@ -20,8 +20,10 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - Today: minutes vs. goal, the week's chart and today's log, in any order (arrows button, top right). Tap + to add something you forgot to track.
 - Catches walks and runs from Apple's Workout app and asks whether your dog came along.
 - Rewards: streak and 41 badges, including one-day-a-year special days and a birthday badge. Tap a badge for its own animation and a joke (or, if locked, how to earn it and a different joke).
-- Dogs: profile, goal suggestion by size and age, weight history (alpha 2).
-- Vet: 7, 30 or 90 day PDF report, now with weight history.
+- Dogs: photo, profile, health profile (conditions, allergies, medications, behavior, diet, microchip, vet), vaccines with reminders a week before they're due, goal suggestion by size and age, weight history. Weigh-ins also appear in Today's log.
+- Lock screen and Dynamic Island timer while a walk runs on the iPhone.
+- Floating tab bar with an "unfold" transition between screens.
+- Vet: PDF report. Page 1 is the health profile and vaccines; then 7, 30, 90 day or 1 year activity, bathroom and weight.
 - Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
 
 **Privacy:** data stays on your devices and syncs to your own private iCloud, so a new iPhone gets it back. No LOKI accounts, no LOKI servers, no analytics, no ads, no AI.

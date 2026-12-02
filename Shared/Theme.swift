@@ -36,6 +36,9 @@ extension Badge {
         case .nightPatrol, .numberTwo, .multitasker, .scoopTroop, .hydrantHistorian, .clockwork, .dearDiary: return .lokiLilac
         case .fiftyMiles, .hundredMiles, .streak30, .centurion, .perfectMonth, .petDay: return .lokiGold
         case .puppyLove, .christmas: return .lokiCoral
+        case .sayCheese, .openBook: return .lokiPeach
+        case .weighToGo, .scaleModel: return .lokiGold
+        case .shotCaller, .boosterClub: return .lokiMint
         }
     }
 }
@@ -81,10 +84,15 @@ struct GlowBackground: View {
 /// Frosted dark glass card.
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 24
+    /// Stronger edges when the person turns on Increase Contrast.
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func body(content: Content) -> some View {
+        let strong = contrast == .increased
         content
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(.white.opacity(strong ? 0.45 : 0.12), lineWidth: strong ? 1.5 : 1))
     }
 }
 

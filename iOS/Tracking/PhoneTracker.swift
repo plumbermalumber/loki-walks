@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import Observation
+import ActivityKit
 
 /// Tracks a walk, jog or play session with just the iPhone, for anyone without an Apple Watch.
 /// Distance comes from the phone's GPS and keeps counting with the screen off.
@@ -22,6 +23,9 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private var accumulated: TimeInterval = 0
     private var resumedAt: Date?
     private var lastLocation: CLLocation?
+    private var liveActivity: ActivityKit.Activity<LokiWalkAttributes>?
+    private var lastLiveUpdate = Date.distantPast
+    private var metric: Bool { UserDefaults.standard.bool(forKey: Units.key) }
 
     override init() {
         super.init()
@@ -37,7 +41,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         accumulated + (resumedAt.map { now.timeIntervalSince($0) } ?? 0)
     }
 
-    func start(_ kind: ActivityKind, dogIDs: [UUID]) {
+    func start(_ kind: ActivityKind, dogIDs: [UUID], dogNames: String = "") {
         self.kind = kind
         self.dogIDs = dogIDs
         startDate = .now
@@ -47,6 +51,32 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         isPaused = false
         lastLocation = nil
         if kind.tracksDistance { startLocation() }
+        startLiveActivity(kind, dogNames: dogNames)
+    }
+
+    // MARK: Lock screen
+
+    /// Shows the running timer on the lock screen and in the Dynamic Island.
+    private func startLiveActivity(_ kind: ActivityKind, dogNames: String) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled, let startDate else { return }
+        let attributes = LokiWalkAttributes(kindTitle: kind.title, symbol: kind.symbol, kind: kind.rawValue,
+                                            dogName: dogNames, start: startDate)
+        let state = LokiWalkAttributes.ContentState(distanceText: kind.tracksDistance ? Format.distance(0, metric: metric) : "")
+        liveActivity = try? ActivityKit.Activity<LokiWalkAttributes>.request(attributes: attributes, content: .init(state: state, staleDate: nil), pushType: nil)
+    }
+
+    private func updateLiveActivity(force: Bool = false) {
+        guard let liveActivity, kind?.tracksDistance == true else { return }
+        guard force || Date().timeIntervalSince(lastLiveUpdate) > 15 else { return }
+        lastLiveUpdate = Date()
+        let state = LokiWalkAttributes.ContentState(distanceText: Format.distance(distanceMeters, metric: metric))
+        Task { await liveActivity.update(.init(state: state, staleDate: nil)) }
+    }
+
+    private func endLiveActivity() {
+        guard let activity = liveActivity else { return }
+        liveActivity = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 
     func togglePause() {
@@ -78,6 +108,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     func cancel() { reset() }
 
     private func reset() {
+        endLiveActivity()
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         kind = nil
@@ -111,6 +142,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
             }
             lastLocation = location
         }
+        updateLiveActivity()
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

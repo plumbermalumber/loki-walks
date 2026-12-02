@@ -97,7 +97,7 @@ struct StartActivityIntent: AppIntent {
         #else
         let tracker = PhoneTracker.shared
         if tracker.isActive { return .result(dialog: dialog("You're already tracking one.")) }
-        tracker.start(kind, dogIDs: [chosen.id])
+        tracker.start(kind, dogIDs: [chosen.id], dogNames: chosen.name)
         #endif
         return .result(dialog: dialog("\(kind.title) started for \(chosen.name). Have fun out there."))
     }

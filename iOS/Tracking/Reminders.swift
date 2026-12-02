@@ -60,6 +60,35 @@ enum Reminders {
         }
     }
 
+    /// Vaccine reminders: one a week before each due date, at 10 AM. Always on when a due date is set.
+    @MainActor
+    static func rescheduleVaccines(now: Date = .now) {
+        let center = UNUserNotificationCenter.current()
+        let calendar = Calendar.current
+        // Same ids replace themselves; only clear reminders for vaccines that no longer exist.
+        let current = Set(DataController.shared.dogs().flatMap { DataController.shared.vaccines(for: $0.id) }
+            .map { "loki.vaccine.\($0.id.uuidString)" })
+        center.getPendingNotificationRequests { requests in
+            let stale = requests.map(\.identifier).filter { $0.hasPrefix("loki.vaccine.") && !current.contains($0) }
+            center.removePendingNotificationRequests(withIdentifiers: stale)
+        }
+        for dog in DataController.shared.dogs() {
+            for shot in DataController.shared.vaccines(for: dog.id) {
+                guard let due = shot.due,
+                      let weekBefore = calendar.date(byAdding: .day, value: -7, to: due),
+                      let fire = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: weekBefore),
+                      fire > now else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = "\(dog.name)'s \(shot.name) is due next week"
+                content.body = "Due \(due.formatted(date: .abbreviated, time: .omitted)). Time to call the vet (and hide the treats until after)."
+                content.sound = .default
+                let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                center.add(UNNotificationRequest(identifier: "loki.vaccine.\(shot.id.uuidString)", content: content,
+                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
+        }
+    }
+
     private static func schedule(id: String, at date: Date, now: Date, title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title

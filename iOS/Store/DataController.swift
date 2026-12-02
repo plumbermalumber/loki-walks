@@ -12,7 +12,7 @@ final class DataController {
     private(set) var iCloudSync = false
 
     private init() {
-        let schema = Schema([Dog.self, Activity.self, WeightEntry.self])
+        let schema = Schema([Dog.self, Activity.self, WeightEntry.self, Vaccine.self])
         // Syncs to the person's own private iCloud, so a new iPhone gets everything back.
         // Falls back to on-device only if iCloud isn't available.
         if let cloud = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)) {
@@ -103,6 +103,29 @@ final class DataController {
         latest.fetchLimit = 1
         if let last = try? context.fetch(latest).first, abs(last.pounds - pounds) < 0.05 { return }
         context.insert(WeightEntry(dogID: dog.id, pounds: pounds))
+    }
+
+    /// Profile facts for the health-profile badges.
+    func profileFacts(for dog: Dog) -> ProfileFacts {
+        let shots = vaccines(for: dog.id)
+        return ProfileFacts(
+            photoAddedAt: dog.photo == nil ? nil : (dog.photoAddedAt ?? dog.createdAt),
+            profileFilledAt: dog.hasHealthProfile ? (dog.profileFilledAt ?? dog.createdAt) : nil,
+            vaccineDates: shots.map(\.given),
+            vaccineDueDates: shots.compactMap(\.due),
+            weighInDates: weights(for: dog.id).map(\.date))
+    }
+
+    /// Every badge a dog has, from activity and from the profile.
+    func allEarned(for dog: Dog, records: [ActivityRecord]) -> [Badge: Date] {
+        let fromActivity = RewardEngine.earned(in: records, goal: dog.goalMinutes, birthday: dog.birthday)
+        return fromActivity.merging(RewardEngine.profileBadges(profileFacts(for: dog))) { first, _ in first }
+    }
+
+    func vaccines(for dogID: UUID) -> [Vaccine] {
+        let descriptor = FetchDescriptor<Vaccine>(predicate: #Predicate { $0.dogID == dogID },
+                                                  sortBy: [SortDescriptor(\.given, order: .reverse)])
+        return (try? context.fetch(descriptor)) ?? []
     }
 
     func weights(for dogID: UUID) -> [WeightEntry] {
