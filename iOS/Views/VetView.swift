@@ -53,11 +53,11 @@ struct VetView: View {
 
                         if let dog {
                             if includeHealth {
-                                healthPage(dog)
+                                healthPage(dog, screen: true)
                                     .clipShape(RoundedRectangle(cornerRadius: 20))
                                     .accessibilityLabel("Health profile page preview")
                             }
-                            report(dog)
+                            report(dog, screen: true)
                                 .clipShape(RoundedRectangle(cornerRadius: 20))
                                 .accessibilityLabel("Report preview")
 
@@ -93,7 +93,7 @@ struct VetView: View {
         "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(audience.rawValue)-\(metric)-\(activities.count)"
     }
 
-    private func report(_ dog: Dog) -> VetReport {
+    private func report(_ dog: Dog, screen: Bool = false) -> VetReport {
         let since = Calendar.current.date(byAdding: .day, value: -(days - 1), to: Calendar.current.startOfDay(for: .now)) ?? .now
         let records = activities.filter { $0.dogIDs.contains(dog.id) && $0.start >= since }.map(\.record)
         return VetReport(
@@ -101,7 +101,7 @@ struct VetView: View {
             birthday: dog.birthday, goal: dog.goalMinutes, since: since, days: days, records: records,
             includeProfile: includeProfile, includeActivity: includeActivity, includeBathroom: includeBathroom,
             includeWeight: includeWeight, weights: DataController.shared.weights(for: dog.id).filter { $0.date >= since }.map { (date: $0.date, pounds: $0.pounds) },
-            metric: metric)
+            metric: metric, screen: screen)
     }
 
     /// A plain-language routine from the last 30 days, for sitters.
@@ -132,7 +132,7 @@ struct VetView: View {
         return lines
     }
 
-    private func healthPage(_ dog: Dog) -> HealthPage {
+    private func healthPage(_ dog: Dog, screen: Bool = false) -> HealthPage {
         HealthPage(
             name: dog.name, photo: dog.photo, breed: dog.breed, size: dog.size, color: dog.color,
             sex: dog.sex, neutered: dog.neutered, birthday: dog.birthday, weightLb: dog.weightLb,
@@ -142,7 +142,8 @@ struct VetView: View {
             vaccines: DataController.shared.vaccines(for: dog.id).map { (name: $0.name, given: $0.given, due: $0.due) },
             metric: metric,
             audience: audience,
-            routine: routine(for: dog))
+            routine: routine(for: dog),
+            screen: screen)
     }
 
     /// Builds a PDF: page 1 is the health profile (if included), then the activity report.
@@ -191,6 +192,9 @@ struct VetReport: View {
     let includeWeight: Bool
     let weights: [(date: Date, pounds: Double)]
     let metric: Bool
+    /// true: the on-screen preview, styled like the rest of the app. false: the white printable page.
+    var screen = false
+    private var pal: PagePalette { PagePalette(screen: screen) }
 
     private var timed: [ActivityRecord] { records.filter { $0.kind.isTimed } }
     private var bathroom: [ActivityRecord] { records.filter { $0.kind == .bathroom } }
@@ -210,7 +214,7 @@ struct VetReport: View {
                 Text("\(since.formatted(date: .abbreviated, time: .omitted)) to \(Date.now.formatted(date: .abbreviated, time: .omitted))")
                     .font(.system(size: 11))
             }
-            Rectangle().fill(.black).frame(height: 2)
+            Rectangle().fill(pal.ink).frame(height: 2)
 
             if includeProfile {
                 Text(profileLine).font(.system(size: 12))
@@ -237,9 +241,9 @@ struct VetReport: View {
                 if weights.count >= 2 {
                     Chart(Array(weights.enumerated()), id: \.offset) { _, w in
                         LineMark(x: .value("Date", w.date), y: .value("Weight", metric ? w.pounds * 0.453592 : w.pounds))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(pal.ink)
                         PointMark(x: .value("Date", w.date), y: .value("Weight", metric ? w.pounds * 0.453592 : w.pounds))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(pal.ink)
                             .symbolSize(18)
                     }
                     .chartYScale(domain: .automatic(includesZero: false))
@@ -247,18 +251,16 @@ struct VetReport: View {
                     let low = weights.map { $0.pounds }.min() ?? first.pounds
                     let high = weights.map { $0.pounds }.max() ?? first.pounds
                     Text("\(weights.count) weigh-ins · lowest \(Format.weight(low, metric: metric)) · highest \(Format.weight(high, metric: metric))")
-                        .font(.system(size: 10)).foregroundStyle(.gray)
+                        .font(.system(size: 10)).foregroundStyle(pal.muted)
                 }
             }
 
             Text(Disclaimers.goals)
-                .font(.system(size: 9)).foregroundStyle(.gray).padding(.top, 6)
+                .font(.system(size: 9)).foregroundStyle(pal.muted).padding(.top, 6)
         }
-        .padding(32)
+        .padding(screen ? 20 : 32)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(.black)
-        .background(.white)
-        .environment(\.colorScheme, .light)
+        .modifier(PageStyle(screen: screen))
     }
 
     private var profileLine: String {
@@ -285,11 +287,11 @@ struct VetReport: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.system(size: 17, weight: .heavy))
-            Text(label).font(.system(size: 10)).foregroundStyle(.gray)
+            Text(label).font(.system(size: 10)).foregroundStyle(pal.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(Color(white: 0.95), in: RoundedRectangle(cornerRadius: 10))
+        .background(pal.tile, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -329,6 +331,9 @@ struct HealthPage: View {
     var audience: ShareAudience = .vet
     /// Plain-language daily routine, for sitters.
     var routine: [String] = []
+    /// true: the on-screen preview, styled like the rest of the app. false: the white printable page.
+    var screen = false
+    private var pal: PagePalette { PagePalette(screen: screen) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -339,12 +344,12 @@ struct HealthPage: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 24, weight: .heavy))
-                    Text(audience == .vet ? "Health profile" : "Care sheet").font(.system(size: 12)).foregroundStyle(.gray)
+                    Text(audience == .vet ? "Health profile" : "Care sheet").font(.system(size: 12)).foregroundStyle(pal.muted)
                 }
                 Spacer()
                 Text(Date.now.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 11))
             }
-            Rectangle().fill(.black).frame(height: 2)
+            Rectangle().fill(pal.ink).frame(height: 2)
 
             section("About") {
                 row("Breed", breed)
@@ -392,13 +397,11 @@ struct HealthPage: View {
                 }
             }
             Text("Provided by the owner. Not a medical record.")
-                .font(.system(size: 9)).foregroundStyle(.gray).padding(.top, 6)
+                .font(.system(size: 9)).foregroundStyle(pal.muted).padding(.top, 6)
         }
-        .padding(32)
+        .padding(screen ? 20 : 32)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(.black)
-        .background(.white)
-        .environment(\.colorScheme, .light)
+        .modifier(PageStyle(screen: screen))
     }
 
     private var age: String {
@@ -414,17 +417,42 @@ struct HealthPage: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(white: 0.96), in: RoundedRectangle(cornerRadius: 10))
+        .background(pal.tile, in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder
     private func row(_ label: String, _ value: String) -> some View {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         HStack(alignment: .top) {
-            Text(label).font(.system(size: 10)).foregroundStyle(.gray).frame(width: 110, alignment: .leading)
+            Text(label).font(.system(size: 10)).foregroundStyle(pal.muted).frame(width: 110, alignment: .leading)
             Text(trimmed.isEmpty ? "Not provided" : trimmed)
                 .font(.system(size: 11))
-                .foregroundStyle(trimmed.isEmpty ? Color.gray : Color.black)
+                .foregroundStyle(trimmed.isEmpty ? pal.muted : pal.ink)
+        }
+    }
+}
+
+/// Colors for the shared pages: themed on screen, black on white for the PDF.
+struct PagePalette {
+    let screen: Bool
+    var ink: Color { screen ? .primary : .black }
+    var muted: Color { screen ? .secondary : .gray }
+    var tile: Color { screen ? Color.white.opacity(0.07) : Color(white: 0.95) }
+}
+
+private struct PageStyle: ViewModifier {
+    let screen: Bool
+
+    func body(content: Content) -> some View {
+        if screen {
+            content
+                .foregroundStyle(.primary)
+                .glassCard(radius: 20)
+        } else {
+            content
+                .foregroundStyle(.black)
+                .background(.white)
+                .environment(\.colorScheme, .light)
         }
     }
 }

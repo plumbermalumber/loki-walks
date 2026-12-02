@@ -303,6 +303,7 @@ struct TodayView: View {
                             Label("Delete", systemImage: "trash")
                         }
                     }
+                    .swipeToDelete { DataController.shared.delete(activity) }
                 if activity.id != todayActivities.last?.id || !todayWeights.isEmpty { Divider().overlay(.white.opacity(0.08)) }
             }
             // Weigh-ins from today, added automatically when the weight changes.
@@ -535,5 +536,67 @@ struct WeightRow: View {
         let change = entry.pounds - previous
         guard abs(change) >= 0.05 else { return now }
         return "\(now) (\(change > 0 ? "+" : "-")\(Format.weight(abs(change), metric: metric)))"
+    }
+}
+
+extension View {
+    /// Swipe a row left to show a delete button, or keep swiping to delete it, like Mail.
+    func swipeToDelete(_ action: @escaping () -> Void) -> some View { modifier(SwipeToDelete(action: action)) }
+}
+
+private struct SwipeToDelete: ViewModifier {
+    let action: () -> Void
+    @State private var offset: CGFloat = 0
+    @State private var open = false
+    @State private var width: CGFloat = 340
+    private let button: CGFloat = 76
+
+    func body(content: Content) -> some View {
+        content
+            .background(Color.black.opacity(0.001))
+            .offset(x: offset)
+            .background(alignment: .trailing) {
+                Button(role: .destructive) { delete() } label: {
+                    Image(systemName: "trash.fill")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(width: max(button, -offset), height: 44)
+                        .background(Color.lokiCoral, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .opacity(offset < -8 ? 1 : 0)
+                .accessibilityHidden(true)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // Simultaneous so the page still scrolls up and down over the row.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 16)
+                    .onChanged { value in
+                        let dx = value.translation.width
+                        guard abs(dx) > abs(value.translation.height) else { return }
+                        offset = min(0, (open ? -button : 0) + dx)
+                    }
+                    .onEnded { value in
+                        guard offset != 0 || open else { return }
+                        let end = (open ? -button : 0) + value.predictedEndTranslation.width
+                        if end < -width * 0.6 {
+                            delete()
+                        } else {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                open = end < -button / 2
+                                offset = open ? -button : 0
+                            }
+                        }
+                    }
+            )
+            .noTabSwipe()
+            .accessibilityAction(named: "Delete", delete)
+    }
+
+    private func delete() {
+        withAnimation(.easeIn(duration: 0.2)) { offset = -width }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.snappy) { action() }
+        }
     }
 }

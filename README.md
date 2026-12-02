@@ -33,7 +33,9 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 ## Siri
 
 Works on the watch and the iPhone, no setup needed:
-- "Start a walk in LOKI" (or jog, or play session). With more than one dog, Siri asks which one.
+- "Start a LOKI walk" / "Start a LOKI jog" / "Start a LOKI play session"
+- "Log a LOKI poop" / "Log a LOKI pee" (mid-walk it counts for the dogs on the walk)
+- No dog named? It uses the dogs from last time on the watch, or the dog showing in the app on the iPhone.
 - "Walk Biscuit with LOKI" / "Take Biscuit for a walk with LOKI"
 - "Log a poop for Biscuit in LOKI" / "Log a pee for Biscuit in LOKI"
 - "Log a poop in LOKI" / "Log a pee in LOKI" (works mid-walk too)

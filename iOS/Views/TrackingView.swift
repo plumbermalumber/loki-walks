@@ -163,8 +163,8 @@ struct TrackingFlowView: View {
                 }
                 // Same three big round buttons as the watch: pee, poop, end.
                 HStack(spacing: 28) {
-                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80, floater: "💧") { logBathroom(.pee) }
-                    RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 80, emoji: "💩", floater: "💩") { logBathroom(.poop) }
+                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80, floater: "drop.fill") { logBathroom(.pee) }
+                    RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 80, poop: true, floater: "poop") { logBathroom(.poop) }
                     RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: 80) {
                         let name = walkerName.trimmingCharacters(in: .whitespaces)
                         guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }
@@ -259,12 +259,13 @@ struct PhoneSummaryView: View {
         ZStack {
             Circle().fill(.ultraThinMaterial)
             Circle().strokeBorder(badge.color.opacity(0.6), lineWidth: 2)
-            Image(systemName: badge.symbol).font(.system(size: 56, weight: .semibold)).foregroundStyle(badge.color)
+            BadgeIcon(badge: badge, earned: true, size: 130)
             Rectangle().fill(.white.opacity(0.25)).frame(width: 28).blur(radius: 8)
                 .rotationEffect(.degrees(20)).offset(x: shine ? 120 : -120)
+                .frame(width: 150, height: 150)
+                .clipShape(Circle())
         }
         .frame(width: 150, height: 150)
-        .clipShape(Circle())
         .shadow(color: badge.color.opacity(0.45), radius: 24)
         .scaleEffect(popped ? 1 : 0.4)
         .rotationEffect(.degrees(popped ? 0 : -12))

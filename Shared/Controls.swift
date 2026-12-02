@@ -7,9 +7,9 @@ struct RoundIconButton: View {
     let tint: Color
     let label: String
     var size: CGFloat = 44
-    /// Shown instead of the symbol, for icons SF Symbols doesn't have (like 💩).
-    var emoji: String? = nil
-    /// Floats up from the button on each tap.
+    /// Draws LOKI's own poop icon instead of the symbol (SF Symbols doesn't have one).
+    var poop = false
+    /// An SF Symbol (or "poop") that floats up from the button on each tap.
     var floater: String? = nil
     var action: () -> Void
 
@@ -39,9 +39,10 @@ struct RoundIconButton: View {
                     .stroke(tint.opacity(ripple ? 0 : 0.6), lineWidth: 2)
                     .scaleEffect(ripple ? 1.35 : 1)
                 Group {
-                    if let emoji {
-                        Text(emoji)
-                            .font(.system(size: size * 0.42))
+                    if poop {
+                        PoopShape()
+                            .fill(tint)
+                            .frame(width: size * 0.4, height: size * 0.38)
                     } else {
                         Image(systemName: symbol)
                             .font(.system(size: size * 0.38, weight: .bold))
@@ -49,13 +50,18 @@ struct RoundIconButton: View {
                     }
                 }
                 .symbolEffect(.bounce, value: taps)
-                .modifier(EmojiHop(trigger: taps, enabled: emoji != nil && !reduceMotion))
+                .modifier(EmojiHop(trigger: taps, enabled: poop && !reduceMotion))
                 .frame(width: size, height: size)
                 .background(tint.opacity(0.18), in: Circle())
                 .overlay(Circle().strokeBorder(tint.opacity(0.4)))
                 ForEach(floaters) { f in
-                    Text(floater ?? "")
-                        .font(.system(size: size * 0.32))
+                    Group {
+                        if floater == "poop" {
+                            PoopShape().fill(tint).frame(width: size * 0.22, height: size * 0.2)
+                        } else {
+                            Image(systemName: floater ?? "").font(.system(size: size * 0.24, weight: .bold)).foregroundStyle(tint)
+                        }
+                    }
                         .offset(x: f.drift, y: f.up ? -size * 1.1 : 0)
                         .opacity(f.up ? 0 : 1)
                         .allowsHitTesting(false)
@@ -106,5 +112,28 @@ struct PressScaleStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// LOKI's poop icon: a soft three-tier swirl with a little curl on top, drawn so it
+/// takes the same color as every other icon (no face, no brown).
+struct PoopShape: Shape {
+    func path(in r: CGRect) -> Path {
+        func box(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> CGRect {
+            CGRect(x: r.minX + r.width * x0, y: r.minY + r.height * y0,
+                   width: r.width * (x1 - x0), height: r.height * (y1 - y0))
+        }
+        var p = Path()
+        p.addRoundedRect(in: box(0.02, 0.66, 0.98, 1.0), cornerSize: CGSize(width: r.width * 0.2, height: r.height * 0.17))
+        p.addRoundedRect(in: box(0.14, 0.40, 0.86, 0.74), cornerSize: CGSize(width: r.width * 0.18, height: r.height * 0.17))
+        p.addRoundedRect(in: box(0.28, 0.16, 0.72, 0.46), cornerSize: CGSize(width: r.width * 0.15, height: r.height * 0.15))
+        // The little curl on top.
+        p.move(to: CGPoint(x: r.minX + r.width * 0.44, y: r.minY + r.height * 0.2))
+        p.addQuadCurve(to: CGPoint(x: r.minX + r.width * 0.62, y: r.minY),
+                       control: CGPoint(x: r.minX + r.width * 0.38, y: r.minY + r.height * 0.02))
+        p.addQuadCurve(to: CGPoint(x: r.minX + r.width * 0.6, y: r.minY + r.height * 0.2),
+                       control: CGPoint(x: r.minX + r.width * 0.56, y: r.minY + r.height * 0.1))
+        p.closeSubpath()
+        return p
     }
 }

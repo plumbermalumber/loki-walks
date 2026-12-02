@@ -298,14 +298,7 @@ struct BadgeBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill((earned ? badge.color : .gray).opacity(0.18))
-                    Image(systemName: badge.symbol)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(earned ? badge.color : Color.secondary)
-                }
-                .frame(width: 48, height: 48)
-                .modifier(MotionModifier(motion: BadgeMotion.of(badge), on: moving, slow: !earned))
+                BadgeIcon(badge: badge, earned: earned, size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(badge.title).font(.headline).foregroundStyle(earned ? badge.color : Color.primary)
                     Text(earnedOn.map { "Earned \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Locked")

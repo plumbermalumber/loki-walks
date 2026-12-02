@@ -2,7 +2,9 @@ import AppIntents
 import Foundation
 
 // Siri and Shortcuts. Works on Apple Watch and iPhone.
-// Say things like "Start a walk in LOKI", "Log a poop in LOKI", "End the walk in LOKI".
+// Say things like "Start a LOKI walk", "Start a LOKI jog", "Start a LOKI play session",
+// "Log a LOKI poop", "Log a LOKI pee", "End the walk in LOKI". With no dog named, it uses
+// the dogs from last time (watch) or the dog showing in the app (iPhone).
 
 enum ActivityChoice: String, AppEnum {
     case walk, jog, play
@@ -11,7 +13,7 @@ enum ActivityChoice: String, AppEnum {
     static var caseDisplayRepresentations: [ActivityChoice: DisplayRepresentation] = [
         .walk: "walk",
         .jog: "jog",
-        .play: "play session"
+        .play: DisplayRepresentation(title: "play session", synonyms: ["play", "play time", "fetch"])
     ]
 
     var kind: ActivityKind {
@@ -69,6 +71,18 @@ func allDogEntities() -> [DogEntity] {
     #endif
 }
 
+/// Who Siri means when no dog is named: on the watch, the dogs picked last time;
+/// on the iPhone, the dog showing in the app.
+@MainActor
+func siriDefaultDogs() -> [DogEntity] {
+    #if os(watchOS)
+    return WatchModel.shared.selectedDogs.map { DogEntity(id: $0.id, name: $0.name) }
+    #else
+    let ids = DataController.shared.defaultDogIDs()
+    return allDogEntities().filter { ids.contains($0.id) }
+    #endif
+}
+
 struct StartActivityIntent: AppIntent {
     static var title: LocalizedStringResource = "Start a walk"
     static var description = IntentDescription("Starts tracking a walk, jog or play session for your dog.")
@@ -85,21 +99,22 @@ struct StartActivityIntent: AppIntent {
         let kind = activity.kind
         let dogs = allDogEntities()
         if dogs.isEmpty { return .result(dialog: dialog("Add a dog in LOKI on your iPhone first.")) }
-        // With more than one dog, Siri asks which one.
-        guard let chosen = dog ?? (dogs.count == 1 ? dogs[0] : nil) else {
-            throw $dog.needsValueError("Which dog is coming?")
-        }
+        // No dog named: the same dogs as last time (or the one showing in the app), so
+        // "Hey Siri, start a LOKI walk" just works without a follow-up question.
+        let chosen = dog.map { [$0] } ?? siriDefaultDogs()
+        guard !chosen.isEmpty else { throw $dog.needsValueError("Which dog is coming?") }
+        let names = chosen.map(\.name).joined(separator: " & ")
         #if os(watchOS)
         let model = WatchModel.shared
         if model.workout.isActive { return .result(dialog: dialog("You're already tracking one.")) }
         model.summary = nil
-        model.start(kind, dogIDs: [chosen.id])
+        model.start(kind, dogIDs: chosen.map(\.id))
         #else
         let tracker = PhoneTracker.shared
         if tracker.isActive { return .result(dialog: dialog("You're already tracking one.")) }
-        tracker.start(kind, dogIDs: [chosen.id], dogNames: chosen.name)
+        tracker.start(kind, dogIDs: chosen.map(\.id), dogNames: names)
         #endif
-        return .result(dialog: dialog("\(kind.title) started for \(chosen.name). Have fun out there."))
+        return .result(dialog: dialog("\(kind.title) started for \(names). Have fun out there."))
     }
 }
 
@@ -168,8 +183,8 @@ private func logBathroomForSiri(_ type: BathroomType, dog: DogEntity?, needsDog:
         ids = [dog.id]
     } else if !walkDogs.isEmpty {
         ids = walkDogs
-    } else if dogs.count == 1 {
-        ids = [dogs[0].id]
+    } else if !siriDefaultDogs().isEmpty {
+        ids = siriDefaultDogs().map(\.id)
     } else {
         throw try needsDog()
     }
@@ -219,6 +234,8 @@ struct LokiShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartActivityIntent(),
             phrases: [
+                "Start a \(.applicationName) \(\.$activity)",
+                "Start \(.applicationName) \(\.$activity)",
                 "Start a \(\.$activity) in \(.applicationName)",
                 "Start a \(\.$activity) with \(.applicationName)",
                 "Start \(.applicationName)",
@@ -239,6 +256,8 @@ struct LokiShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: LogBathroomIntent(),
             phrases: [
+                "Log a \(.applicationName) \(\.$type)",
+                "Log \(.applicationName) \(\.$type)",
                 "Log a \(\.$type) in \(.applicationName)",
                 "Log \(\.$type) in \(.applicationName)",
                 "\(.applicationName) log a \(\.$type)",

@@ -84,16 +84,18 @@ struct RewardsView: View {
             detail = badge
         } label: {
             VStack(spacing: 6) {
-                Image(systemName: badge.symbol)
-                    .font(.title3)
-                    .foregroundStyle(got ? badge.color : Color.secondary)
-                    .frame(width: 60, height: 60)
-                    .background(got ? badge.color.opacity(0.18) : Color.white.opacity(0.04), in: Circle())
-                    .overlay(Circle().strokeBorder(got ? badge.color.opacity(0.5) : Color.white.opacity(0.2),
-                                                   style: StrokeStyle(lineWidth: 1.5, dash: got ? [] : [4, 3])))
+                BadgeIcon(badge: badge, earned: got, size: 66, lively: false)
                     // Earned badges catch the light now and then, each at its own moment.
                     .overlay { if got { BadgeShine(delay: Double(index % 9) * 0.5).clipShape(Circle()) } }
-                    .symbolEffect(.bounce, value: bounce && got)
+                    .keyframeAnimator(initialValue: 0.0, trigger: bounce) { view, y in
+                        view.offset(y: got ? y : 0)
+                    } keyframes: { _ in
+                        KeyframeTrack {
+                            LinearKeyframe(0, duration: Double(index % 12) * 0.04)
+                            SpringKeyframe(-10, duration: 0.18)
+                            SpringKeyframe(0, duration: 0.35, spring: .bouncy)
+                        }
+                    }
                     .scaleEffect(selected == badge ? 1.1 : 1)
                     .shadow(color: selected == badge && got ? badge.color.opacity(0.5) : .clear, radius: 10)
                 Text(badge.title).font(.caption2.weight(.semibold)).multilineTextAlignment(.center)

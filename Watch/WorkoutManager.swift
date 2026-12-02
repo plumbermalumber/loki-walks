@@ -22,6 +22,9 @@ final class WorkoutManager: NSObject {
     private(set) var isPaused = false
     private(set) var healthDistance: Double = 0
     private(set) var gpsDistance: Double = 0
+    /// Beats per minute from the watch's heart sensor, during walks and jogs.
+    private(set) var heartRate: Double = 0
+    private var routeBuilder: HKWorkoutRouteBuilder?
     var isActive: Bool { session != nil }
 
     /// Whichever source measured more. HealthKit usually wins; GPS covers gaps.
@@ -51,7 +54,7 @@ final class WorkoutManager: NSObject {
             location.requestWhenInUseAuthorization()
         }
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
+        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
         let read: Set<HKObjectType> = [
             HKObjectType.workoutType(),
             HKQuantityType(.distanceWalkingRunning),
@@ -113,7 +116,10 @@ final class WorkoutManager: NSObject {
         self.gpsDistance = 0
         self.lastLocation = nil
         self.isPaused = session.state == .paused
-        if kind.tracksDistance { location.startUpdatingLocation() }
+        if kind.tracksDistance {
+            routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
+            location.startUpdatingLocation()
+        }
     }
 
     func togglePause() {
@@ -142,12 +148,18 @@ final class WorkoutManager: NSObject {
         }
         let result = Result(kind: kind, start: startDate, end: endDate,
                             activeSeconds: builder.elapsedTime, distanceMeters: distanceMeters)
-        let keep = saveToHealth
+        // Walks and jogs go to Apple Health (with heart rate, calories and the GPS route),
+        // just like Apple's Workout app. Play sessions never do.
+        let keep = saveToHealth && kind.tracksDistance
+        let route = routeBuilder
         builder.endCollection(withEnd: endDate) { [weak self] _, _ in
             if keep {
-                builder.finishWorkout { _, _ in }
+                builder.finishWorkout { workout, _ in
+                    if let workout, let route { route.finishRoute(with: workout, metadata: nil) { _, _ in } }
+                }
             } else {
                 builder.discardWorkout()
+                route?.discard()
             }
             DispatchQueue.main.async {
                 self?.reset()
@@ -159,6 +171,8 @@ final class WorkoutManager: NSObject {
 
     private func reset() {
         location.stopUpdatingLocation()
+        routeBuilder = nil
+        heartRate = 0
         session = nil
         builder = nil
         kind = nil
@@ -193,6 +207,12 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 
     func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        let heartType = HKQuantityType(.heartRate)
+        if collectedTypes.contains(heartType),
+           let bpm = workoutBuilder.statistics(for: heartType)?.mostRecentQuantity()?
+            .doubleValue(for: HKUnit.count().unitDivided(by: .minute())) {
+            DispatchQueue.main.async { self.heartRate = bpm }
+        }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
         guard collectedTypes.contains(distanceType),
               let sum = workoutBuilder.statistics(for: distanceType)?.sumQuantity() else { return }
@@ -211,5 +231,8 @@ extension WorkoutManager: CLLocationManagerDelegate {
             }
             lastLocation = fix
         }
+        // Saved with the workout so Apple Health shows the route on a map.
+        let good = locations.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 25 }
+        if !isPaused, !good.isEmpty { routeBuilder?.insertRouteData(good) { _, _ in } }
     }
 }

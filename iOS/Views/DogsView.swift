@@ -4,6 +4,7 @@ import Charts
 import PhotosUI
 
 struct DogsView: View {
+    @AppStorage(Units.key) private var metric = false
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @Query private var activities: [Activity]
     @Query private var vaccines: [Vaccine]
@@ -64,6 +65,21 @@ struct DogsView: View {
         return (today, streak, nil)
     }
 
+    private func ageAndWeight(_ dog: Dog) -> String {
+        var parts: [String] = []
+        if let months = Goals.ageInMonths(birthday: dog.birthday) {
+            switch months {
+            case ..<1: parts.append("Brand new")
+            case 1: parts.append("1 month")
+            case ..<12: parts.append("\(months) months")
+            case 12..<24: parts.append("1 year")
+            default: parts.append("\(months / 12) years")
+            }
+        }
+        if dog.weightLb > 0 { parts.append(Format.weight(dog.weightLb, metric: metric)) }
+        return parts.isEmpty ? "Add a birthday and weight" : parts.joined(separator: " · ")
+    }
+
     private func row(_ dog: Dog) -> some View {
         HStack(spacing: 20) {
             DogAvatar(dog: dog, size: 104)
@@ -74,10 +90,9 @@ struct DogsView: View {
                 if !dog.breed.isEmpty {
                     Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                // What matters today, not static facts.
-                Label("\(facts.today) of \(dog.goalMinutes) min today", systemImage: facts.today >= dog.goalMinutes ? "checkmark.circle.fill" : "figure.walk")
+                // Age and weight at a glance.
+                Label(ageAndWeight(dog), systemImage: "pawprint.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(facts.today >= dog.goalMinutes ? Color.lokiMint : Color.primary)
                 if facts.streak > 0 {
                     Label("\(StreakText.headline(facts.streak).big) streak", systemImage: "flame.fill")
                         .font(.subheadline).foregroundStyle(Color.lokiPeach)
