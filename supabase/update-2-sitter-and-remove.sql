@@ -56,6 +56,22 @@ begin
     delete from households where id = h and created_by = auth.uid();
 end $$;
 
+-- Joining: same as before, but an ended sitter pass can't be joined.
+create or replace function public.join_household(h uuid, c text, display_name text default '')
+returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+    if exists (select 1 from households
+               where households.id = h and households.join_code = c
+                 and not (households.kind = 'pass' and households.ends_at is not null and households.ends_at <= now())) then
+        insert into household_members (household_id, user_id, display_name)
+        values (h, auth.uid(), display_name)
+        on conflict (household_id, user_id) do update set display_name = excluded.display_name;
+        return true;
+    end if;
+    return false;
+end $$;
+
 grant execute on function public.create_pass(text, timestamptz) to authenticated;
 grant execute on function public.set_pass_end(uuid, timestamptz) to authenticated;
 grant execute on function public.remove_member(uuid, uuid) to authenticated;

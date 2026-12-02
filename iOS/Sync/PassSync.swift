@@ -25,6 +25,8 @@ final class PassSync {
         var dogName: String
         var endsAt: Date
         var role: Role
+        /// Owner side: the sitter has opened the pass at least once.
+        var sitterJoined: Bool? = nil
         var id: UUID { householdID }
         var isOver: Bool { endsAt <= .now }
     }
@@ -103,7 +105,7 @@ final class PassSync {
             try await sync.signIn()
             struct Params: Encodable { let h: UUID; let ends: Date }
             try await client.rpc("set_pass_end", params: Params(h: pass.householdID, ends: endsAt)).execute()
-            if let i = passes.firstIndex(of: pass) { passes[i].endsAt = endsAt }
+            if let i = passes.firstIndex(where: { $0.id == pass.id }) { passes[i].endsAt = endsAt }
             save()
         } catch {
             problem = "Couldn't change the pass. Check your internet connection and try again."
@@ -191,12 +193,24 @@ final class PassSync {
     private func syncPass(_ pass: Pass, _ client: SupabaseClient) async throws {
         let key = SymmetricKey(data: pass.key)
         // The server's end time wins (the owner may have changed it or ended early).
-        let info: [PassRow] = (try? await client.from("households").select("ends_at")
-            .eq("id", value: pass.householdID.uuidString).execute().value) ?? []
+        // A network error throws (and the pass is kept); an empty answer means the pass is gone or we're out.
+        let info: [PassRow] = try await client.from("households").select("ends_at")
+            .eq("id", value: pass.householdID.uuidString).execute().value
         switch pass.role {
         case .owner:
             guard let row = info.first else { drop(pass); return }
             if let ends = row.ends_at { update(pass) { $0.endsAt = ends } }
+            // The sitter opened it, then left (sent the dog home early): end the pass here too.
+            struct Who: Decodable { let user_id: UUID }
+            let people: [Who] = try await client.from("household_members").select("user_id")
+                .eq("household_id", value: pass.householdID.uuidString).execute().value
+            if people.count > 1, pass.sitterJoined != true { update(pass) { $0.sitterJoined = true } }
+            if people.count <= 1, pass.sitterJoined == true, !pass.isOver {
+                struct Params: Encodable { let h: UUID; let ends: Date }
+                try await client.rpc("set_pass_end", params: Params(h: pass.householdID, ends: .now)).execute()
+                update(pass) { $0.endsAt = .now }
+                notice = "\(pass.dogName)'s sitter sent them home. Everything they logged is in your log."
+            }
             let pulled = try await pull(pass, client, key, kinds: ["activity", "weight"])
             try await push(pass, client, key, payloads: ownerPayloads(pass))
             if pulled { DataController.shared.save() }
@@ -206,9 +220,9 @@ final class PassSync {
                 drop(pass)
             }
         case .sitter:
-            let member = (try? await HouseholdSync.shared.isMember(pass.householdID)) ?? false
+            let member = try await HouseholdSync.shared.isMember(pass.householdID)
             if info.isEmpty || !member {
-                let back = (try? await HouseholdSync.shared.joinOnServer(pass.householdID, code: pass.joinCode, name: "")) ?? false
+                let back = try await HouseholdSync.shared.joinOnServer(pass.householdID, code: pass.joinCode, name: "")
                 if !back { await finish(pass, pushFirst: false); return }
             }
             if let ends = info.first?.ends_at { update(pass) { $0.endsAt = ends } }
@@ -248,9 +262,12 @@ final class PassSync {
            let json = try? encoder.encode(DogPayload(dog)) {
             out[dog.id.uuidString] = ("dog", json)
         }
-        // The last 60 days are plenty for the sitter to see the routine.
+        // The last 60 days are plenty for the sitter to see the routine. Anything already sent stays
+        // included, so older walks never look "deleted" to the sitter as time passes.
         let since = Date.now.addingTimeInterval(-60 * 86_400)
-        for a in (try? context.fetch(FetchDescriptor<Activity>())) ?? [] where a.dogIDs.contains(dogID) && a.start >= since {
+        let sent = fingerprints[pass.id.uuidString] ?? [:]
+        for a in (try? context.fetch(FetchDescriptor<Activity>())) ?? []
+        where a.dogIDs.contains(dogID) && (a.start >= since || sent[a.id.uuidString] != nil) {
             if let json = try? encoder.encode(a.record) { out[a.id.uuidString] = ("activity", json) }
         }
         for w in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where w.dogID == dogID {
@@ -328,7 +345,14 @@ final class PassSync {
                     prints[id] = "deleted"
                 } else if kinds.contains(row.kind), let json = try? HouseholdSync.open(row.payload, key) {
                     DataController.shared.applyRemote(kind: row.kind, json: json)
-                    prints[id] = HouseholdSync.fingerprint(json)
+                    if pass.role == .sitter && (row.kind == "dog" || row.kind == "vaccine") {
+                        // The sitter never sends these back, so it must never send a deletion for them either
+                        // (that would delete the owner's dog). Mark the dog as visiting right away so household sync skips it.
+                        prints[id] = "theirs"
+                        if row.kind == "dog" { DataController.shared.markVisiting(pass.dogID, until: pass.endsAt, from: pass.dogName) }
+                    } else {
+                        prints[id] = HouseholdSync.fingerprint(json)
+                    }
                     changed = true
                 } else if prints[id] == nil {
                     // Something this side doesn't take (like the sitter editing the profile): never echo or delete it.

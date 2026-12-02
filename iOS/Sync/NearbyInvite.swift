@@ -105,7 +105,7 @@ final class NearbyInvite: NSObject {
         Task {
             let ok = await InviteRouter.open(url)
             let problem = url.host == "pass" ? PassSync.shared.problem : HouseholdSync.shared.problem
-            status = ok ? "You're in! The dog will show up in a moment." : (problem ?? "That didn't work. Try the QR code.")
+            status = ok ? (url.host == "pass" ? "Got it! The dog will show up in a moment." : "You're in! Their dogs will show up in a moment.") : (problem ?? "That didn't work. Try the QR code.")
             browser?.stopBrowsingForPeers()
             session?.disconnect()
             mode = .idle

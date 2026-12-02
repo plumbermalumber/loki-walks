@@ -9,6 +9,7 @@ struct LendToSitterCard: View {
     @State private var working = false
     @State private var handing: PassSync.Pass?
     @State private var showHow = false
+    @State private var newEnd = Date.now
 
     static var defaultEnd: Date {
         let cal = Calendar.current
@@ -73,10 +74,15 @@ struct LendToSitterCard: View {
         Button { handing = pass } label: {
             Label("Show the pass again", systemImage: "qrcode")
         }
-        DatePicker("Back home", selection: Binding(
-            get: { pass.endsAt },
-            set: { new in Task { await passes.change(pass, endsAt: new) } }
-        ), in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+        DatePicker("Back home", selection: $newEnd, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+            .onAppear { newEnd = pass.endsAt }
+        if abs(newEnd.timeIntervalSince(pass.endsAt)) > 59 {
+            Button {
+                Task { await passes.change(pass, endsAt: newEnd) }
+            } label: {
+                Label("Change to \(newEnd.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar.badge.clock")
+            }
+        }
         Button(role: .destructive) {
             Task { await passes.change(pass, endsAt: .now) }
         } label: {

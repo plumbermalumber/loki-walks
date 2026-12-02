@@ -28,6 +28,9 @@ struct HouseholdView: View {
             if let problem = sync.problem {
                 Section { Text(problem).font(.footnote).foregroundStyle(Color.lokiCoral) }
             }
+            if let problem = PassSync.shared.problem {
+                Section { Text(problem).font(.footnote).foregroundStyle(Color.lokiCoral) }
+            }
 
             Section {
                 Label("No accounts or passwords.", systemImage: "person.crop.circle.badge.xmark")
@@ -226,6 +229,24 @@ struct HouseholdView: View {
                 Text(sync.canRemovePeople
                      ? "Removing someone stops their updates right away and old invites stop working. Anything already on their phone stays there, since it's their copy."
                      : "Only the person who started sharing can remove people. You can leave anytime with Stop sharing.")
+            }
+            Section {
+                // Already sharing, but a sitter pass is coming: still joinable from here.
+                if nearby.mode == .looking {
+                    ForEach(nearby.found, id: \.self) { peer in
+                        Button { nearby.ask(peer) } label: { Label("Get the pass from \(peer.displayName)", systemImage: "ticket.fill") }
+                    }
+                    if let status = nearby.status { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                    Button("Stop looking", role: .cancel) { nearby.stop() }
+                } else if nearby.mode == .idle {
+                    Button { nearby.startLooking(name: name) } label: {
+                        Label("Join a phone nearby", systemImage: "iphone.radiowaves.left.and.right")
+                    }
+                }
+            } header: {
+                Text("Getting a sitter pass?")
+            } footer: {
+                Text("If someone's lending you their dog, stand next to them and tap this.")
             }
             Section {
                 HStack {
