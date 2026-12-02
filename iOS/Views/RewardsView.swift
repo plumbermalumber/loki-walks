@@ -37,10 +37,12 @@ struct RewardsView: View {
                 }
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
-            .sheet(item: $detail) { badge in
+        }
+        .overlay {
+            if let badge = detail {
                 let date = dog.flatMap { DataController.shared.allEarned(for: $0, records: records)[badge] }
-                BadgeDetailView(badge: badge, earnedOn: date)
-                    .presentationDetents([.large])
+                BadgeFlipCard(badge: badge, earnedOn: date) { detail = nil }
+                    .id(badge)
             }
         }
     }
@@ -59,8 +61,14 @@ struct RewardsView: View {
                     withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { flicker = true }
                 }
                 .accessibilityHidden(true)
+            let words = StreakText.headline(streak)
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(streak) day streak").font(.title2.weight(.heavy))
+                Text("\(words.big) streak")
+                    .font(.title2.weight(.heavy))
+                    .contentTransition(.numericText())
+                if let small = words.small {
+                    Text(small).font(.caption.weight(.semibold)).foregroundStyle(Color.lokiPeach)
+                }
                 Text(streak == 0 ? "Hit today's goal to start one." : "Don't break the chain (or the leash).")
                     .font(.caption).foregroundStyle(.secondary)
             }

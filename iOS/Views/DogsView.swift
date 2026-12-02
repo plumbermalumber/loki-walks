@@ -410,6 +410,7 @@ struct DogEditView: View {
         DataController.shared.logWeight(weight, for: target)
         DataController.shared.save()
         UserDefaults.standard.set(target.id.uuidString, forKey: Selection.key)
+        Task { await Reminders.askOnce() }
         dismiss()
     }
 

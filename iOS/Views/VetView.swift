@@ -12,6 +12,7 @@ struct VetView: View {
     @State private var includeBathroom = true
     @State private var includeWeight = true
     @State private var includeHealth = true
+    @State private var audience: ShareAudience = .vet
     @State private var pdfURL: URL?
     @AppStorage(Units.key) private var metric = false
 
@@ -23,7 +24,11 @@ struct VetView: View {
                 GlowBackground(colors: [.lokiLilac, .lokiSky, .lokiMint])
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Everything they'll ask. Minus the sock incident.")
+                        Picker("Who it's for", selection: $audience) {
+                            ForEach(ShareAudience.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        Text(audience.blurb)
                             .font(.subheadline).foregroundStyle(.secondary)
                         Picker("Range", selection: $days) {
                             Text("7 days").tag(7)
@@ -70,13 +75,23 @@ struct VetView: View {
                     .padding(20)
                 }
             }
-            .navigationTitle("For the vet")
+            .navigationTitle("Share")
+            .onChange(of: audience) { _, who in
+                // Sensible defaults for each reader. Every switch can still be changed.
+                withAnimation {
+                    includeHealth = true
+                    includeProfile = true
+                    includeActivity = who == .vet
+                    includeBathroom = true
+                    includeWeight = who == .vet
+                }
+            }
             .task(id: settingsKey) { makePDF() }
         }
     }
 
     private var settingsKey: String {
-        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(metric)-\(activities.count)"
+        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(audience.rawValue)-\(metric)-\(activities.count)"
     }
 
     private func report(_ dog: Dog) -> VetReport {
@@ -90,6 +105,34 @@ struct VetView: View {
             metric: metric)
     }
 
+    /// A plain-language routine from the last 30 days, for sitters.
+    private func routine(for dog: Dog) -> [String] {
+        let cal = Calendar.current
+        guard let since = cal.date(byAdding: .day, value: -30, to: .now) else { return [] }
+        let recent = activities.filter { $0.dogIDs.contains(dog.id) && $0.start >= since }.map(\.record)
+        var lines = ["About \(dog.goalMinutes) minutes of activity a day."]
+        let walks = recent.filter { $0.kind == .walk }
+        if !walks.isEmpty {
+            let perDay = Double(walks.count) / 30
+            let hours = Dictionary(grouping: walks) { cal.component(.hour, from: $0.start) }
+                .sorted { $0.value.count > $1.value.count }.prefix(3).map(\.key).sorted()
+            let times = hours.map { hour in
+                (cal.date(bySettingHour: hour, minute: 0, second: 0, of: .now) ?? .now).formatted(date: .omitted, time: .shortened)
+            }
+            lines.append(String(format: "Usually %.0f walk%@ a day, often around %@.", max(1, perDay.rounded()),
+                                perDay.rounded() > 1 ? "s" : "", times.joined(separator: ", ")))
+        }
+        let bathroom = recent.filter { $0.kind == .bathroom }
+        if !bathroom.isEmpty {
+            lines.append(String(format: "Bathroom breaks: about %.0f a day.", (Double(bathroom.count) / 30).rounded()))
+        }
+        if recent.contains(where: { $0.kind == .play }) {
+            let notes = Set(recent.compactMap(\.note)).prefix(3)
+            lines.append(notes.isEmpty ? "Loves a play session." : "Favorite games: \(notes.joined(separator: ", ")).")
+        }
+        return lines
+    }
+
     private func healthPage(_ dog: Dog) -> HealthPage {
         HealthPage(
             name: dog.name, photo: dog.photo, breed: dog.breed, size: dog.size, color: dog.color,
@@ -98,7 +141,9 @@ struct VetView: View {
             medications: dog.medications, behavior: dog.behavior, diet: dog.diet,
             vetName: dog.vetName, vetPhone: dog.vetPhone,
             vaccines: DataController.shared.vaccines(for: dog.id).map { (name: $0.name, given: $0.given, due: $0.due) },
-            metric: metric)
+            metric: metric,
+            audience: audience,
+            routine: routine(for: dog))
     }
 
     /// Builds a PDF: page 1 is the health profile (if included), then the activity report.
@@ -106,7 +151,7 @@ struct VetView: View {
     private func makePDF() {
         guard let dog else { pdfURL = nil; return }
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(dog.name) vet report.pdf")
+            .appendingPathComponent("\(dog.name) \(audience == .vet ? "vet report" : "care sheet").pdf")
         var firstBox = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let pdf = CGContext(url as CFURL, mediaBox: &firstBox, nil) else { pdfURL = nil; return }
 
@@ -238,6 +283,18 @@ struct VetReport: View {
 }
 
 /// Page 1 of the vet report: who this dog is, before any numbers.
+/// Who the shared PDF is for.
+enum ShareAudience: String, CaseIterable, Identifiable {
+    case vet, sitter
+    var id: String { rawValue }
+    var title: String { self == .vet ? "Vet" : "Sitter" }
+    var blurb: String {
+        self == .vet
+            ? "Everything they'll ask. Minus the sock incident."
+            : "For a sitter, walker, family or friend: routine, food, meds, quirks and who to call."
+    }
+}
+
 struct HealthPage: View {
     let name: String
     let photo: Data?
@@ -258,6 +315,9 @@ struct HealthPage: View {
     let vetPhone: String
     let vaccines: [(name: String, given: Date, due: Date?)]
     let metric: Bool
+    var audience: ShareAudience = .vet
+    /// Plain-language daily routine, for sitters.
+    var routine: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -268,7 +328,7 @@ struct HealthPage: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 24, weight: .heavy))
-                    Text("Health profile").font(.system(size: 12)).foregroundStyle(.gray)
+                    Text(audience == .vet ? "Health profile" : "Care sheet").font(.system(size: 12)).foregroundStyle(.gray)
                 }
                 Spacer()
                 Text(Date.now.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 11))
@@ -283,6 +343,13 @@ struct HealthPage: View {
                 row("Age", age)
                 row("Weight", Format.weight(weightLb, metric: metric))
                 row("Microchip", microchip)
+            }
+            if audience == .sitter && !routine.isEmpty {
+                section("Daily routine") {
+                    ForEach(routine, id: \.self) { line in
+                        Text(line).font(.system(size: 11))
+                    }
+                }
             }
             section("Health") {
                 row("Known conditions", conditions)

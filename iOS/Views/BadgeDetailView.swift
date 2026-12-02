@@ -168,3 +168,119 @@ private struct MotionModifier: ViewModifier {
         }
     }
 }
+
+/// Tap a badge: a card pops up from the page, shows the badge moving, then flips over
+/// like a trading card to reveal what it means. Tap the card to flip it back, tap outside to close.
+struct BadgeFlipCard: View {
+    let badge: Badge
+    let earnedOn: Date?
+    var onClose: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flipped = false
+    @State private var moving = false
+    @State private var shown = false
+
+    private var earned: Bool { earnedOn != nil }
+    private var tint: Color { earned ? badge.color : .gray }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.55 : 0)
+                .ignoresSafeArea()
+                .onTapGesture(perform: close)
+                .accessibilityLabel("Close")
+                .accessibilityAddTraits(.isButton)
+
+            ZStack {
+                front
+                    .opacity(flipped ? 0 : 1)
+                back
+                    .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                    .opacity(flipped ? 1 : 0)
+            }
+            .frame(width: 290, height: 380)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(tint.opacity(0.5), lineWidth: 1.5))
+            .shadow(color: tint.opacity(earned ? 0.45 : 0.15), radius: 30)
+            .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .scaleEffect(shown ? 1 : 0.6)
+            .opacity(shown ? 1 : 0)
+            .onTapGesture { withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { flipped.toggle() } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityHint("Double tap to flip the card.")
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { shown = true }
+            moving = !reduceMotion
+            // Flip to the meaning after a beat, so it reads like turning over a card.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { flipped = true }
+            }
+        }
+    }
+
+    private var front: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                Circle().fill(tint.opacity(0.16))
+                Circle().strokeBorder(tint.opacity(0.6), style: StrokeStyle(lineWidth: 2.5, dash: earned ? [] : [7, 5]))
+                Image(systemName: badge.symbol)
+                    .font(.system(size: 60, weight: .semibold))
+                    .foregroundStyle(earned ? badge.color : Color.secondary)
+            }
+            .frame(width: 140, height: 140)
+            .modifier(MotionModifier(motion: BadgeMotion.of(badge), on: moving, slow: !earned))
+            Text(badge.title)
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(earned ? badge.color : Color.primary)
+                .multilineTextAlignment(.center)
+            Text(earned ? "Earned" : "Locked")
+                .font(.caption.weight(.bold))
+                .tracking(2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+    }
+
+    private var back: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: badge.symbol).foregroundStyle(tint)
+                Text(badge.title).font(.headline)
+                Spacer()
+            }
+            if let earnedOn {
+                Text(badge.line).font(.title3.weight(.semibold))
+                Spacer()
+                Label("Earned \(earnedOn.formatted(date: .long, time: .omitted))", systemImage: "checkmark.seal.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(badge.color)
+            } else {
+                Text(badge.teaser).font(.title3.weight(.semibold))
+                Spacer()
+                Label(badge.howToEarn, systemImage: "lock.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text("Tap to flip")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(24)
+    }
+
+    private var accessibilityText: String {
+        if let earnedOn {
+            return "\(badge.title), earned \(earnedOn.formatted(date: .long, time: .omitted)). \(badge.line)"
+        }
+        return "\(badge.title), locked. \(badge.howToEarn) \(badge.teaser)"
+    }
+
+    private func close() {
+        withAnimation(.easeOut(duration: 0.2)) { shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: onClose)
+    }
+}

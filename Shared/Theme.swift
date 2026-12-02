@@ -36,6 +36,7 @@ extension Badge {
         case .nightPatrol, .numberTwo, .multitasker, .scoopTroop, .hydrantHistorian, .clockwork, .dearDiary: return .lokiLilac
         case .fiftyMiles, .hundredMiles, .streak30, .centurion, .perfectMonth, .petDay: return .lokiGold
         case .puppyLove, .christmas: return .lokiCoral
+        case .streak100, .streak365: return .lokiButter
         case .sayCheese, .openBook: return .lokiPeach
         case .weighToGo, .scaleModel: return .lokiGold
         case .shotCaller, .boosterClub: return .lokiMint

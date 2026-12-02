@@ -1,13 +1,11 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
-    @AppStorage(Reminders.enabledKey) private var remindersOn = false
-    @AppStorage(Reminders.hoursKey) private var reminderHours = 5
 
     @State private var watchStatus = WatchLauncher.status()
-    @State private var notificationsBlocked = false
 
     var body: some View {
         Form {
@@ -29,18 +27,12 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Gentle reminders", isOn: $remindersOn)
-                if remindersOn {
-                    Stepper("Nudge after \(reminderHours) hours without an outing", value: $reminderHours, in: 2...10)
+                NavigationLink { NotificationSettingsView() } label: {
+                    Label("Notifications", systemImage: "bell.badge.fill")
                 }
-                if notificationsBlocked {
-                    Text("Notifications are off for LOKI. Turn them on in the Settings app, under Notifications.")
-                        .font(.footnote).foregroundStyle(Color.lokiCoral)
+                NavigationLink { AboutView() } label: {
+                    Label("About LOKI", systemImage: "pawprint.circle.fill")
                 }
-            } header: {
-                Text("Reminders")
-            } footer: {
-                Text("At most two a day: one if it's been a while since the last outing, one at 6 PM if today's goal isn't met. Never before 8 AM or after 9 PM.")
             }
 
             Section {
@@ -102,16 +94,6 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
         .navigationTitle("Settings")
-        .onChange(of: remindersOn) { _, on in
-            Task {
-                if on {
-                    let allowed = await Reminders.requestPermission()
-                    notificationsBlocked = !allowed
-                }
-                await MainActor.run { Reminders.reschedule() }
-            }
-        }
-        .onChange(of: reminderHours) { _, _ in Reminders.reschedule() }
         .onChange(of: metric) { _, _ in PhoneSync.shared.pushSnapshot() }
         .onAppear { watchStatus = WatchLauncher.status() }
     }
@@ -169,5 +151,137 @@ struct RecallGuideView: View {
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
         .navigationTitle("Recall training")
+    }
+}
+
+/// Every notification type, each with its own switch.
+struct NotificationSettingsView: View {
+    @State private var toggles: [Reminders.Kind: Bool] = [:]
+    @State private var dailyTime = Date()
+    @AppStorage(Reminders.hoursKey) private var idleHours = 5
+    @State private var blocked = false
+
+    var body: some View {
+        Form {
+            if blocked {
+                Section {
+                    Text("Notifications are off for LOKI. Turn them on in the Settings app, under Notifications, LOKI.")
+                        .font(.footnote).foregroundStyle(Color.lokiCoral)
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+            Section {
+                ForEach([Reminders.Kind.daily, .goal, .streak, .idle, .weekly]) { kind in
+                    toggle(kind)
+                    if kind == .daily, toggles[.daily] == true {
+                        DatePicker("Time", selection: $dailyTime, displayedComponents: .hourAndMinute)
+                    }
+                    if kind == .idle, toggles[.idle] == true {
+                        Stepper("After \(idleHours) hours", value: $idleHours, in: 2...10)
+                    }
+                }
+            } header: {
+                Text("Walks")
+            }
+            Section {
+                ForEach([Reminders.Kind.vaccines, .birthdays]) { kind in toggle(kind) }
+            } header: {
+                Text("Health and special days")
+            } footer: {
+                Text("Never before 8 AM or after 9 PM. Turn off any you don't want.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiButter, .lokiMint, .lokiSky]))
+        .navigationTitle("Notifications")
+        .onAppear {
+            for kind in Reminders.Kind.allCases { toggles[kind] = Reminders.isOn(kind) }
+            let minutes = Reminders.dailyMinutes
+            dailyTime = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                DispatchQueue.main.async { blocked = settings.authorizationStatus == .denied }
+            }
+        }
+        .onChange(of: dailyTime) { _, time in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+            UserDefaults.standard.set((parts.hour ?? 17) * 60 + (parts.minute ?? 0), forKey: Reminders.dailyTimeKey)
+            Reminders.reschedule()
+        }
+        .onChange(of: idleHours) { _, _ in Reminders.reschedule() }
+    }
+
+    private func toggle(_ kind: Reminders.Kind) -> some View {
+        Toggle(isOn: Binding(
+            get: { toggles[kind] ?? kind.defaultOn },
+            set: { on in
+                withAnimation { toggles[kind] = on }
+                UserDefaults.standard.set(on, forKey: kind.key)
+                Task {
+                    if on { _ = await Reminders.requestPermission() }
+                    await MainActor.run { Reminders.reschedule() }
+                }
+            })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title)
+                Text(kind.detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// What LOKI is, and why.
+struct AboutView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Image(systemName: "pawprint.circle.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Color.lokiMint)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+                Text("Dogs deserve a health app too.")
+                    .font(.title.weight(.heavy))
+                Text("We count our own steps, track our sleep and keep our records ready for the doctor. LOKI does the same for the dog who's been walking beside you the whole time. It's a gentle motivator and an honest tracker: walks, play, bathroom breaks, weight, vaccines, all in one place, ready to share with the vet or the sitter.")
+                    .font(.body)
+                aboutCard("Honest by design", "lock.shield.fill", [
+                    "Your data stays on your devices and in your own private iCloud. LOKI never sees it.",
+                    "No accounts, no ads, no tracking, nothing sold. Ever.",
+                    "No AI is used anywhere in LOKI. If that ever changes, it will be clearly labeled, optional, and you'll decide."
+                ])
+                aboutCard("Grounded in evidence", "books.vertical.fill", [
+                    "Goals are general starting points, not a prescription. There's no single proven amount of exercise for every dog.",
+                    "Vaccine lists follow the AAHA Canine Vaccination Guidelines.",
+                    "Badges never reward overdoing it. Each day's goal counts once."
+                ])
+                aboutCard("Built with care", "heart.fill", [
+                    "Named after a very good dog.",
+                    "Made to be simple, a little silly, and kind."
+                ])
+                Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(20)
+        }
+        .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
+        .navigationTitle("About")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func aboutCard(_ title: String, _ symbol: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: symbol).font(.headline).foregroundStyle(Color.lokiMint)
+            ForEach(lines, id: \.self) { line in
+                HStack(alignment: .top, spacing: 8) {
+                    Text("•").foregroundStyle(.secondary)
+                    Text(line).font(.subheadline)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
     }
 }

@@ -17,6 +17,7 @@ struct LOKIApp: App {
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
                 .task {
+                    await Reminders.askOnce()
                     await importer.requestAccess()
                     await importer.refresh()
                 }
@@ -51,8 +52,10 @@ struct RootView: View {
                 DogsView()
                     .tabItem { Label("Dogs", systemImage: "pawprint") }
                 VetView()
-                    .tabItem { Label("Vet", systemImage: "square.and.arrow.up") }
+                    .tabItem { Label("Share", systemImage: "square.and.arrow.up") }
             }
+            // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
+            .modifier(MinimizeTabBarOnScroll())
         }
     }
 }
@@ -60,4 +63,14 @@ struct RootView: View {
 /// Picks the selected dog, falling back to the first one.
 func currentDog(_ dogs: [Dog], selectedID: String) -> Dog? {
     dogs.first { $0.id.uuidString == selectedID } ?? dogs.first
+}
+
+struct MinimizeTabBarOnScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
 }

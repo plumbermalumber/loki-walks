@@ -8,7 +8,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     // Distance
     case firstMile, tenMiles, fiftyMiles, hundredMiles
     // Goal streaks
-    case streak3, streak5, streak7, streak30, perfectWeek, perfectMonth
+    case streak3, streak5, streak7, streak30, streak100, streak365, perfectWeek, perfectMonth
     // Logging habits
     case pupparazzi, dearDiary, clockwork
     // Time of day
@@ -34,6 +34,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .streak100: return "Triple Digits"
+        case .streak365: return "Year of the Dog"
         case .sayCheese: return "Say Cheese"
         case .openBook: return "Open Book"
         case .weighToGo: return "Weigh to Go"
@@ -87,6 +89,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     /// The witty line shown when it's earned.
     var line: String {
         switch self {
+        case .streak100: return "100 days in a row. That's not a streak, that's a lifestyle."
+        case .streak365: return "A whole year, every single day. Legendary. Frame it. Then go for a walk."
         case .sayCheese: return "Profile photo added. Unreasonably photogenic."
         case .openBook: return "Health profile filled in. Your vet will be thrilled."
         case .weighToGo: return "First weigh-in logged. Numbers don't lie, but they do wag."
@@ -139,6 +143,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var howToEarn: String {
         switch self {
+        case .streak100: return "Hit the daily goal 100 days in a row."
+        case .streak365: return "Hit the daily goal 365 days in a row."
         case .sayCheese: return "Add a profile photo for your dog."
         case .openBook: return "Fill in part of the health profile (conditions, allergies, behavior...)."
         case .weighToGo: return "Log a weight for your dog."
@@ -192,6 +198,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     /// A different, playful nudge shown while the badge is still locked.
     var teaser: String {
         switch self {
+        case .streak100: return "100 days. Your dog has already cleared their schedule."
+        case .streak365: return "365 days in a row. The ultimate good dog energy."
         case .sayCheese: return "That face deserves to be seen. Add a photo."
         case .openBook: return "Allergies? Quirks? Fear of the vacuum? Tell your vet before they find out."
         case .weighToGo: return "The scale is waiting. Bribes (treats) may be required."
@@ -244,6 +252,8 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .streak100: return "flame.circle.fill"
+        case .streak365: return "trophy.circle.fill"
         case .sayCheese: return "camera.circle.fill"
         case .openBook: return "heart.text.square.fill"
         case .weighToGo: return "scalemass.fill"
@@ -462,6 +472,8 @@ enum RewardEngine {
             if goalRun >= 5 { give(.streak5, day) }
             if goalRun >= 7 { give(.streak7, day) }
             if goalRun >= 30 { give(.streak30, day) }
+            if goalRun >= 100 { give(.streak100, day) }
+            if goalRun >= 365 { give(.streak365, day) }
 
             logRun = loggedDays.contains(day) ? logRun + 1 : 0
             if logRun >= 7 { give(.pupparazzi, day) }
@@ -530,6 +542,8 @@ enum RewardEngine {
             check(.streak5, streak >= 5)
             check(.streak7, streak >= 7)
             check(.streak30, streak >= 30)
+            check(.streak100, streak >= 100)
+            check(.streak365, streak >= 365)
         }
         return found
     }
@@ -584,5 +598,18 @@ extension RewardEngine {
             result[.boosterClub] = facts.vaccineDates.max() ?? now
         }
         return result
+    }
+}
+
+enum StreakText {
+    /// "12 days", "3 weeks", "2 months", "1 year" (rounded down), plus the exact day count once it's long.
+    static func headline(_ days: Int) -> (big: String, small: String?) {
+        func unit(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        switch days {
+        case ..<14: return (unit(days, "day"), nil)
+        case ..<60: return (unit(days / 7, "week"), unit(days, "day"))
+        case ..<365: return (unit(days / 30, "month"), unit(days, "day"))
+        default: return (unit(days / 365, "year"), unit(days, "day"))
+        }
     }
 }
