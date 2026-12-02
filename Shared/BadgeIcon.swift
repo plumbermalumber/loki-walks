@@ -84,9 +84,9 @@ private struct DogMove: ViewModifier {
     let size: CGFloat
 
     func body(content: Content) -> some View {
-        let k: Double = gentle ? 0.4 : 1
+        let k: CGFloat = gentle ? 0.4 : 1
         let speed: Double = gentle ? 0.6 : 1
-        let a = on ? 1.0 : 0.0
+        let a: CGFloat = on ? 1 : 0
         switch move {
         case .bounce:
             content.offset(y: -size * 0.08 * a * k)
@@ -146,8 +146,8 @@ private struct EmblemMove: ViewModifier {
     let gentle: Bool
 
     func body(content: Content) -> some View {
-        let k: Double = gentle ? 0.4 : 1
-        let a = on ? 1.0 : 0.0
+        let k: CGFloat = gentle ? 0.4 : 1
+        let a: CGFloat = on ? 1 : 0
         switch move {
         case .twinkle:
             content.scaleEffect(1 + 0.18 * a * k).opacity(1 - 0.3 * a * k)
