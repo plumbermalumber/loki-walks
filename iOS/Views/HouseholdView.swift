@@ -9,6 +9,7 @@ struct HouseholdView: View {
     @State private var confirmLeave = false
     @State private var pastedLink = ""
     @State private var copied = false
+    @State private var nearby = NearbyInvite.shared
 
     var body: some View {
         Form {
@@ -41,6 +42,14 @@ struct HouseholdView: View {
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
         .navigationTitle("Household")
         .task { await sync.syncNow() }
+        .onDisappear { if nearby.mode != .idle && nearby.asking == nil { nearby.stop() } }
+        .alert("Let \(nearby.asking?.displayName ?? "them") join?",
+               isPresented: Binding(get: { nearby.asking != nil }, set: { if !$0 && nearby.asking != nil { nearby.respond(allow: false) } })) {
+            Button("Allow") { nearby.respond(allow: true) }
+            Button("Not now", role: .cancel) { nearby.respond(allow: false) }
+        } message: {
+            Text("They'll see and track all your shared dogs. Only allow someone you're standing next to.")
+        }
         .confirmationDialog("Stop sharing on this iPhone? Your dogs and history stay here; you just stop getting updates.",
                             isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Stop sharing", role: .destructive) { Task { await sync.leave() } }
@@ -62,6 +71,37 @@ struct HouseholdView: View {
                 Text("Share with your household")
             } footer: {
                 Text("Your partner, family or dog walker can track walks and see everything, from their own iPhone and watch.")
+            }
+            Section {
+                if nearby.mode == .looking {
+                    if nearby.found.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Looking… Ask them to tap Share with a phone nearby.").foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(nearby.found, id: \.self) { peer in
+                        Button {
+                            nearby.ask(peer)
+                        } label: {
+                            Label("Join \(peer.displayName)", systemImage: "person.2.fill")
+                        }
+                    }
+                    Button("Stop looking", role: .cancel) { nearby.stop() }
+                } else {
+                    Button {
+                        nearby.startLooking(name: name)
+                    } label: {
+                        Label("Join a phone nearby", systemImage: "iphone.radiowaves.left.and.right")
+                    }
+                }
+                if let status = nearby.status, nearby.mode != .looking || !nearby.found.isEmpty {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Easiest: phone to phone")
+            } footer: {
+                Text("Stand next to the person who shares. Fill in your name above first so they know it's you.")
             }
             Section {
                 // One tap if the link was copied from a text or email.
@@ -94,6 +134,25 @@ struct HouseholdView: View {
 
     private func sharingSection(_ invite: URL) -> some View {
         Group {
+            Section {
+                if nearby.mode == .sharing {
+                    if let status = nearby.status {
+                        Label(status, systemImage: "antenna.radiowaves.left.and.right")
+                            .symbolEffect(.variableColor.iterative, options: .repeating)
+                    }
+                    Button("Stop", role: .cancel) { nearby.stop() }
+                } else {
+                    Button {
+                        nearby.startSharing(invite, name: name)
+                    } label: {
+                        Label("Share with a phone nearby", systemImage: "iphone.radiowaves.left.and.right")
+                    }
+                }
+            } header: {
+                Text("Easiest: phone to phone")
+            } footer: {
+                Text("Hold your iPhones close. They tap Join a phone nearby in their LOKI, then you tap Allow. Nothing is sent until you do.")
+            }
             Section {
                 // Easiest in person: they point their iPhone camera here and tap "Open in LOKI".
                 if let code = QRCode.image(for: invite.absoluteString) {

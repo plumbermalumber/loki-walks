@@ -338,6 +338,7 @@ struct AppearanceView: View {
 struct AccessibilitySettingsView: View {
     @AppStorage(AppTheme.calmKey) private var calm = false
     @AppStorage(AppTheme.outlinesKey) private var outlines = false
+    @AppStorage(TabSwipe.enabledKey) private var tabSwipe = true
 
     var body: some View {
         Form {
@@ -352,6 +353,12 @@ struct AccessibilitySettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Stronger outlines")
                         Text("Clearer edges around cards and buttons.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: $tabSwipe) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Swipe between tabs")
+                        Text("Swipe left or right anywhere to go to the next tab. Turn off if it gets in your way.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } header: {

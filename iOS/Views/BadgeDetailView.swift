@@ -298,18 +298,15 @@ struct BadgeBubble: View {
     private var earned: Bool { earnedOn != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                BadgeIcon(badge: badge, earned: earned, size: 64, art: art, artIsCutout: artIsCutout)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(badge.title).font(.headline).foregroundStyle(earned ? badge.color : Color.primary)
-                    Text(earnedOn.map { "Earned \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Locked")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
-            }
+        VStack(spacing: 8) {
+            BadgeIcon(badge: badge, earned: earned, size: 72, art: art, artIsCutout: artIsCutout)
+            Text(badge.title).font(.headline).foregroundStyle(earned ? badge.color : Color.primary)
+            Text(earnedOn.map { "Earned \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Locked")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(earned ? badge.line : badge.teaser)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
             if !earned {
                 Label(badge.howToEarn, systemImage: "lock.fill")
                     .font(.caption.weight(.semibold))
@@ -317,8 +314,9 @@ struct BadgeBubble: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .multilineTextAlignment(.center)
         .padding(16)
-        .frame(width: 280, alignment: .leading)
+        .frame(width: 280)
         .onAppear { moving = !reduceMotion }
         .accessibilityElement(children: .combine)
     }

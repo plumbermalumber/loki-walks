@@ -59,7 +59,8 @@ struct BadgeIcon: View {
         }
         .frame(width: size, height: size)
         .onAppear {
-            guard !reduceMotion else { return }
+            // Only earned badges move. Locked ones stay still until they're won.
+            guard earned, !reduceMotion else { return }
             DispatchQueue.main.async { on = true }
         }
         .accessibilityHidden(true)

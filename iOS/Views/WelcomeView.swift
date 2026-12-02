@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WelcomeView: View {
     @State private var showingAdd = false
+    @State private var showingJoin = false
 
     var body: some View {
         ZStack {
@@ -21,11 +22,18 @@ struct WelcomeView: View {
                 Spacer()
                 Button("Add your dog") { showingAdd = true }
                     .buttonStyle(TintedButtonStyle())
+                // A partner joining an existing household starts here instead.
+                Button("Joining someone's dogs? Connect here") { showingJoin = true }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 4)
             }
             .padding(24)
         }
         .sheet(isPresented: $showingAdd) {
             NavigationStack { DogEditView(dog: nil) }
+        }
+        .sheet(isPresented: $showingJoin) {
+            NavigationStack { HouseholdView() }
         }
     }
 }

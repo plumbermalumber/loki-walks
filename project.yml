@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.4.0"
     # Raise this by 1 for every TestFlight upload.
-    CURRENT_PROJECT_VERSION: "13"
+    CURRENT_PROJECT_VERSION: "14"
     CODE_SIGN_STYLE: Automatic
     # Settings Xcode recommends, so it stops asking to "Perform Changes".
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -49,6 +49,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, remote-notification]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
+        # "Share with a phone nearby" for household invites.
+        NSLocalNetworkUsageDescription: LOKI looks for a nearby iPhone only when you tap Share or Join a phone nearby, to hand over a household invite.
+        NSBonjourServices: [_lokiwalks._tcp, _lokiwalks._udp]
         NSHealthShareUsageDescription: LOKI reads walks and runs from your Workout app so it can ask whether your dog came along. Nothing leaves your devices.
         NSHealthUpdateUsageDescription: LOKI can save dog walks to Apple Health so they count toward your own activity. You can turn this off on your watch.
     entitlements:

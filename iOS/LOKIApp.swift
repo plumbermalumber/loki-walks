@@ -84,9 +84,15 @@ struct RootView: View {
 /// the page follows your finger, then slides away and the next one slides in.
 @Observable
 final class TabSwipe {
+    /// Settings switch, in Accessibility: "Swipe between tabs".
+    static let enabledKey = "a11y.tabSwipe"
+
     var offset: CGFloat = 0
     /// True while a page is sliding away or in, so a second swipe can't tangle with it.
     var busy = false
+    /// The last time a finger moved the page. If moves stop arriving and nobody let go
+    /// (iOS sometimes swallows the end of a touch), the page goes back on its own.
+    @ObservationIgnored var lastMove = Date.distantPast
 }
 
 /// Places that use sideways swipes themselves (like swipe to delete), so tab swiping leaves them alone.
@@ -116,6 +122,7 @@ struct TabPage: ViewModifier {
     let swipe: TabSwipe
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(TabSwipe.enabledKey) private var swipeEnabled = true
     @State private var width: CGFloat = 390
 
     private var isCurrent: Bool { selection == index }
@@ -137,7 +144,7 @@ struct TabPage: ViewModifier {
                 DragGesture(minimumDistance: 40, coordinateSpace: .global)
                     .onEnded { value in
                         let dx = value.translation.width, dy = value.translation.height
-                        guard abs(dx) > 90, abs(dx) > abs(dy) * 2, value.startLocation.x > 30,
+                        guard swipeEnabled, abs(dx) > 90, abs(dx) > abs(dy) * 2, value.startLocation.x > 30,
                               !NoTabSwipeZones.contains(value.startLocation) else { return }
                         let next = selection + (dx < 0 ? 1 : -1)
                         if (0..<count).contains(next) { switchTo(next) }
@@ -147,14 +154,22 @@ struct TabPage: ViewModifier {
     }
 
     private func changed(_ dx: CGFloat) {
-        guard !swipe.busy, !reduceMotion else { return }
+        guard swipeEnabled, !swipe.busy, !reduceMotion else { return }
         let next = selection + (dx < 0 ? 1 : -1)
         // No page that way: a little rubber band, like Safari.
         swipe.offset = (0..<count).contains(next) ? dx : dx * 0.2
+        let stamp = Date()
+        swipe.lastMove = stamp
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            // Watchdog: no news for a while and still parked off to the side? Put it back.
+            guard swipe.lastMove == stamp, !swipe.busy, swipe.offset != 0 else { return }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { swipe.offset = 0 }
+        }
     }
 
     private func ended(_ dx: CGFloat, _ velocity: CGFloat) {
-        guard !swipe.busy else { return }
+        swipe.lastMove = .distantPast
+        guard swipeEnabled, !swipe.busy else { return }
         let next = selection + (dx < 0 ? 1 : -1)
         let goes = (0..<count).contains(next) && (abs(dx) > width * 0.3 || (abs(velocity) > 600 && velocity.sign == dx.sign))
         guard goes else { snapBack(); return }
