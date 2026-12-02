@@ -34,7 +34,7 @@ struct VetView: View {
                         .pickerStyle(.segmented)
 
                         VStack(spacing: 0) {
-                            Toggle("Health profile and vaccines (page 1)", isOn: $includeHealth).padding(.vertical, 8)
+                            Toggle("Health profile and vaccines", isOn: $includeHealth).padding(.vertical, 8)
                             Divider().overlay(.white.opacity(0.08))
                             Toggle("Dog profile", isOn: $includeProfile).padding(.vertical, 8)
                             Divider().overlay(.white.opacity(0.08))

@@ -99,6 +99,7 @@ struct DogEditView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var photoData: Data?
     @State private var photoChanged = false
+    @State private var cropTarget: CropTarget?
     // Health profile
     @State private var sex = ""
     @State private var neutered = false
@@ -233,12 +234,21 @@ struct DogEditView: View {
         .onChange(of: size) { _, _ in if dog == nil { goal = Double(advice.range.lowerBound) } }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
+            // Load the photo, then let the person crop it before it's used.
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let small = Self.shrink(data) {
-                    await MainActor.run {
-                        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { photoData = small; photoChanged = true }
-                    }
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let small = Self.shrink(data, maxSide: 2000), let image = UIImage(data: small) {
+                    await MainActor.run { cropTarget = CropTarget(image: image) }
                 }
+            }
+        }
+        .fullScreenCover(item: $cropTarget) { target in
+            PhotoCropView(image: target.image) { cropped in
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
+                    photoData = Self.shrink(cropped) ?? cropped
+                    photoChanged = true
+                }
+                photoItem = nil
             }
         }
     }
@@ -251,6 +261,13 @@ struct DogEditView: View {
                 DogAvatar(dog: dog, size: 120, photoData: photoData)
                     .shadow(color: Color.lokiGold.opacity(0.4), radius: 16)
                     .frame(maxWidth: .infinity)
+                    // Tap the photo to crop it again.
+                    .onTapGesture {
+                        if let data = photoData, let image = UIImage(data: data) { cropTarget = CropTarget(image: image) }
+                    }
+                    .accessibilityAction(named: "Crop photo") {
+                        if let data = photoData, let image = UIImage(data: data) { cropTarget = CropTarget(image: image) }
+                    }
                 HStack(spacing: 16) {
                     PhotosPicker(selection: $photoItem, matching: .images) {
                         Label(photoData == nil ? "Add photo" : "Change photo", systemImage: "camera.fill")
@@ -397,9 +414,8 @@ struct DogEditView: View {
     }
 
     /// Shrinks a photo to at most 800 pixels wide, so it syncs quickly.
-    static func shrink(_ data: Data) -> Data? {
+    static func shrink(_ data: Data, maxSide: CGFloat = 800) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
-        let maxSide: CGFloat = 800
         let scale = min(1, maxSide / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
@@ -425,7 +441,15 @@ struct VaccineEditView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Vaccine (rabies, DHPP, Bordetella...)", text: $name)
+                NavigationLink {
+                    VaccinePickerView(selection: $name)
+                } label: {
+                    HStack {
+                        Text("Vaccine")
+                        Spacer()
+                        Text(name.isEmpty ? "Choose" : name).foregroundStyle(.secondary)
+                    }
+                }
                 DatePicker("Given", selection: $given, in: ...Date.now, displayedComponents: .date)
                 Toggle("Next one due", isOn: $hasDue.animation())
                 if hasDue {
@@ -456,6 +480,85 @@ struct VaccineEditView: View {
             if hasDue { _ = await Reminders.requestPermission() }
             await MainActor.run { Reminders.rescheduleVaccines() }
         }
+        dismiss()
+    }
+}
+
+/// Common dog vaccines, based on the AAHA Canine Vaccination Guidelines (2022, updated 2024).
+/// Search as you type; anything not listed can be added as typed.
+enum VaccineCatalog {
+    /// Recommended for all dogs.
+    static let core = [
+        "DHPP (distemper, adenovirus, parvovirus, parainfluenza)",
+        "Distemper",
+        "Leptospirosis",
+        "Parvovirus",
+        "Rabies"
+    ]
+    /// Recommended based on where a dog lives and what they do.
+    static let lifestyle = [
+        "Bordetella (kennel cough)",
+        "Canine influenza",
+        "Lyme disease",
+        "Rattlesnake"
+    ]
+}
+
+struct VaccinePickerView: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    private func matches(_ list: [String]) -> [String] {
+        let term = search.trimmingCharacters(in: .whitespaces)
+        return term.isEmpty ? list : list.filter { $0.localizedCaseInsensitiveContains(term) }
+    }
+
+    var body: some View {
+        List {
+            let typed = search.trimmingCharacters(in: .whitespaces)
+            let all = VaccineCatalog.core + VaccineCatalog.lifestyle
+            if !typed.isEmpty, !all.contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) {
+                Section {
+                    Button { pick(typed) } label: { Label("Use \"\(typed)\"", systemImage: "plus.circle.fill") }
+                } footer: {
+                    Text("Not on the list? Add it as typed.")
+                }
+            }
+            let core = matches(VaccineCatalog.core)
+            if !core.isEmpty {
+                Section("Core (recommended for all dogs)") {
+                    ForEach(core, id: \.self) { name in row(name) }
+                }
+            }
+            let lifestyle = matches(VaccineCatalog.lifestyle)
+            if !lifestyle.isEmpty {
+                Section {
+                    ForEach(lifestyle, id: \.self) { name in row(name) }
+                } header: {
+                    Text("Lifestyle (depends on where they live and play)")
+                } footer: {
+                    Text("Based on the AAHA Canine Vaccination Guidelines. Your vet decides what your dog needs.")
+                }
+            }
+        }
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search or type a vaccine")
+        .navigationTitle("Vaccine")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ name: String) -> some View {
+        Button { pick(name) } label: {
+            HStack {
+                Text(name).foregroundStyle(Color.primary)
+                Spacer()
+                if selection == name { Image(systemName: "checkmark").foregroundStyle(Color.lokiMint) }
+            }
+        }
+    }
+
+    private func pick(_ name: String) {
+        selection = name
         dismiss()
     }
 }
