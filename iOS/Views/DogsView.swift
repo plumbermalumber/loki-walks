@@ -69,8 +69,8 @@ struct DogsView: View {
             } else {
                 Image(systemName: "drop.fill").foregroundStyle(Color.lokiLilac)
             }
-            Text(date.map { Format.ago($0).replacingOccurrences(of: " ago", with: "") } ?? "None")
-                .lineLimit(1).minimumScaleFactor(0.8)
+            Text("Last \(poop ? "poop" : "pee") \(date.map { Format.ago($0).lowercased() } ?? "not logged yet")")
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Last \(poop ? "poop" : "pee"): \(date.map { Format.ago($0) } ?? "none yet")")
@@ -111,7 +111,7 @@ struct DogsView: View {
                 // Last pee and poop: things only the owner logs, so a commute can't sneak in.
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
                     let breaks = activities.filter { $0.dogIDs.contains(dog.id) && $0.kind == .bathroom }
-                    HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
                         lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.pee.rawValue }.map(\.end).max(), poop: false)
                         lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.poop.rawValue }.map(\.end).max(), poop: true)
                     }

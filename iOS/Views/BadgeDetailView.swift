@@ -291,6 +291,7 @@ struct BadgeBubble: View {
     let earnedOn: Date?
     var art: Image? = nil
     var artIsCutout = false
+    var color: Color? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var moving = false
@@ -299,8 +300,9 @@ struct BadgeBubble: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            BadgeIcon(badge: badge, earned: earned, size: 72, art: art, artIsCutout: artIsCutout)
-            Text(badge.title).font(.headline).foregroundStyle(earned ? badge.color : Color.primary)
+            BadgeIcon(badge: badge, earned: earned, size: 84, art: art, artIsCutout: artIsCutout,
+                      color: color, showsEmblem: false)
+            Text(badge.title).font(.headline).foregroundStyle(earned ? (color ?? badge.color) : Color.primary)
             Text(earnedOn.map { "Earned \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Locked")
                 .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(earned ? badge.line : badge.teaser)

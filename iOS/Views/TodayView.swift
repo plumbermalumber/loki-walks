@@ -18,6 +18,7 @@ struct TodayView: View {
     @State private var appeared = false
     @State private var showingReorder = false
     @State private var barsGrown = false
+    @State private var pickedDay: Date?
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
     @AppStorage(Units.key) private var metric = false
@@ -250,40 +251,109 @@ struct TodayView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The last 7 days: stacked by walk, jog and play, with the goal line.
+    /// Touch and drag across the bars to see any day.
     private func weekCard(_ dog: Dog) -> some View {
         let cal = Calendar.current
         let days: [DayMinutes] = (0..<7).reversed().compactMap { offset in
             guard let d = cal.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            return DayMinutes(date: d, minutes: RewardEngine.minutes(on: d, in: dogRecords))
+            return DayMinutes(date: cal.startOfDay(for: d), minutes: RewardEngine.minutes(on: d, in: dogRecords))
+        }
+        let slices: [DaySlice] = days.flatMap { day in
+            [ActivityKind.walk, .jog, .play].map { kind in
+                let minutes = dogRecords
+                    .filter { $0.kind == kind && cal.isDate($0.start, inSameDayAs: day.date) }
+                    .reduce(0.0) { $0 + $1.activeSeconds } / 60
+                return DaySlice(date: day.date, kind: kind, minutes: minutes)
+            }
         }
         let avg = days.isEmpty ? 0 : days.reduce(0) { $0 + $1.minutes } / days.count
         let met = days.filter { $0.minutes >= dog.goalMinutes }.count
+        let best = days.max { $0.minutes < $1.minutes }
+        let picked = pickedDay.flatMap { p in days.first { cal.isDate($0.date, inSameDayAs: p) } }
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("This week").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Last 7 days").font(.headline)
                 Spacer()
-                Text("Avg \(avg) min · \(met) of 7 goals").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                if let picked {
+                    Text("\(picked.date.formatted(.dateTime.weekday(.wide))): \(picked.minutes) min")
+                        .font(.caption.weight(.bold)).foregroundStyle(Color.lokiMint)
+                        .contentTransition(.numericText())
+                } else {
+                    Text("Touch a bar for details").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Chart {
-                ForEach(days) { day in
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", barsGrown ? day.minutes : 0))
-                        .foregroundStyle(day.minutes >= dog.goalMinutes ? Color.lokiMint : Color.lokiMint.opacity(0.35))
-                        .cornerRadius(6)
+                ForEach(slices) { slice in
+                    BarMark(x: .value("Day", slice.date, unit: .day),
+                            y: .value("Minutes", barsGrown ? slice.minutes : 0))
+                        .foregroundStyle(by: .value("Activity", slice.kind.title))
+                        .cornerRadius(4)
+                        .opacity(picked == nil || cal.isDate(slice.date, inSameDayAs: picked!.date) ? 1 : 0.35)
                 }
                 RuleMark(y: .value("Goal", dog.goalMinutes))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .annotation(position: .top, alignment: .leading) {
+                        Text("Goal \(dog.goalMinutes)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    }
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
+            .chartForegroundStyleScale([
+                ActivityKind.walk.title: ActivityKind.walk.color,
+                ActivityKind.jog.title: ActivityKind.jog.color,
+                ActivityKind.play.title: ActivityKind.play.color
+            ])
+            .chartLegend(.hidden)
+            .chartXSelection(value: $pickedDay)
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .day)) { value in
+                    AxisValueLabel {
+                        if let date = value.as(Date.self) {
+                            Text(cal.isDateInToday(date) ? "Today" : date.formatted(.dateTime.weekday(.abbreviated)))
+                                .fontWeight(cal.isDateInToday(date) ? .bold : .regular)
+                        }
+                    }
+                }
+            }
             .chartYAxis(.hidden)
-            .chartYScale(domain: 0...max(dog.goalMinutes, days.map(\.minutes).max() ?? 0, 1))
-            .frame(height: 120)
+            .chartYScale(domain: 0...Double(max(dog.goalMinutes, days.map(\.minutes).max() ?? 0, 1)) * 1.15)
+            .frame(height: 150)
+            .noTabSwipe()
+            .sensoryFeedback(.selection, trigger: picked?.date)
             // Bars grow up from zero the first time the page shows.
             .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.8).delay(0.25)) { barsGrown = true } }
+            .accessibilityLabel("Active minutes for the last 7 days")
+            .accessibilityValue(days.map { "\($0.date.formatted(.dateTime.weekday(.wide))) \($0.minutes) minutes" }.joined(separator: ", "))
+
+            HStack(spacing: 6) {
+                ForEach([ActivityKind.walk, .jog, .play], id: \.self) { kind in
+                    HStack(spacing: 4) {
+                        Circle().fill(kind.color).frame(width: 7, height: 7)
+                        Text(kind.title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }
+            .accessibilityHidden(true)
+
+            HStack(spacing: 10) {
+                weekStat("\(avg) min", "Daily average")
+                weekStat("\(met) of 7", "Goals met")
+                weekStat(best.map { $0.minutes > 0 ? $0.date.formatted(.dateTime.weekday(.abbreviated)) : "None" } ?? "None", "Best day")
+            }
         }
         .padding(18)
         .glassCard(radius: 28)
+    }
+
+    private func weekStat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.subheadline.weight(.heavy))
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var logCard: some View {
@@ -379,6 +449,13 @@ struct TodayView: View {
         .glassCard(radius: 24)
         .accessibilityElement(children: .combine)
     }
+}
+
+struct DaySlice: Identifiable {
+    let date: Date
+    let kind: ActivityKind
+    let minutes: Double
+    var id: String { "\(date.timeIntervalSince1970)-\(kind.rawValue)" }
 }
 
 struct DayMinutes: Identifiable {
@@ -514,7 +591,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .start: return "Start a walk"
         case .progress: return "Today's progress"
         case .bathroom: return "Bathroom"
-        case .week: return "This week"
+        case .week: return "Last 7 days"
         case .log: return "Today's log"
         }
     }

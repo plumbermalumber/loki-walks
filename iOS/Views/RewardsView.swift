@@ -11,6 +11,8 @@ struct RewardsView: View {
     @State private var bounce = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DogArt.animateKey) private var animatePhotos = true
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .loki }
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -94,7 +96,8 @@ struct RewardsView: View {
             detail = badge
         } label: {
             VStack(spacing: 6) {
-                BadgeIcon(badge: badge, earned: got, size: 66, lively: false, art: art.image, artIsCutout: art.cutout)
+                BadgeIcon(badge: badge, earned: got, size: 66, lively: false, art: art.image, artIsCutout: art.cutout,
+                          color: badge.themeColor(in: theme))
                     // Earned badges catch the light now and then, each at its own moment.
                     .overlay { if got { BadgeShine(delay: Double(index % 9) * 0.5).clipShape(Circle()) } }
                     .keyframeAnimator(initialValue: 0.0, trigger: bounce) { view, y in
@@ -107,7 +110,7 @@ struct RewardsView: View {
                         }
                     }
                     .scaleEffect(selected == badge ? 1.1 : 1)
-                    .shadow(color: selected == badge && got ? badge.color.opacity(0.5) : .clear, radius: 10)
+                    .shadow(color: selected == badge && got ? badge.themeColor(in: theme).opacity(0.5) : .clear, radius: 10)
                 Text(badge.title).font(.caption2.weight(.semibold)).multilineTextAlignment(.center)
                     .foregroundStyle(got ? Color.primary : Color.secondary)
             }
@@ -116,7 +119,8 @@ struct RewardsView: View {
         .accessibilityLabel("\(badge.title), \(got ? "earned" : "locked")")
         // A small bubble pointing at the badge, not a full-screen card.
         .popover(isPresented: Binding(get: { detail == badge }, set: { if !$0 { detail = nil } })) {
-            BadgeBubble(badge: badge, earnedOn: earned[badge], art: art.image, artIsCutout: art.cutout)
+            BadgeBubble(badge: badge, earnedOn: earned[badge], art: art.image, artIsCutout: art.cutout,
+                        color: badge.themeColor(in: theme))
                 .presentationCompactAdaptation(.popover)
         }
     }

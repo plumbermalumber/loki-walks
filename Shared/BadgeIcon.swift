@@ -13,11 +13,16 @@ struct BadgeIcon: View {
     /// Black and white while locked, full color once earned.
     var art: Image? = nil
     var artIsCutout = false
+    /// The badge's color in the chosen theme. Defaults to the badge's own color.
+    var color: Color? = nil
+    /// The small symbol pinned to the corner. Hidden in the badge's pop-up.
+    var showsEmblem = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on = false
 
-    private var tint: Color { earned ? badge.color : .gray }
+    private var hue: Color { color ?? badge.color }
+    private var tint: Color { earned ? hue : .gray }
 
     @ViewBuilder
     private var base: some View {
@@ -26,7 +31,7 @@ struct BadgeIcon: View {
                 .frame(width: size * 0.66, height: size * 0.66)
                 .grayscale(earned ? 0 : 1)
                 .opacity(earned ? 1 : 0.6)
-                .shadow(color: earned ? badge.color.opacity(0.6) : .clear, radius: 4)
+                .shadow(color: earned ? hue.opacity(0.6) : .clear, radius: 4)
         } else if let art {
             art.resizable().scaledToFill()
                 .frame(width: size * 0.8, height: size * 0.8)
@@ -36,7 +41,7 @@ struct BadgeIcon: View {
         } else {
             Image(systemName: badge.dogBase)
                 .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(earned ? badge.color : Color.secondary)
+                .foregroundStyle(earned ? hue : Color.secondary)
         }
     }
 
@@ -46,16 +51,22 @@ struct BadgeIcon: View {
                 .fill(tint.opacity(earned ? 0.18 : 0.06))
             Circle()
                 .strokeBorder(tint.opacity(earned ? 0.55 : 0.3), style: StrokeStyle(lineWidth: max(1.5, size / 40), dash: earned ? [] : [4, 3]))
+            // A little extra flourish of its own, so no two badges move alike.
+            if earned {
+                BadgeAccent(style: badge.accent, color: hue, on: on, size: size)
+            }
             base
                 .modifier(DogMove(move: badge.dogMove, on: on, gentle: !lively || !earned, size: size))
+            if showsEmblem {
             Image(systemName: badge.symbol)
                 .font(.system(size: size * 0.2, weight: .bold))
                 .foregroundStyle(earned ? Color.white : Color.secondary)
                 .frame(width: size * 0.36, height: size * 0.36)
-                .background(Circle().fill(earned ? badge.color.opacity(0.9) : Color.gray.opacity(0.35)))
+                .background(Circle().fill(earned ? hue.opacity(0.9) : Color.gray.opacity(0.35)))
                 .overlay(Circle().strokeBorder(.black.opacity(0.25), lineWidth: 1))
                 .modifier(EmblemMove(move: badge.emblemMove, on: on, gentle: !lively || !earned))
                 .offset(x: size * 0.32, y: -size * 0.32)
+            }
         }
         .frame(width: size, height: size)
         .onAppear {
@@ -71,12 +82,85 @@ enum DogMoveStyle: CaseIterable {
     case bounce, wag, sniff, hop, spin, wiggle, float, pulse, flip, swing, zoom, roll, breathe, peek, shake, tilt
 }
 
+/// A flourish around an earned badge: a ripple, an orbiting spark, twinkles, or a breathing glow.
+enum AccentStyle: CaseIterable {
+    case ripple, orbit, twinkle, glow
+}
+
+private struct BadgeAccent: View {
+    let style: AccentStyle
+    let color: Color
+    let on: Bool
+    let size: CGFloat
+
+    var body: some View {
+        let a: CGFloat = on ? 1 : 0
+        switch style {
+        case .ripple:
+            Circle()
+                .stroke(color.opacity(0.6 * (1 - a)), lineWidth: 2)
+                .scaleEffect(0.8 + 0.35 * a)
+                .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false), value: on)
+        case .orbit:
+            Circle()
+                .fill(color)
+                .frame(width: size * 0.07, height: size * 0.07)
+                .offset(y: -size * 0.46)
+                .rotationEffect(.degrees(360 * a))
+                .animation(.linear(duration: 3.2).repeatForever(autoreverses: false), value: on)
+        case .twinkle:
+            ZStack {
+                ForEach(0..<3, id: \.self) { i in
+                    Image(systemName: "sparkle")
+                        .font(.system(size: size * (0.1 + 0.03 * CGFloat(i))))
+                        .foregroundStyle(color)
+                        .offset(x: size * [-0.36, 0.38, -0.3][i], y: size * [-0.3, 0.28, 0.34][i])
+                        .opacity(on ? (i == 1 ? 0.2 : 1) : (i == 1 ? 1 : 0.2))
+                        .animation(.easeInOut(duration: 0.9 + 0.3 * Double(i)).repeatForever(autoreverses: true), value: on)
+                }
+            }
+        case .glow:
+            Circle()
+                .fill(color.opacity(0.35))
+                .blur(radius: size * 0.12)
+                .scaleEffect(0.7 + 0.2 * a)
+                .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: on)
+        }
+    }
+}
+
 enum EmblemMoveStyle: CaseIterable {
     case twinkle, spin, bob, pop, sway
 }
 
 extension Badge {
     private var order: Int { Badge.allCases.firstIndex(of: self) ?? 0 }
+
+    /// Paired with the dog's move, every badge's combination is different, even without the emblem.
+    var accent: AccentStyle {
+        let styles = AccentStyle.allCases
+        return styles[(order / DogMoveStyle.allCases.count + order) % styles.count]
+    }
+
+    /// Each badge gets its own color, picked from the chosen theme's family of colors,
+    /// spread out so neighbors never look alike.
+    func themeColor(in theme: AppTheme) -> Color {
+        let spread = (Double(order) * 0.618_034).truncatingRemainder(dividingBy: 1)
+        let (center, span, saturation): (Double, Double, Double) = {
+            switch theme {
+            case .loki, .photo: return (0.45, 1.0, 0.45)
+            case .sunset: return (0.06, 0.22, 0.55)
+            case .ocean: return (0.52, 0.32, 0.45)
+            case .lavender: return (0.78, 0.3, 0.4)
+            case .mono: return (0.6, 0.1, 0.08)
+            }
+        }()
+        var h = center + (spread - 0.5) * span
+        h = h.truncatingRemainder(dividingBy: 1)
+        if h < 0 { h += 1 }
+        let brightness = theme == .mono ? 0.7 + 0.25 * spread : 0.95
+        return Color(hue: h, saturation: saturation, brightness: brightness)
+    }
 
     /// The dog does this move. Paired with the emblem move, every badge's pair is different.
     var dogMove: DogMoveStyle {
