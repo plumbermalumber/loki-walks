@@ -107,7 +107,7 @@ struct ChimeSettingsView: View {
         content.body = "This is how the chime feels. Nice and easy."
         content.sound = settings.sound ? .default : nil
         content.threadIdentifier = "chime"
-        center.add(UNNotificationRequest(identifier: "chime.test",
+        try? await center.add(UNNotificationRequest(identifier: "chime.test",
                                          content: content,
                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
         testSent = true

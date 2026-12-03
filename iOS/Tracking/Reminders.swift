@@ -1,5 +1,5 @@
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// Every notification LOKI can send. Each one can be switched off on its own in Settings.
 /// Nothing is ever sent before 8 AM or after 9 PM.
