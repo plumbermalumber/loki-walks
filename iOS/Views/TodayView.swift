@@ -26,6 +26,7 @@ struct TodayView: View {
     @AppStorage(DogOrder.key) private var dogOrderRaw = ""
     @State private var showingSettings = false
     @State private var sitterCardDog: Dog?
+    @State private var showingMood = false
 
     private func checkSitterCard() {
         // Any dog that just arrived for a stay, not only the one showing.
@@ -99,6 +100,7 @@ struct TodayView: View {
                                     case .week: weekCard(dog)
                                     case .log: logCard
                                     case .rewards: rewardsCard(dog)
+                                    case .mood: MoodCard(dog: dog) { showingMood = true }
                                     }
                                 }
                                 // Cards drift in one after another.
@@ -117,6 +119,9 @@ struct TodayView: View {
             .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
             .sheet(item: $historyFocus) { focus in
                 if let dog { NavigationStack { DogHistoryView(dog: dog, metric: focus, showsDone: true) } }
+            }
+            .sheet(isPresented: $showingMood) {
+                if let dog { NavigationStack { MoodHistoryView(dog: dog, showsDone: true) } }
             }
             .sheet(isPresented: $showingSupport) {
                 NavigationStack { SupportView(showsDone: true) }
@@ -668,7 +673,7 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, progress, bathroom, rewards, week, log
+    case start, progress, bathroom, rewards, week, log, mood
 
     static let storageKey = "todayOrder"
     static let defaultOrder = "start,progress,bathroom,week,log"
@@ -683,6 +688,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .week: return "Last 7 days"
         case .log: return "Today's log"
         case .rewards: return "Streak and badges"
+        case .mood: return "Mood"
         }
     }
 
@@ -694,6 +700,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .week: return "calendar"
         case .log: return "list.bullet"
         case .rewards: return "medal.fill"
+        case .mood: return "heart.fill"
         }
     }
 
@@ -703,6 +710,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
         for card in allCases where !cards.contains(card) {
             // New cards land in their natural spot: bathroom right under today's progress.
             if card == .bathroom, let i = cards.firstIndex(of: .progress) {
+                cards.insert(card, at: i + 1)
+            } else if card == .mood, let i = cards.firstIndex(of: .bathroom) ?? cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)
             } else if card == .rewards, let i = cards.firstIndex(of: .bathroom) ?? cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)

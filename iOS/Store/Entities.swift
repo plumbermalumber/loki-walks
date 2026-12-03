@@ -266,3 +266,27 @@ enum Feeding {
         return text
     }
 }
+
+
+/// One mood check: how a dog seemed at a moment, with an optional note.
+@Model
+final class MoodEntry {
+    var id: UUID = UUID()
+    var dogID: UUID = UUID()
+    var date: Date = Date()
+    var moodRaw: String = DogMood.calm.rawValue
+    var note: String = ""
+
+    var mood: DogMood {
+        get { DogMood(rawValue: moodRaw) ?? .calm }
+        set { moodRaw = newValue.rawValue }
+    }
+
+    init(dogID: UUID, mood: DogMood, date: Date = .now, note: String = "") {
+        self.id = UUID()
+        self.dogID = dogID
+        self.date = date
+        self.moodRaw = mood.rawValue
+        self.note = note
+    }
+}

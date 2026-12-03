@@ -25,7 +25,13 @@ struct SiriGuideView: View {
             ("Play and jogs", "tennisball.fill", .lokiPeach, [
                 "Log a LOKI play",
                 "Play with \(name) in LOKI",
-                "Jog with \(name) in LOKI"
+                "Start a LOKI jog"
+            ]),
+            ("Mood", "heart.fill", .lokiCoral, [
+                "Log a happy mood in LOKI",
+                "My dog seems tired in LOKI",
+                "Log \(name) mood in LOKI",
+                "Log mood in LOKI"
             ]),
             ("Questions", "questionmark.bubble.fill", .lokiSky, [
                 "When did my dog last pee in LOKI",

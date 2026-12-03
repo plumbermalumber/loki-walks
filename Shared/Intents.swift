@@ -181,6 +181,34 @@ struct LogBathroomIntent: AppIntent {
     }
 }
 
+/// "Log a happy mood in LOKI", "My dog seems tired in LOKI". Siri asks the mood if it wasn't said.
+struct LogMoodIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log a mood"
+    static var description = IntentDescription("Notes how your dog seems right now, for the mood chart.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Mood", requestValueDialog: "How does your dog seem?")
+    var mood: DogMood
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        #if os(watchOS)
+        return .result(dialog: dialog("Ask Siri on your iPhone for that one."))
+        #else
+        let chosen = dog.map { [$0] } ?? siriDefaultDogs()
+        guard !chosen.isEmpty else {
+            if allDogEntities().isEmpty { return .result(dialog: dialog("Add a dog in LOKI first.")) }
+            throw $dog.needsValueError("Which dog?")
+        }
+        DataController.shared.logMood(mood, dogIDs: chosen.map(\.id))
+        return .result(dialog: dialog(mood.reply(chosen.map(\.name).joined(separator: " and "))))
+        #endif
+    }
+}
+
 /// "When did Biscuit last pee?" Answers out loud, nothing to tap.
 struct LastBathroomIntent: AppIntent {
     static var title: LocalizedStringResource = "When was the last bathroom break"
@@ -372,15 +400,20 @@ struct LokiShortcuts: AppShortcutsProvider {
             shortTitle: "Walk a dog",
             systemImageName: "pawprint.fill")
         AppShortcut(
-            intent: StartJogIntent(),
+            intent: LogMoodIntent(),
             phrases: [
-                "Jog with \(\.$dog) in \(.applicationName)",
-                "Take \(\.$dog) for a jog with \(.applicationName)",
-                "Take \(\.$dog) for a run with \(.applicationName)",
-                "\(.applicationName) jog with \(\.$dog)"
+                "Log a \(\.$mood) mood in \(.applicationName)",
+                "Log mood in \(.applicationName)",
+                "Log a mood in \(.applicationName)",
+                "\(.applicationName) mood \(\.$mood)",
+                "My dog is \(\.$mood) in \(.applicationName)",
+                "My dog seems \(\.$mood) in \(.applicationName)",
+                "The dog is \(\.$mood) in \(.applicationName)",
+                "Log \(\.$dog) mood in \(.applicationName)",
+                "\(.applicationName) log a \(\.$mood) mood"
             ],
-            shortTitle: "Jog with a dog",
-            systemImageName: "figure.run")
+            shortTitle: "Log a mood",
+            systemImageName: "heart.fill")
         AppShortcut(
             intent: StartPlayIntent(),
             phrases: [

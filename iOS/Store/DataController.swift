@@ -12,7 +12,7 @@ final class DataController {
     private(set) var iCloudSync = false
 
     private init() {
-        let schema = Schema([Dog.self, Activity.self, WeightEntry.self, Vaccine.self, VetRecord.self])
+        let schema = Schema([Dog.self, Activity.self, WeightEntry.self, Vaccine.self, VetRecord.self, MoodEntry.self])
         // Syncs to the person's own private iCloud, so a new iPhone gets everything back.
         // Falls back to on-device only if iCloud isn't available.
         if let cloud = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)) {
@@ -77,6 +77,12 @@ final class DataController {
     }
 
     /// The dog the iPhone is showing, or the first dog.
+    /// Logs a mood for each dog, now.
+    func logMood(_ mood: DogMood, dogIDs: [UUID], note: String = "", date: Date = .now) {
+        for id in dogIDs { context.insert(MoodEntry(dogID: id, mood: mood, date: date, note: note)) }
+        try? context.save()
+    }
+
     func defaultDogIDs() -> [UUID] {
         let all = dogs()
         let selected = UserDefaults.standard.string(forKey: Selection.key) ?? ""
