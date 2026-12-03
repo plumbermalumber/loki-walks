@@ -135,7 +135,7 @@ struct StartJogIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var intent = StartActivityIntent()
+        let intent = StartActivityIntent()
         intent.activity = .jog
         intent.dog = dog
         return try await intent.perform()
@@ -152,7 +152,7 @@ struct StartPlayIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var intent = StartActivityIntent()
+        let intent = StartActivityIntent()
         intent.activity = .play
         intent.dog = dog
         return try await intent.perform()

@@ -193,7 +193,7 @@ struct ReorderDogsView: View {
 
 /// Swipe a row left to show a red Delete button (swipe all the way to delete at once),
 /// or touch and hold it for a Delete menu. VoiceOver gets a Delete action.
-struct SwipeToDelete<Content: View>: View {
+struct SwipeDeleteRow<Content: View>: View {
     let onDelete: () -> Void
     @ViewBuilder let content: () -> Content
 

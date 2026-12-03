@@ -133,7 +133,7 @@ struct VetRecordRows: View {
     var body: some View {
         let records = all.filter { $0.dogID == dog.id }
         ForEach(records) { record in
-            SwipeToDelete {
+            SwipeDeleteRow {
                 context.delete(record)
                 DataController.shared.save()
             } content: {

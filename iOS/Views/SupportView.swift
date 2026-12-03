@@ -35,6 +35,17 @@ struct SupportView: View {
             .glassRows()
 
             Section {
+                NavigationLink { SiriGuideView() } label: {
+                    Label("Using LOKI with Siri", systemImage: "mic.fill")
+                }
+            } header: {
+                Text("Hands free")
+            } footer: {
+                Text("Log walks, pees and poops by voice, on your iPhone or Apple Watch.")
+            }
+            .glassRows()
+
+            Section {
                 NavigationLink { FeedbackView(kind: .idea) } label: {
                     Label("Send feedback or an idea", systemImage: "lightbulb.fill")
                 }

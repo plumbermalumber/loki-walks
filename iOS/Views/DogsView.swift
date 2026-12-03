@@ -735,7 +735,7 @@ struct DogEditView: View {
              summary: shots.isEmpty ? "None added yet" : (overdue > 0 ? "\(overdue) overdue" : "\(shots.count) on file"),
              footer: "Add a due date and LOKI reminds you a week before. Swipe a vaccine left, or touch and hold it, to delete it.") {
             ForEach(shots) { shot in
-                SwipeToDelete {
+                SwipeDeleteRow {
                     context.delete(shot)
                     DataController.shared.save()
                     Reminders.rescheduleVaccines()
