@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.4.0"
     # Raise this by 1 for every TestFlight upload.
-    CURRENT_PROJECT_VERSION: "17"
+    CURRENT_PROJECT_VERSION: "18"
     CODE_SIGN_STYLE: Automatic
     # Settings Xcode recommends, so it stops asking to "Perform Changes".
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -47,8 +47,7 @@ targets:
           - CFBundleURLName: com.plumbermalumber.lokiwalks
             CFBundleURLSchemes: [lokiwalks]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # workout-processing: the watch wakes LOKI here during a walk to show it on the lock screen.
-        UIBackgroundModes: [location, remote-notification, workout-processing]
+        UIBackgroundModes: [location, remote-notification]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
         # "Share with a phone nearby" for household invites.
         NSLocalNetworkUsageDescription: LOKI looks for a nearby iPhone only when you tap Share or Join a phone nearby, to hand over a household invite.
