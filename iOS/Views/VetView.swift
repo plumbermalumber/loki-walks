@@ -109,7 +109,7 @@ struct VetView: View {
             }
             .navigationTitle("Share")
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
             .sheet(isPresented: $showingHelp) { NavigationStack { SupportView(showsDone: true) } }
             .sheet(isPresented: $showingProfile) {
                 if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
@@ -179,7 +179,7 @@ struct VetView: View {
             name: dog.name, photo: dog.photo, breed: dog.breed, size: dog.size, color: dog.color,
             sex: dog.sex, neutered: dog.neutered, birthday: dog.birthday, weightLb: dog.weightLb,
             microchip: dog.microchip, conditions: dog.conditions, allergies: dog.allergies,
-            medications: dog.medications, behavior: dog.behavior, diet: dog.diet,
+            medications: dog.medications, behavior: dog.behavior, diet: dog.feedingSummary,
             vetName: dog.vetName, vetPhone: dog.vetPhone,
             emergencyVetName: dog.emergencyVetName, emergencyVetPhone: dog.emergencyVetPhone,
             backupName: dog.backupName, backupPhone: dog.backupPhone,
@@ -394,7 +394,7 @@ struct HealthPage: View {
 
             mustKnow
 
-            let notes = [("Behavior", behavior), ("Diet", diet)].filter { !clean($0.1).isEmpty }
+            let notes = [("Behavior", behavior), ("Feeding", diet)].filter { !clean($0.1).isEmpty }
             if !notes.isEmpty {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in

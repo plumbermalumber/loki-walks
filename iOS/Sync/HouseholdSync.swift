@@ -408,6 +408,12 @@ struct DogPayload: Codable {
     var emergencyVetPhone: String?
     var backupName: String?
     var backupPhone: String?
+    // Added in build 23: the feeding plan.
+    var mealsPerDay: Int?
+    var mealAmount: Double?
+    var mealUnit: String?
+    var foodName: String?
+    var mealTimes: String?
 
     init(_ d: Dog) {
         id = d.id; name = d.name; breed = d.breed; sizeRaw = d.sizeRaw; weightLb = d.weightLb; color = d.color
@@ -425,6 +431,11 @@ struct DogPayload: Codable {
         emergencyVetPhone = d.emergencyVetPhone.isEmpty ? nil : d.emergencyVetPhone
         backupName = d.backupName.isEmpty ? nil : d.backupName
         backupPhone = d.backupPhone.isEmpty ? nil : d.backupPhone
+        mealsPerDay = d.mealsPerDay == 0 ? nil : d.mealsPerDay
+        mealAmount = d.mealAmount == 0 ? nil : d.mealAmount
+        mealUnit = d.mealsPerDay == 0 ? nil : d.mealUnit
+        foodName = d.foodName.isEmpty ? nil : d.foodName
+        mealTimes = d.mealTimes.isEmpty ? nil : d.mealTimes
     }
 
     func apply(to d: Dog) {
@@ -437,6 +448,8 @@ struct DogPayload: Codable {
         d.playGoalMinutes = playGoalMinutes ?? 0; d.peeGoal = peeGoal ?? 0; d.poopGoal = poopGoal ?? 0
         d.emergencyVetName = emergencyVetName ?? ""; d.emergencyVetPhone = emergencyVetPhone ?? ""
         d.backupName = backupName ?? ""; d.backupPhone = backupPhone ?? ""
+        d.mealsPerDay = mealsPerDay ?? 0; d.mealAmount = mealAmount ?? 0; d.mealUnit = mealUnit ?? "cup"
+        d.foodName = foodName ?? ""; d.mealTimes = mealTimes ?? ""
     }
 }
 

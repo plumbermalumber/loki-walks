@@ -2,110 +2,122 @@ import SwiftUI
 import PhotosUI
 import UserNotifications
 
+/// Settings, built as glass cards on a plain scroll view (no list), so it scrolls freely
+/// and opens as its own sheet from any page.
 struct SettingsView: View {
+    var showsDone = false
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
-
-    @State private var watchStatus = WatchLauncher.status()
+    @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @State private var watchStatus: WatchLauncher.Status?
 
     var body: some View {
-        Form {
-            Section("Units") {
-                Picker("Distance and weight", selection: $metric) {
-                    Text("Miles and pounds").tag(false)
-                    Text("Kilometers and kilograms").tag(true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                // AI comes first and in plain words: it's the switch people most want to find.
+                card("AI helpers", "sparkles", tint: .lokiLilac) {
+                    Toggle(isOn: $aiEnabled.animation()) {
+                        Text("Use on-device AI").font(.headline)
+                    }
+                    .tint(.lokiLilac)
+                    Text(aiEnabled
+                         ? "On. \(LocalAI.statusText) It runs only on this iPhone, nothing is uploaded, and nothing it suggests is saved until you check it."
+                         : "Off. LOKI never uses AI unless you turn this on. While it's off, every AI button is hidden.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    NavigationLink { PromiseView(focusAI: true) } label: {
+                        linkRow("How AI works in LOKI", "info.circle")
+                    }
+                    .buttonStyle(.plain)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-            .glassRows()
 
-            Section {
-                TextField("Your name (optional)", text: $walkerName)
-            } header: {
-                Text("You")
-            } footer: {
-                Text("Shown on walks you log, so it's clear who took the dog out.")
-            }
-            .glassRows()
-
-            Section {
-                NavigationLink { NotificationSettingsView() } label: {
-                    Label("Notifications", systemImage: "bell.badge.fill")
+                card("Units", "ruler", tint: .lokiMint) {
+                    GlassSegmented(options: [false, true], selection: $metric,
+                                   title: { $0 ? "Kilometers, kilograms" : "Miles, pounds" })
+                        .accessibilityLabel("Distance and weight")
                 }
-                NavigationLink { HouseholdView() } label: {
-                    Label("Household sharing", systemImage: "person.2.fill")
-                }
-                NavigationLink { AppearanceView() } label: {
-                    Label("Appearance", systemImage: "paintpalette.fill")
-                }
-                NavigationLink { AccessibilitySettingsView() } label: {
-                    Label("Accessibility", systemImage: "accessibility")
-                }
-                NavigationLink { AboutView() } label: {
-                    Label("About LOKI", systemImage: "pawprint.circle.fill")
-                }
-            }
-            .glassRows()
 
-            Section {
-                HStack {
-                    Image(systemName: "applewatch")
-                        .foregroundStyle(watchStatus.canStartOnWatch ? Color.lokiMint : Color.secondary)
-                    Text(watchStatus.summary)
+                card("You", "person.fill", tint: .lokiSky) {
+                    TextField("Your name (optional)", text: $walkerName)
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Text("Shown on walks you log, so it's clear who took the dog out.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Button("Check again") { watchStatus = WatchLauncher.status() }
-            } header: {
-                Text("Apple Watch")
-            } footer: {
-                Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
-            }
-            .glassRows()
 
-            Section {
-                NavigationLink { SupportView() } label: {
-                    Label("Help, feedback and privacy", systemImage: "questionmark.bubble.fill")
+                card("More", "slider.horizontal.3", tint: .lokiGold) {
+                    NavigationLink { NotificationSettingsView() } label: { linkRow("Notifications", "bell.badge.fill") }
+                        .buttonStyle(.plain)
+                    NavigationLink { HouseholdView() } label: { linkRow("Household sharing", "person.2.fill") }
+                        .buttonStyle(.plain)
+                    NavigationLink { AppearanceView() } label: { linkRow("Appearance", "paintpalette.fill") }
+                        .buttonStyle(.plain)
+                    NavigationLink { AccessibilitySettingsView() } label: { linkRow("Accessibility", "accessibility") }
+                        .buttonStyle(.plain)
+                    NavigationLink { SupportView() } label: { linkRow("Help, feedback and privacy", "questionmark.bubble.fill") }
+                        .buttonStyle(.plain)
+                    NavigationLink { AboutView() } label: { linkRow("About LOKI", "pawprint.circle.fill") }
+                        .buttonStyle(.plain)
                 }
-            }
-            .glassRows()
 
-            AISettingsSection()
+                card("Apple Watch", "applewatch", tint: .lokiMint) {
+                    Text(watchStatus?.summary ?? "Checking...").font(.subheadline)
+                    Button("Check again") { watchStatus = WatchLauncher.status() }
+                        .font(.subheadline.weight(.semibold))
+                    Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
 
-            Section("About exercise goals") {
-                Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
-            }
-            .glassRows()
+                card("Your data", "lock.shield.fill", tint: .lokiMint) {
+                    point("Stored on this iPhone, your Apple Watch, and your own private iCloud. Never on our servers.", "internaldrive.fill")
+                    point(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", "icloud.fill")
+                    point("We never collect, see or sell your data. No accounts, no ads, no tracking.", "hand.raised.fill")
+                    point("Location is only used during a walk, to measure distance.", "location.fill")
+                }
 
-            Section("Privacy") {
-                Label("Your data stays on your devices and in your own private iCloud. If you share with your household, it's encrypted first, so we can't read it.", systemImage: "lock.fill")
-                Label(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", systemImage: "icloud.fill")
-                Label("No accounts, no servers, no ads, no tracking.", systemImage: "hand.raised.fill")
-                Label("AI helpers are off unless you turn them on. When on, they run only on this iPhone. Nothing is uploaded.", systemImage: "sparkles")
-                Label("Location is only used during a walk to measure distance.", systemImage: "location.fill")
+                Text(Disclaimers.exercise).font(.caption).foregroundStyle(.secondary)
+                Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
             }
-            .glassRows()
-            .font(.subheadline)
-
-            Section {
-                Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") alpha")
-                    .foregroundStyle(.secondary)
-            }
-            .glassRows()
+            .padding(16)
+            .padding(.bottom, 30)
         }
-        .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
         .navigationTitle("Settings")
-        // The main pages hide their top bar; Settings needs its own, with the back button.
-        .toolbar(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsDone {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }
+            }
+        }
         .onChange(of: metric) { _, _ in PhoneSync.shared.pushSnapshot() }
-        .onAppear { watchStatus = WatchLauncher.status() }
+        .task { watchStatus = WatchLauncher.status() }
     }
 
-    @ViewBuilder
-    private func supportLink(_ title: String, systemImage: String, subject: String) -> some View {
-        if let url = FeatureFlags.supportURL(subject: subject) {
-            Link(destination: url) { Label(title, systemImage: systemImage) }
+    private func card<Content: View>(_ title: String, _ symbol: String, tint: Color, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: symbol).font(.headline).foregroundStyle(tint)
+            content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 24)
+    }
+
+    private func linkRow(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).frame(width: 24).foregroundStyle(.secondary)
+            Text(title)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    private func point(_ text: String, _ symbol: String) -> some View {
+        Label(text, systemImage: symbol).font(.subheadline)
     }
 }
 
@@ -162,11 +174,11 @@ struct NotificationSettingsView: View {
             }
             .glassRows()
             Section {
-                ForEach([Reminders.Kind.vaccines, .birthdays]) { kind in toggle(kind) }
+                ForEach([Reminders.Kind.bathroom, .vaccines, .birthdays]) { kind in toggle(kind) }
             } header: {
                 Text("Health and special days")
             } footer: {
-                Text("Never before 8 AM or after 9 PM. Turn off any you don't want.")
+                Text("Never before 8 AM or after 9 PM. Turn off any you don't want. When your iPhone is locked and you're wearing your Apple Watch, every LOKI notification shows up on the watch instead.")
             }
             .glassRows()
         }

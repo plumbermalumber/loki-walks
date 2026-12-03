@@ -43,7 +43,7 @@ struct DogsView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
             .navigationDestination(item: $profileDog) { dog in DogEditView(dog: dog) }
             .sheet(isPresented: $showingAdd) { NavigationStack { DogEditView(dog: nil) } }
             .sheet(isPresented: $showingReorder) {
@@ -256,6 +256,11 @@ struct DogEditView: View {
     @State private var medications = ""
     @State private var behavior = ""
     @State private var diet = ""
+    @State private var mealsPerDay = 0
+    @State private var mealAmount = 1.0
+    @State private var mealUnit = "cup"
+    @State private var foodName = ""
+    @State private var mealTimes: [Date] = []
     @State private var vetName = ""
     @State private var vetPhone = ""
     @State private var emergencyVetName = ""
@@ -390,7 +395,11 @@ struct DogEditView: View {
                         longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
                         longField("Medications", text: $medications, hint: "Name, dose, how often")
                         longField("Behavior", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
-                        longField("Diet", text: $diet, hint: "Food, amount, treats")
+                    }
+
+                    fold("feeding", "Feeding", "fork.knife", tint: .lokiPeach, summary: feedingSummaryText,
+                         footer: "Goes on the sitter's care sheet, so they know exactly what to do.") {
+                        feedingCard
                     }
 
                     fold("contacts", "Contacts", "phone.fill", tint: .lokiMint, summary: contactsSummary,
@@ -550,17 +559,6 @@ struct DogEditView: View {
                 }
                 .buttonStyle(.plain)
                 if photoData != nil && !reduceMotion { hopToggle }
-                if photoData != nil {
-                    Button { withAnimation { photoData = nil; photoChanged = true; photoItem = nil } } label: {
-                        Image(systemName: "trash")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.lokiCoral)
-                            .frame(width: 38, height: 38)
-                    }
-                    .buttonStyle(.plain)
-                    .glassChip()
-                    .accessibilityLabel("Remove photo")
-                }
             }
         }
         .padding(.top, 4)
@@ -607,7 +605,7 @@ struct DogEditView: View {
 
     // MARK: Folding cards
 
-    private static let foldIDs = ["about", "weight", "goals", "health", "contacts", "vaccines", "records"]
+    private static let foldIDs = ["about", "weight", "goals", "health", "feeding", "contacts", "vaccines", "records"]
 
     private var openSections: Set<String> { Set(openRaw.split(separator: ",").map(String.init)) }
 
@@ -735,8 +733,13 @@ struct DogEditView: View {
         let overdue = shots.filter(\.isOverdue).count
         fold("vaccines", "Vaccines", "syringe.fill", tint: .lokiSky,
              summary: shots.isEmpty ? "None added yet" : (overdue > 0 ? "\(overdue) overdue" : "\(shots.count) on file"),
-             footer: "Add a due date and LOKI reminds you a week before. Touch and hold a vaccine to delete it.") {
+             footer: "Add a due date and LOKI reminds you a week before. Swipe a vaccine left, or touch and hold it, to delete it.") {
             ForEach(shots) { shot in
+                SwipeToDelete {
+                    context.delete(shot)
+                    DataController.shared.save()
+                    Reminders.rescheduleVaccines()
+                } content: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(shot.name).font(.subheadline.weight(.semibold))
@@ -752,14 +755,8 @@ struct DogEditView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contextMenu {
-                    Button(role: .destructive) {
-                        context.delete(shot)
-                        DataController.shared.save()
-                        Reminders.rescheduleVaccines()
-                    } label: { Label("Delete", systemImage: "trash") }
-                }
                 .accessibilityElement(children: .combine)
+                }
             }
             Button { addingVaccine = true } label: { Label("Add vaccine", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold)) }
         }
@@ -884,6 +881,77 @@ struct DogEditView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    // MARK: Feeding
+
+    private var mealTimesRaw: String {
+        mealTimes.prefix(mealsPerDay).map { date -> String in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            return String((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+        }.joined(separator: ",")
+    }
+
+    private var feedingSummaryText: String {
+        let plan = Feeding.plan(meals: mealsPerDay, amount: mealAmount, unit: mealUnit, food: foodName, times: mealTimesRaw)
+        return plan.isEmpty ? (diet.isEmpty ? "Add meals, amounts and times" : diet) : plan
+    }
+
+    /// The usual times for a number of meals, so most people never have to touch them.
+    private static func defaultTimes(_ meals: Int) -> [Int] {
+        switch meals {
+        case 1: return [8 * 60]
+        case 2: return [7 * 60, 18 * 60]
+        case 3: return [7 * 60, 12 * 60, 18 * 60]
+        default: return (0..<meals).map { 7 * 60 + $0 * (12 * 60 / max(1, meals - 1)) }
+        }
+    }
+
+    private func fitTimes(to meals: Int) {
+        let defaults = Self.defaultTimes(meals)
+        var times = mealTimes
+        while times.count < meals {
+            let minutes = defaults[times.count]
+            times.append(Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now)
+        }
+        mealTimes = Array(times.prefix(max(meals, 0)))
+    }
+
+    @ViewBuilder
+    private var feedingCard: some View {
+        field("Food, like Pro Plan Lamb and Rice", text: $foodName)
+        Stepper(value: Binding(get: { mealsPerDay }, set: { meals in
+            withAnimation(.snappy) { mealsPerDay = meals; fitTimes(to: meals) }
+        }), in: 0...6) {
+            HStack {
+                Text("Meals a day")
+                Spacer()
+                Text(mealsPerDay == 0 ? "Not set" : "\(mealsPerDay)").fontWeight(.bold)
+                    .foregroundStyle(mealsPerDay == 0 ? Color.secondary : Color.lokiPeach)
+                    .contentTransition(.numericText())
+            }
+        }
+        if mealsPerDay > 0 {
+            Stepper(value: $mealAmount, in: mealUnit == "g" ? 10...1000 : 0.25...10, step: mealUnit == "g" ? 10 : 0.25) {
+                HStack {
+                    Text("Each meal")
+                    Spacer()
+                    Text(Feeding.amountText(mealAmount, unit: mealUnit)).fontWeight(.bold).foregroundStyle(Color.lokiPeach)
+                }
+            }
+            GlassSegmented(options: Feeding.units, selection: Binding(get: { mealUnit }, set: { unit in
+                // Switching to or from grams resets to a sensible amount.
+                if (unit == "g") != (mealUnit == "g") { mealAmount = unit == "g" ? 100 : 1 }
+                mealUnit = unit
+            }), title: { $0 == "g" ? "grams" : $0 + "s" }, tint: .lokiPeach)
+                .accessibilityLabel("Measured in")
+            ForEach(Array(mealTimes.prefix(mealsPerDay).enumerated()), id: \.offset) { item in
+                DatePicker(mealsPerDay == 1 ? "Meal time" : "Meal \(item.offset + 1)",
+                           selection: Binding(get: { mealTimes[item.offset] }, set: { mealTimes[item.offset] = $0 }),
+                           displayedComponents: .hourAndMinute)
+            }
+        }
+        longField("Treats and extras", text: $diet, hint: "One dental chew at night, no table food...")
     }
 
     private var aboutSummary: String {
@@ -1013,6 +1081,13 @@ struct DogEditView: View {
             behavior = dog.behavior; diet = dog.diet; vetName = dog.vetName; vetPhone = dog.vetPhone
             emergencyVetName = dog.emergencyVetName; emergencyVetPhone = dog.emergencyVetPhone
             backupName = dog.backupName; backupPhone = dog.backupPhone
+            mealsPerDay = dog.mealsPerDay; mealUnit = dog.mealUnit.isEmpty ? "cup" : dog.mealUnit
+            mealAmount = dog.mealAmount > 0 ? dog.mealAmount : (mealUnit == "g" ? 100 : 1)
+            foodName = dog.foodName
+            mealTimes = Feeding.times(dog.mealTimes).map {
+                Calendar.current.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: .now) ?? .now
+            }
+            fitTimes(to: mealsPerDay)
             walkGoal = Double(dog.walkGoalMinutes); jogGoal = Double(dog.jogGoalMinutes)
             playGoal = Double(dog.playGoalMinutes); peeGoal = dog.peeGoal; poopGoal = dog.poopGoal
         } else {
@@ -1064,6 +1139,11 @@ struct DogEditView: View {
         target.emergencyVetPhone = emergencyVetPhone
         target.backupName = backupName
         target.backupPhone = backupPhone
+        target.mealsPerDay = mealsPerDay
+        target.mealAmount = mealsPerDay > 0 ? mealAmount : 0
+        target.mealUnit = mealUnit
+        target.foodName = foodName
+        target.mealTimes = mealsPerDay > 0 ? mealTimesRaw : ""
         target.walkGoalMinutes = Int(walkGoal)
         target.jogGoalMinutes = Int(jogGoal)
         target.playGoalMinutes = Int(playGoal)

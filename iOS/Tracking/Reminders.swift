@@ -5,7 +5,7 @@ import UserNotifications
 /// Nothing is ever sent before 8 AM or after 9 PM.
 enum Reminders {
     enum Kind: String, CaseIterable, Identifiable {
-        case daily, goal, streak, idle, weekly, vaccines, birthdays
+        case daily, goal, streak, idle, weekly, bathroom, vaccines, birthdays
 
         var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum Reminders {
             case .streak: return "Streak saver"
             case .idle: return "Long gap"
             case .weekly: return "Weekly recap"
+            case .bathroom: return "Potty pattern"
             case .vaccines: return "Vaccine reminders"
             case .birthdays: return "Birthdays"
             }
@@ -28,6 +29,7 @@ enum Reminders {
             case .streak: return "At 7:30 PM, if a streak of 3+ days is about to break."
             case .idle: return "When it's been a while since the last outing."
             case .weekly: return "Sunday evening: how the week went."
+            case .bathroom: return "When it's been longer than usual since the last pee or poop, based on the last two weeks you logged."
             case .vaccines: return "A week before a vaccine is due."
             case .birthdays: return "The morning of your dog's birthday."
             }
@@ -150,6 +152,25 @@ enum Reminders {
             }
         }
 
+        // Potty pattern: plain math on the last two weeks, no AI and nothing leaves the phone.
+        if isOn(.bathroom) {
+            let records = DataController.shared.records()
+            for dog in dogs {
+                let mine = records.filter { $0.kind == .bathroom && $0.dogIDs.contains(dog.id) }
+                for type in [BathroomType.pee, .poop] {
+                    guard let pattern = BathroomPattern.make(mine.filter { $0.bathroom == type }.map(\.end), type: type, now: now),
+                          let last = pattern.last else { continue }
+                    var fire = last.addingTimeInterval(pattern.typical * (type == .pee ? 1.25 : 1.3))
+                    if fire < at(fire, 8) { fire = at(fire, 8) }
+                    guard fire <= at(fire, 21) else { continue }
+                    let word = type == .pee ? "pee" : "poop"
+                    add("loki.bathroom.\(type == .pee ? "pee" : "poop").\(dog.id.uuidString)", at: fire,
+                        "Potty break for \(dog.name)?",
+                        "\(dog.name) usually needs to \(word) about every \(BathroomPattern.hours(pattern.typical)). It's been a bit longer than that.")
+                }
+            }
+        }
+
         // Birthdays, the morning of.
         if isOn(.birthdays) {
             for dog in dogs {
@@ -183,5 +204,30 @@ enum Reminders {
             center.removePendingNotificationRequests(withIdentifiers: stale)
         }
         for request in planned { center.add(request) }
+    }
+}
+
+
+/// How often a dog usually pees or poops, from the times the person logged.
+/// Only daytime gaps count for pee (overnight is always long). Needs enough history to be fair.
+struct BathroomPattern {
+    let typical: TimeInterval
+    let last: Date?
+
+    static func make(_ times: [Date], type: BathroomType, now: Date = .now) -> BathroomPattern? {
+        let recent = times.filter { $0 > now.addingTimeInterval(-14 * 86_400) && $0 <= now }.sorted()
+        guard recent.count >= 2 else { return nil }
+        let maxGap: TimeInterval = type == .pee ? 10 * 3600 : 36 * 3600
+        let minGap: TimeInterval = 30 * 60
+        let gaps = zip(recent.dropFirst(), recent).map { $0.timeIntervalSince($1) }.filter { $0 >= minGap && $0 <= maxGap }.sorted()
+        guard gaps.count >= (type == .pee ? 6 : 4) else { return nil }
+        return BathroomPattern(typical: gaps[gaps.count / 2], last: recent.last)
+    }
+
+    static func hours(_ seconds: TimeInterval) -> String {
+        let hours = seconds / 3600
+        if hours < 1.5 { return "hour" }
+        return hours.truncatingRemainder(dividingBy: 1) >= 0.25 && hours < 6
+            ? String(format: "%.1f hours", hours) : "\(Int(hours.rounded())) hours"
     }
 }

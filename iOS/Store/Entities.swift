@@ -45,6 +45,24 @@ final class Dog {
     var backupName: String = ""
     var backupPhone: String = ""
 
+    // Feeding plan, for the sitter: how many meals, how much, what, and when.
+    var mealsPerDay: Int = 0
+    var mealAmount: Double = 0
+    var mealUnit: String = "cup"
+    var foodName: String = ""
+    /// Meal times as minutes after midnight, like "420,1080" for 7 AM and 6 PM.
+    var mealTimes: String = ""
+
+    /// "2 meals a day, 1 cup each, at 7:00 AM and 6:00 PM. Food: Pro Plan Lamb." Empty if not set.
+    var feedingPlan: String {
+        Feeding.plan(meals: mealsPerDay, amount: mealAmount, unit: mealUnit, food: foodName, times: mealTimes)
+    }
+
+    /// The feeding plan plus any extra diet notes, for the care sheet and vet report.
+    var feedingSummary: String {
+        [feedingPlan, diet.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     /// The minutes target for walk, jog or play, or 0 if none.
     func goal(for kind: ActivityKind) -> Int {
         switch kind {
@@ -71,6 +89,7 @@ final class Dog {
     /// True once any part of the health profile has been filled in.
     var hasHealthProfile: Bool {
         ![conditions, allergies, medications, behavior, diet, microchip].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            || mealsPerDay > 0
     }
 
     init(name: String, breed: String = "", size: DogSize = .medium, weightLb: Double = 40, color: String = "", birthday: Date? = nil, goalMinutes: Int? = nil) {
@@ -198,5 +217,52 @@ final class VetRecord {
         self.image = image
         self.readByAI = readByAI
         self.createdAt = .now
+    }
+}
+
+
+/// Turns a feeding plan into plain words for the sitter.
+enum Feeding {
+    static let units = ["cup", "scoop", "can", "g"]
+
+    static func amountText(_ amount: Double, unit: String) -> String {
+        guard amount > 0 else { return "" }
+        if unit == "g" { return "\(Int(amount)) g" }
+        let whole = Int(amount)
+        let fraction: String
+        switch amount - Double(whole) {
+        case 0.2..<0.3: fraction = "¼"
+        case 0.3..<0.4: fraction = "⅓"
+        case 0.4..<0.6: fraction = "½"
+        case 0.6..<0.7: fraction = "⅔"
+        case 0.7..<0.8: fraction = "¾"
+        default: fraction = ""
+        }
+        let number = whole == 0 ? fraction : "\(whole)\(fraction)"
+        let plural = amount > 1 ? (unit == "g" ? "g" : unit + "s") : unit
+        return "\(number) \(plural)"
+    }
+
+    static func times(_ raw: String) -> [Int] {
+        raw.split(separator: ",").compactMap { Int($0) }
+    }
+
+    static func timeText(_ minutes: Int) -> String {
+        let date = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
+    static func plan(meals: Int, amount: Double, unit: String, food: String, times raw: String) -> String {
+        guard meals > 0 else { return food.isEmpty ? "" : "Food: \(food)." }
+        var text = meals == 1 ? "1 meal a day" : "\(meals) meals a day"
+        let each = amountText(amount, unit: unit)
+        if !each.isEmpty { text += ", \(each) each" }
+        let list = times(raw).prefix(meals).map(timeText)
+        if !list.isEmpty {
+            text += ", at " + (list.count == 1 ? list[0] : list.dropLast().joined(separator: ", ") + " and " + list.last!)
+        }
+        text += "."
+        if !food.isEmpty { text += " Food: \(food)." }
+        return text
     }
 }

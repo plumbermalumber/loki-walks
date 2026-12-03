@@ -190,3 +190,62 @@ struct ReorderDogsView: View {
         .onAppear { order = DogOrder.sorted(dogs, raw: orderRaw) }
     }
 }
+
+/// Swipe a row left to show a red Delete button (swipe all the way to delete at once),
+/// or touch and hold it for a Delete menu. VoiceOver gets a Delete action.
+struct SwipeToDelete<Content: View>: View {
+    let onDelete: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var offset: CGFloat = 0
+    @State private var open = false
+    private let reveal: CGFloat = 84
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Button(role: .destructive) { delete() } label: {
+                Image(systemName: "trash.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: reveal - 8)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.lokiCoral, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .opacity(offset < -6 ? 1 : 0)
+            .accessibilityHidden(true)
+
+            content()
+                .contextMenu {
+                    Button(role: .destructive) { delete() } label: { Label("Delete", systemImage: "trash") }
+                }
+                .offset(x: offset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onChanged { value in
+                            // Only sideways drags; up and down still scroll the page.
+                            guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                            offset = min(0, max(-reveal * 2.2, value.translation.width + (open ? -reveal : 0)))
+                        }
+                        .onEnded { _ in
+                            if offset < -reveal * 1.8 {
+                                delete()
+                                return
+                            }
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                open = offset < -reveal / 2
+                                offset = open ? -reveal : 0
+                            }
+                        }
+                )
+        }
+        .noTabSwipe()
+        .accessibilityAction(named: "Delete") { delete() }
+        .sensoryFeedback(.impact(weight: .light), trigger: open)
+    }
+
+    private func delete() {
+        withAnimation(.easeOut(duration: 0.2)) { offset = 0; open = false }
+        withAnimation { onDelete() }
+    }
+}

@@ -21,6 +21,20 @@ struct SupportView: View {
             .glassRows()
 
             Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Your data, plainly", systemImage: "lock.shield.fill")
+                        .font(.headline).foregroundStyle(Color.lokiMint)
+                    Text("Where it's stored: on this iPhone, your Apple Watch, and your own private iCloud. Not on our servers.")
+                    Text("What we control: nothing about your dogs. The only thing we run is the household sharing relay, and it only ever holds scrambled data that we can't read.")
+                    Text("What we never do: collect, see, sell or share your data. No accounts, no ads, no tracking.")
+                    Text("AI: off unless you turn it on, and then it runs only on this iPhone. Switch it off any time in Settings.")
+                }
+                .font(.subheadline)
+                .padding(.vertical, 4)
+            }
+            .glassRows()
+
+            Section {
                 NavigationLink { FeedbackView(kind: .idea) } label: {
                     Label("Send feedback or an idea", systemImage: "lightbulb.fill")
                 }
@@ -50,7 +64,6 @@ struct SupportView: View {
 
             Section {
                 NavigationLink { AboutView() } label: { Label("About LOKI", systemImage: "pawprint.circle.fill") }
-                NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape.fill") }
             }
             .glassRows()
 

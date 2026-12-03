@@ -71,6 +71,8 @@ final class DataController {
             }
         }
         insert(record)
+        // New walks and potty breaks move the reminders (the potty pattern above all).
+        Reminders.reschedule()
         return reward
     }
 

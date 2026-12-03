@@ -25,6 +25,12 @@ struct TodayView: View {
     @State private var showingRewards = false
     @AppStorage(DogOrder.key) private var dogOrderRaw = ""
     @State private var showingSettings = false
+    @State private var sitterCardDog: Dog?
+
+    private func checkSitterCard() {
+        // Any dog that just arrived for a stay, not only the one showing.
+        sitterCardDog = dogs.first { $0.isVisiting && !UserDefaults.standard.bool(forKey: SitterQuickCard.seenKey($0)) }
+    }
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
@@ -108,7 +114,7 @@ struct TodayView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
             .sheet(item: $historyFocus) { focus in
                 if let dog { NavigationStack { DogHistoryView(dog: dog, metric: focus, showsDone: true) } }
             }
@@ -121,6 +127,12 @@ struct TodayView: View {
                     .presentationBackground(.clear)
             }
             .onAppear(perform: checkBirthday)
+            // A sitter sees the quick card the first time a visiting dog shows up.
+            .task(id: dogs.map(\.visitingUntil)) { checkSitterCard() }
+            .sheet(item: $sitterCardDog) { dog in
+                SitterQuickCard(dog: dog)
+                    .onDisappear { UserDefaults.standard.set(true, forKey: SitterQuickCard.seenKey(dog)) }
+            }
             .sheet(isPresented: $showingProfile) {
                 if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
             }

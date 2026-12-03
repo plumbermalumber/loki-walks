@@ -191,6 +191,7 @@ struct PassHandoverView: View {
 struct VisitingBanner: View {
     let dog: Dog
     @State private var confirm = false
+    @State private var showingCard = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -200,14 +201,124 @@ struct VisitingBanner: View {
                 .foregroundStyle(Color.lokiMint)
             Text("Everything you log for \(dog.name) goes back to their owner. When the stay ends, \(dog.name) leaves this iPhone on their own. Changes to the profile stay on your phone.")
                 .font(.caption).foregroundStyle(.secondary)
-            Button("Send \(dog.name) home now", role: .destructive) { confirm = true }
-                .font(.subheadline)
+            HStack(spacing: 16) {
+                Button { showingCard = true } label: { Label("Quick card", systemImage: "list.bullet.rectangle.portrait") }
+                Button("Send \(dog.name) home now", role: .destructive) { confirm = true }
+            }
+            .font(.subheadline)
         }
+        .sheet(isPresented: $showingCard) { SitterQuickCard(dog: dog) }
         .confirmationDialog("Send \(dog.name) home now? Everything you logged goes to their owner first.",
                             isPresented: $confirm, titleVisibility: .visible) {
             Button("Send home", role: .destructive) {
                 if let pass = PassSync.shared.visiting(dog.id) { Task { await PassSync.shared.sendHome(pass) } }
             }
+        }
+    }
+}
+
+/// The short version of the care sheet, for a sitter. Pops up the first time a visiting dog
+/// is opened, and any time from the banner on the dog's page. Only what matters right now:
+/// allergies and meds first, then food, then who to call.
+struct SitterQuickCard: View {
+    let dog: Dog
+    @Environment(\.dismiss) private var dismiss
+
+    /// Shown once per stay.
+    static func seenKey(_ dog: Dog) -> String {
+        "sitterCard.\(dog.id.uuidString).\(Int(dog.visitingUntil?.timeIntervalSince1970 ?? 0))"
+    }
+
+    private func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    DogPortrait(dog: dog, width: 72)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Meet \(dog.name)").font(.title.weight(.heavy))
+                        if !dog.visitingFrom.isEmpty {
+                            Text("From \(dog.visitingFrom)").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if let until = dog.visitingUntil {
+                            Label("Staying until \(until.formatted(.dateTime.weekday(.wide).hour().minute()))", systemImage: "house.and.flag.fill")
+                                .font(.caption.weight(.bold)).foregroundStyle(Color.lokiMint)
+                        }
+                    }
+                }
+
+                let mustKnow = [("Allergies", dog.allergies, "allergens"), ("Medications", dog.medications, "pills.fill"),
+                                ("Conditions", dog.conditions, "heart.text.square.fill")].filter { !clean($0.1).isEmpty }
+                if !mustKnow.isEmpty {
+                    section("Must know", "exclamationmark.triangle.fill", tint: .lokiCoral) {
+                        ForEach(Array(mustKnow.enumerated()), id: \.offset) { _, item in
+                            row(item.0, clean(item.1), item.2, tint: .lokiCoral)
+                        }
+                    }
+                }
+
+                if !dog.feedingSummary.isEmpty {
+                    section("Food", "fork.knife", tint: .lokiPeach) {
+                        Text(dog.feedingSummary).font(.body)
+                    }
+                }
+
+                let walks = dog.goalMinutes > 0 ? "About \(dog.goalMinutes) active minutes a day." : ""
+                if !walks.isEmpty || !clean(dog.behavior).isEmpty {
+                    section("Day to day", "figure.walk", tint: .lokiMint) {
+                        if !walks.isEmpty { Text(walks) }
+                        if !clean(dog.behavior).isEmpty { Text(clean(dog.behavior)) }
+                    }
+                }
+
+                let calls = [("Owner's vet", dog.vetName, dog.vetPhone), ("Emergency vet", dog.emergencyVetName, dog.emergencyVetPhone),
+                             ("Backup person", dog.backupName, dog.backupPhone)].filter { !clean($0.2).isEmpty }
+                if !calls.isEmpty {
+                    section("Who to call", "phone.fill", tint: .lokiSky) {
+                        ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(call.0).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Text(clean(call.1).isEmpty ? call.2 : clean(call.1)).font(.subheadline.weight(.semibold))
+                                }
+                                Spacer()
+                                if let url = URL(string: "tel:\(call.2.filter { $0.isNumber || $0 == "+" })") {
+                                    Link(destination: url) { Image(systemName: "phone.fill").frame(width: 40, height: 40) }
+                                        .buttonStyle(.plain)
+                                        .glassOrb(tint: .lokiSky)
+                                        .accessibilityLabel("Call \(call.0)")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text("Everything you log for \(dog.name) goes back to their owner. Find this card again on \(dog.name)'s page.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                Button { dismiss() } label: { Label("Got it", systemImage: "checkmark") }
+                    .buttonStyle(TintedButtonStyle())
+            }
+            .padding(20)
+        }
+        .background(GlowBackground(colors: [.lokiMint, .lokiPeach, .lokiSky]))
+    }
+
+    private func section<Content: View>(_ title: String, _ symbol: String, tint: Color, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol).font(.headline).foregroundStyle(tint)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 22)
+    }
+
+    private func row(_ title: String, _ value: String, _ symbol: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(tint)
+            Text(value).font(.body.weight(.semibold))
         }
     }
 }

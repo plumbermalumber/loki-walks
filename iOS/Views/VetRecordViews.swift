@@ -127,11 +127,16 @@ private extension UIImage {
 struct VetRecordRows: View {
     let dog: Dog
     @Query(sort: \VetRecord.date, order: .reverse) private var all: [VetRecord]
+    @Environment(\.modelContext) private var context
     @State private var adding = false
 
     var body: some View {
         let records = all.filter { $0.dogID == dog.id }
         ForEach(records) { record in
+            SwipeToDelete {
+                context.delete(record)
+                DataController.shared.save()
+            } content: {
             NavigationLink { VetRecordDetailView(record: record) } label: {
                 HStack {
                     VetRecordRow(record: record)
@@ -142,6 +147,7 @@ struct VetRecordRows: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            }
         }
         Button { adding = true } label: {
             Label("Add a vet record", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
