@@ -53,7 +53,7 @@ struct WatchRootView: View {
                     .transition(.opacity)
             }
         }
-        .overlay(alignment: .bottom) { ToastView() }
+        .overlay { ToastView() }
         .animation(.easeInOut(duration: 0.35), value: model.workout.isActive)
         .animation(.easeInOut(duration: 0.35), value: model.summary == nil)
     }

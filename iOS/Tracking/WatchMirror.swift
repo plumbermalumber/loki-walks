@@ -1,0 +1,125 @@
+import Foundation
+import HealthKit
+import ActivityKit
+
+/// When a walk, jog or play session starts on the Apple Watch, the watch wakes LOKI on the
+/// iPhone with a mirrored copy of the workout. This shows it on the iPhone's lock screen and
+/// Dynamic Island, and ends it when the watch finishes. Nothing is saved here: the watch
+/// still sends the finished walk as usual.
+final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
+    static let shared = WatchMirror()
+
+    private let store = HKHealthStore()
+    private var session: HKWorkoutSession?
+    private var latest: MirrorUpdate?
+    private var liveActivity: Activity<LokiWalkAttributes>?
+    /// iOS only lets an app start a Live Activity while it's open. If the watch woke LOKI in
+    /// the background and that was refused, this tries again the moment LOKI is opened.
+    private var waitingToShow = false
+
+    /// Call once at launch, so the iPhone is ready when the watch reaches out.
+    func activate() {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        store.workoutSessionMirroringStartHandler = { [weak self] mirrored in
+            DispatchQueue.main.async { self?.attach(mirrored) }
+        }
+    }
+
+    /// Called when LOKI comes to the front.
+    func appBecameActive() {
+        if waitingToShow { show() }
+    }
+
+    private func attach(_ mirrored: HKWorkoutSession) {
+        session = mirrored
+        mirrored.delegate = self
+        latest = MirrorUpdate(kind: WorkoutKind.kind(for: mirrored.workoutConfiguration.activityType),
+                              start: mirrored.startDate ?? .now, dogName: "", distanceMeters: 0,
+                              metric: UserDefaults.standard.bool(forKey: Units.key), paused: false)
+        // Give the watch a moment to send the dog's name, then show it either way.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.session != nil, self.liveActivity == nil else { return }
+            self.show()
+        }
+    }
+
+    private func show() {
+        guard let latest, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if let liveActivity {
+            Task { await liveActivity.update(.init(state: state(latest), staleDate: nil)) }
+            return
+        }
+        // A walk started on this iPhone already has its own.
+        guard !PhoneTracker.shared.isActive else { return }
+        let attributes = LokiWalkAttributes(kindTitle: latest.kind.title, symbol: latest.kind.symbol,
+                                            kind: latest.kind.rawValue,
+                                            dogName: latest.dogName.isEmpty ? "On your watch" : latest.dogName,
+                                            start: latest.start)
+        do {
+            liveActivity = try Activity.request(attributes: attributes, content: .init(state: state(latest), staleDate: nil),
+                                                pushType: nil)
+            waitingToShow = false
+        } catch {
+            waitingToShow = true
+        }
+    }
+
+    private func state(_ update: MirrorUpdate) -> LokiWalkAttributes.ContentState {
+        LokiWalkAttributes.ContentState(
+            distanceText: update.kind.tracksDistance ? Format.distance(update.distanceMeters, metric: update.metric) : "",
+            paused: update.paused)
+    }
+
+    private func finish() {
+        session = nil
+        latest = nil
+        waitingToShow = false
+        guard let activity = liveActivity else { return }
+        liveActivity = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    // MARK: HKWorkoutSessionDelegate
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                        from fromState: HKWorkoutSessionState, date: Date) {
+        DispatchQueue.main.async {
+            switch toState {
+            case .ended, .stopped: self.finish()
+            case .paused, .running:
+                self.latest?.paused = toState == .paused
+                self.show()
+            default: break
+            }
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        DispatchQueue.main.async { self.finish() }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        guard let last = data.last, let update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: last) else { return }
+        DispatchQueue.main.async {
+            let first = self.latest?.dogName.isEmpty ?? true
+            self.latest = update
+            // The first message carries the dog's name, which is fixed once shown, so show it now.
+            if first && self.liveActivity == nil { self.show() } else if self.liveActivity != nil { self.show() }
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
+        DispatchQueue.main.async { self.finish() }
+    }
+}
+
+/// Matches a HealthKit workout type to a LOKI activity. Same rules as the watch.
+enum WorkoutKind {
+    static func kind(for type: HKWorkoutActivityType) -> ActivityKind {
+        switch type {
+        case .walking, .hiking: return .walk
+        case .running: return .jog
+        default: return .play
+        }
+    }
+}

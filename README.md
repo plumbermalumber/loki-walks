@@ -26,7 +26,7 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 - Vet: PDF report. Page 1 is the health profile and vaccines; then 7, 30, 90 day or 1 year activity, bathroom and weight.
 - Settings (gear on the Dogs tab): miles or kilometers, your name on walks, gentle reminders, Apple Watch status.
 
-**Privacy:** data stays on your devices and syncs to your own private iCloud, so a new iPhone gets it back. No LOKI accounts, no LOKI servers, no analytics, no ads, no AI.
+**Privacy:** data stays on your devices and syncs to your own private iCloud, so a new iPhone gets it back. No LOKI accounts, no LOKI servers, no analytics, no ads. AI helpers are optional, off until you turn them on, and run only on the iPhone (Apple Intelligence).
 
 **Household sharing:** partners, family or a dog walker share the same dogs. No accounts; every record is encrypted on the phone (AES-GCM 256) before it reaches the sync server (Supabase), and the key travels only inside the invite link. The format is plain JSON + standard AES-GCM so a future Android app can use it.
 

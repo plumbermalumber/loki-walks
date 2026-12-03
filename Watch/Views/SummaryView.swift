@@ -1,14 +1,16 @@
 import SwiftUI
 
 /// After a session: a reward if one was unlocked, otherwise a short summary.
-/// Closes itself after 10 seconds (the ring around the edge counts down). Tap anywhere to close sooner.
+/// Closes itself after 10 seconds (a dog walks a trail of paw prints around the edge). Tap anywhere to close sooner.
 struct SummaryView: View {
     let summary: WatchModel.Summary
     @Environment(WatchModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popped = false
     @State private var shine = false
-    @State private var countdown = false
+    @State private var opened = Date()
+    /// One of ten little scenes, different each time.
+    @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
 
     private static let seconds = 10.0
     private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
@@ -17,7 +19,7 @@ struct SummaryView: View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack {
-                countdownEdge(geo.size)
+                PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
 
                 VStack(spacing: h * 0.03) {
                     if let reward = summary.reward {
@@ -35,9 +37,11 @@ struct SummaryView: View {
                             .minimumScaleFactor(0.8)
                     } else {
                         // No words here. Words are saved for badges.
-                        WalkingDogIcon(tint: summary.record.kind.color, size: h * 0.16, moving: popped && !reduceMotion)
-                            .accessibilityLabel("\(summary.record.kind.title) complete")
-                        progressRing(size: h * 0.4)
+                        SummaryScene(style: scene, tint: summary.record.kind.color,
+                                     width: geo.size.width * 0.78, height: h * 0.24,
+                                     animating: popped && !reduceMotion)
+                            .accessibilityLabel("\(summary.record.kind.title) complete. \(scene.name)")
+                        progressRing(size: h * 0.38)
                     }
                     HStack(spacing: 6) {
                         stat(Format.minutes(summary.record.activeSeconds), size: h)
@@ -57,7 +61,7 @@ struct SummaryView: View {
         .accessibilityAction(named: "Close") { close() }
         .task {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
-            withAnimation(.linear(duration: Self.seconds)) { countdown = true }
+            opened = .now
             if !reduceMotion {
                 withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
             }
@@ -111,24 +115,6 @@ struct SummaryView: View {
         .accessibilityLabel("\(summary.todayMinutes) of \(summary.goal) minutes today")
     }
 
-    /// The countdown around the screen's edge: a glowing gradient that drains away.
-    private func countdownEdge(_ screen: CGSize) -> some View {
-        let inset: CGFloat = 2
-        let shape = RoundedRectangle(cornerRadius: ScreenShape.cornerRadius(for: screen) - inset, style: .continuous)
-        let gradient = AngularGradient(colors: [tint, tint.opacity(0.4), .white.opacity(0.9), tint], center: .center)
-        return ZStack {
-            shape.trim(from: 0, to: countdown ? 0 : 1)
-                .stroke(gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .blur(radius: 6)
-                .opacity(0.6)
-            shape.trim(from: 0, to: countdown ? 0 : 1)
-                .stroke(gradient, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-        }
-        .padding(inset)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
     private func stat(_ value: String, size h: CGFloat) -> some View {
         Text(value)
             .font(.system(size: h * 0.075, weight: .bold, design: .rounded))
@@ -144,30 +130,5 @@ enum ScreenShape {
         let width = min(size.width, size.height)
         guard width > 0 else { return 40 }
         return width * 0.25
-    }
-}
-
-/// A person walking a dog, bobbing along.
-struct WalkingDogIcon: View {
-    let tint: Color
-    let size: CGFloat
-    let moving: Bool
-    @State private var step = false
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: size * 0.05) {
-            Image(systemName: "figure.walk")
-                .font(.system(size: size, weight: .semibold))
-                .offset(y: step ? -size * 0.04 : 0)
-            Image(systemName: "dog.fill")
-                .font(.system(size: size * 0.62, weight: .semibold))
-                .offset(y: step ? 0 : -size * 0.06)
-                .rotationEffect(.degrees(step ? -4 : 4), anchor: .bottom)
-        }
-        .foregroundStyle(tint)
-        .onChange(of: moving, initial: true) { _, on in
-            guard on else { return }
-            withAnimation(.easeInOut(duration: 0.35).repeatForever(autoreverses: true)) { step = true }
-        }
     }
 }

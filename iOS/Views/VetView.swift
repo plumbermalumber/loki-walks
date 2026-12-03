@@ -15,6 +15,11 @@ struct VetView: View {
     @State private var includeHealth = true
     @State private var audience: ShareAudience = .vet
     @State private var pdfURL: URL?
+    @State private var showingOptions = false
+
+    private var includedCount: Int {
+        [includeHealth, includeProfile, includeActivity, includeBathroom, includeWeight].filter { $0 }.count
+    }
     @AppStorage(Units.key) private var metric = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
@@ -43,18 +48,28 @@ struct VetView: View {
                         }
                         .pickerStyle(.segmented)
 
-                        VStack(spacing: 0) {
-                            Toggle("Health profile and vaccines", isOn: $includeHealth).padding(.vertical, 8)
-                            Divider().overlay(.white.opacity(0.08))
-                            Toggle("Dog profile", isOn: $includeProfile).padding(.vertical, 8)
-                            Divider().overlay(.white.opacity(0.08))
-                            Toggle("Walks, jogs and play", isOn: $includeActivity).padding(.vertical, 8)
-                            Divider().overlay(.white.opacity(0.08))
-                            Toggle("Bathroom log", isOn: $includeBathroom).padding(.vertical, 8)
-                            Divider().overlay(.white.opacity(0.08))
-                            Toggle("Weight history", isOn: $includeWeight).padding(.vertical, 8)
+                        // What goes in the PDF, folded away until needed.
+                        DisclosureGroup(isExpanded: $showingOptions.animation()) {
+                            VStack(spacing: 0) {
+                                Toggle("Health profile and vaccines", isOn: $includeHealth).padding(.vertical, 8)
+                                Divider().overlay(.white.opacity(0.08))
+                                Toggle("Dog profile line", isOn: $includeProfile).padding(.vertical, 8)
+                                Divider().overlay(.white.opacity(0.08))
+                                Toggle("Walks, jogs and play", isOn: $includeActivity).padding(.vertical, 8)
+                                Divider().overlay(.white.opacity(0.08))
+                                Toggle("Bathroom log", isOn: $includeBathroom).padding(.vertical, 8)
+                                Divider().overlay(.white.opacity(0.08))
+                                Toggle("Weight history", isOn: $includeWeight).padding(.vertical, 8)
+                            }
+                            .padding(.top, 6)
+                        } label: {
+                            HStack {
+                                Text("What's included").font(.headline)
+                                Spacer()
+                                Text("\(includedCount) of 5").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 4)
+                        .padding(16)
                         .glassCard()
 
                         if let dog {
@@ -116,6 +131,9 @@ struct VetView: View {
         guard let since = cal.date(byAdding: .day, value: -30, to: .now) else { return [] }
         let recent = activities.filter { $0.dogIDs.contains(dog.id) && $0.start >= since }.map(\.record)
         var lines = ["About \(dog.goalMinutes) minutes of activity a day."]
+        let targets = [(ActivityKind.walk, dog.walkGoalMinutes), (.jog, dog.jogGoalMinutes), (.play, dog.playGoalMinutes)]
+            .filter { $0.1 > 0 }.map { "\($0.1) min \($0.0.title.lowercased())" }
+        if !targets.isEmpty { lines.append("Aim for \(targets.joined(separator: ", ")).") }
         let walks = recent.filter { $0.kind == .walk }
         if !walks.isEmpty {
             let perDay = Double(walks.count) / 30
@@ -145,6 +163,8 @@ struct VetView: View {
             microchip: dog.microchip, conditions: dog.conditions, allergies: dog.allergies,
             medications: dog.medications, behavior: dog.behavior, diet: dog.diet,
             vetName: dog.vetName, vetPhone: dog.vetPhone,
+            emergencyVetName: dog.emergencyVetName, emergencyVetPhone: dog.emergencyVetPhone,
+            backupName: dog.backupName, backupPhone: dog.backupPhone,
             vaccines: DataController.shared.vaccines(for: dog.id).map { (name: $0.name, given: $0.given, due: $0.due) },
             metric: metric,
             audience: audience,
@@ -314,6 +334,8 @@ enum ShareAudience: String, CaseIterable, Identifiable {
     }
 }
 
+/// Page 1: who this dog is. Compact: empty fields are left out instead of saying "Not provided",
+/// and the things a vet or sitter must not miss (allergies, medications, conditions) come first.
 struct HealthPage: View {
     let name: String
     let photo: Data?
@@ -332,6 +354,10 @@ struct HealthPage: View {
     let diet: String
     let vetName: String
     let vetPhone: String
+    var emergencyVetName = ""
+    var emergencyVetPhone = ""
+    var backupName = ""
+    var backupPhone = ""
     let vaccines: [(name: String, given: Date, due: Date?)]
     let metric: Bool
     var audience: ShareAudience = .vet
@@ -341,100 +367,134 @@ struct HealthPage: View {
     var screen = false
     private var pal: PagePalette { PagePalette(screen: screen) }
 
+    private func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
-                if let photo, let image = UIImage(data: photo) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .frame(width: 72, height: 72).clipShape(Circle())
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 24, weight: .heavy))
-                    Text(audience == .vet ? "Health profile" : "Care sheet").font(.system(size: 12)).foregroundStyle(pal.muted)
-                }
-                Spacer()
-                Text(Date.now.formatted(date: .abbreviated, time: .omitted)).font(.system(size: 11))
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            header
             Rectangle().fill(pal.ink).frame(height: 2)
 
-            section("About") {
-                row("Breed", breed)
-                row("Size", size.title)
-                row("Color", color)
-                row("Sex", sex.isEmpty ? "" : sex + (neutered ? ", spayed/neutered" : ""))
-                row("Age", age)
-                row("Weight", Format.weight(weightLb, metric: metric))
-                row("Microchip", microchip)
-            }
-            if audience == .sitter && !routine.isEmpty {
-                section("Daily routine") {
-                    ForEach(routine, id: \.self) { line in
-                        Text(line).font(.system(size: 11))
+            mustKnow
+
+            let notes = [("Behavior", behavior), ("Diet", diet)].filter { !clean($0.1).isEmpty }
+            if !notes.isEmpty {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                        box(note.0) { Text(clean(note.1)).font(.system(size: 11)) }
                     }
                 }
             }
-            section("Health") {
-                row("Known conditions", conditions)
-                row("Allergies", allergies)
-                row("Medications", medications)
-                row("Behavior", behavior)
-                row("Diet", diet)
+
+            if audience == .sitter && !routine.isEmpty {
+                box("Daily routine") {
+                    ForEach(routine, id: \.self) { line in
+                        Text("• \(line)").font(.system(size: 11))
+                    }
+                }
             }
+
             if !vaccines.isEmpty {
-                section("Vaccines") {
+                box("Vaccines") {
                     ForEach(Array(vaccines.enumerated()), id: \.offset) { _, shot in
-                        HStack {
-                            Text(shot.name).font(.system(size: 11, weight: .semibold))
-                            Spacer()
-                            Text("Given \(shot.given.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 10))
-                            if let due = shot.due {
-                                Text(due < .now ? "OVERDUE" : "Due \(due.formatted(date: .abbreviated, time: .omitted))")
-                                    .font(.system(size: 10, weight: due < .now ? .bold : .regular))
-                                    .frame(width: 110, alignment: .trailing)
-                            }
+                        HStack(spacing: 8) {
+                            Text(shot.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(shot.given.formatted(date: .abbreviated, time: .omitted))
+                                .font(.system(size: 10)).foregroundStyle(pal.muted)
+                            Text(shot.due.map { $0 < .now ? "OVERDUE" : "Due \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")
+                                .font(.system(size: 10, weight: (shot.due ?? .distantFuture) < .now ? .bold : .regular))
+                                .frame(width: 100, alignment: .trailing)
                         }
                     }
                 }
             }
-            if !vetName.isEmpty || !vetPhone.isEmpty {
-                section("Vet") {
-                    row("Clinic", vetName)
-                    row("Phone", vetPhone)
+
+            let contacts = [("Vet", vetName, vetPhone), ("Emergency vet", emergencyVetName, emergencyVetPhone),
+                            ("Backup person", backupName, backupPhone)]
+                .filter { !clean($0.1).isEmpty || !clean($0.2).isEmpty }
+            if !contacts.isEmpty {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(contacts.enumerated()), id: \.offset) { _, c in
+                        box(c.0) {
+                            if !clean(c.1).isEmpty { Text(clean(c.1)).font(.system(size: 11, weight: .semibold)) }
+                            if !clean(c.2).isEmpty { Text(clean(c.2)).font(.system(size: 11)) }
+                        }
+                    }
                 }
             }
+
             Text("Provided by the owner. Not a medical record.")
-                .font(.system(size: 9)).foregroundStyle(pal.muted).padding(.top, 6)
+                .font(.system(size: 9)).foregroundStyle(pal.muted)
         }
-        .padding(screen ? 20 : 32)
+        .padding(screen ? 18 : 28)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(PageStyle(screen: screen))
     }
 
-    private var age: String {
-        guard let months = Goals.ageInMonths(birthday: birthday) else { return "" }
-        let born = birthday.map { " (born \($0.formatted(date: .abbreviated, time: .omitted)))" } ?? ""
-        return (months < 12 ? "\(months) months" : "\(months / 12) years") + born
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            if let photo, let image = UIImage(data: photo) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: 60, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(name).font(.system(size: 24, weight: .heavy))
+                    Spacer()
+                    Text("\(audience == .vet ? "Health profile" : "Care sheet") · \(Date.now.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.system(size: 10)).foregroundStyle(pal.muted)
+                }
+                Text(facts).font(.system(size: 11))
+                if !clean(microchip).isEmpty {
+                    Text("Microchip \(clean(microchip))").font(.system(size: 10)).foregroundStyle(pal.muted)
+                }
+            }
+        }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 13, weight: .bold))
+    /// Breed, sex, age, weight, color, size on one line.
+    private var facts: String {
+        var parts: [String] = []
+        if !clean(breed).isEmpty { parts.append(clean(breed)) }
+        if !sex.isEmpty { parts.append(sex + (neutered ? " (fixed)" : "")) } else if neutered { parts.append("Spayed/neutered") }
+        if let months = Goals.ageInMonths(birthday: birthday) {
+            let born = birthday.map { ", born \($0.formatted(.dateTime.month(.abbreviated).year()))" } ?? ""
+            parts.append((months < 12 ? "\(months) mo" : "\(months / 12) yrs") + born)
+        }
+        parts.append(Format.weight(weightLb, metric: metric))
+        if !clean(color).isEmpty { parts.append(clean(color)) }
+        parts.append(size.title)
+        return parts.joined(separator: " · ")
+    }
+
+    /// Allergies, medications and conditions, side by side. One line if there are none.
+    @ViewBuilder
+    private var mustKnow: some View {
+        let items = [("Allergies", allergies), ("Medications", medications), ("Conditions", conditions)]
+            .filter { !clean($0.1).isEmpty }
+        if items.isEmpty {
+            Text("No allergies, medications or conditions listed.")
+                .font(.system(size: 11)).foregroundStyle(pal.muted)
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    box(item.0, strong: true) { Text(clean(item.1)).font(.system(size: 11, weight: .medium)) }
+                }
+            }
+        }
+    }
+
+    private func box<Content: View>(_ title: String, strong: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8)
+                .foregroundStyle(strong ? pal.alert : pal.muted)
             content()
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(pal.tile, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    @ViewBuilder
-    private func row(_ label: String, _ value: String) -> some View {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        HStack(alignment: .top) {
-            Text(label).font(.system(size: 10)).foregroundStyle(pal.muted).frame(width: 110, alignment: .leading)
-            Text(trimmed.isEmpty ? "Not provided" : trimmed)
-                .font(.system(size: 11))
-                .foregroundStyle(trimmed.isEmpty ? pal.muted : pal.ink)
-        }
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(strong ? pal.alert.opacity(0.5) : .clear, lineWidth: 1))
     }
 }
 
@@ -444,6 +504,8 @@ struct PagePalette {
     var ink: Color { screen ? .primary : .black }
     var muted: Color { screen ? .secondary : .gray }
     var tile: Color { screen ? Color.white.opacity(0.07) : Color(white: 0.95) }
+    /// For allergies and medications: stands out on screen and in print.
+    var alert: Color { screen ? .lokiCoral : Color(red: 0.75, green: 0.2, blue: 0.15) }
 }
 
 private struct PageStyle: ViewModifier {

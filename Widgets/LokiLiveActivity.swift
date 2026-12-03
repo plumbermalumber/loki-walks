@@ -36,7 +36,8 @@ struct LokiLiveActivity: Widget {
                     HStack {
                         Text(context.attributes.dogName).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text(context.state.distanceText).font(.subheadline.weight(.bold)).monospacedDigit()
+                        Text(context.state.paused ? "Paused" : context.state.distanceText)
+                            .font(.subheadline.weight(.bold)).monospacedDigit()
                     }
                 }
             } compactLeading: {
@@ -83,7 +84,11 @@ private struct LockScreenView: View {
                     .foregroundStyle(.white)
             }
             Spacer()
-            if !context.state.distanceText.isEmpty {
+            if context.state.paused {
+                Text("Paused")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(tint)
+            } else if !context.state.distanceText.isEmpty {
                 Text(context.state.distanceText)
                     .font(.title3.weight(.bold))
                     .monospacedDigit()

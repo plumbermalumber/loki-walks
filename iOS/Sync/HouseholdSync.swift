@@ -398,6 +398,16 @@ struct DogPayload: Codable {
     var diet: String
     var vetName: String
     var vetPhone: String
+    // Added in build 17. Optional so older records still read.
+    var walkGoalMinutes: Int?
+    var jogGoalMinutes: Int?
+    var playGoalMinutes: Int?
+    var peeGoal: Int?
+    var poopGoal: Int?
+    var emergencyVetName: String?
+    var emergencyVetPhone: String?
+    var backupName: String?
+    var backupPhone: String?
 
     init(_ d: Dog) {
         id = d.id; name = d.name; breed = d.breed; sizeRaw = d.sizeRaw; weightLb = d.weightLb; color = d.color
@@ -405,6 +415,16 @@ struct DogPayload: Codable {
         photoAddedAt = d.photoAddedAt; profileFilledAt = d.profileFilledAt; sex = d.sex; neutered = d.neutered
         microchip = d.microchip; conditions = d.conditions; allergies = d.allergies; medications = d.medications
         behavior = d.behavior; diet = d.diet; vetName = d.vetName; vetPhone = d.vetPhone
+        // Left out (nil) when unset, so dogs that never use them keep the same fingerprint and don't re-upload.
+        walkGoalMinutes = d.walkGoalMinutes == 0 ? nil : d.walkGoalMinutes
+        jogGoalMinutes = d.jogGoalMinutes == 0 ? nil : d.jogGoalMinutes
+        playGoalMinutes = d.playGoalMinutes == 0 ? nil : d.playGoalMinutes
+        peeGoal = d.peeGoal == 0 ? nil : d.peeGoal
+        poopGoal = d.poopGoal == 0 ? nil : d.poopGoal
+        emergencyVetName = d.emergencyVetName.isEmpty ? nil : d.emergencyVetName
+        emergencyVetPhone = d.emergencyVetPhone.isEmpty ? nil : d.emergencyVetPhone
+        backupName = d.backupName.isEmpty ? nil : d.backupName
+        backupPhone = d.backupPhone.isEmpty ? nil : d.backupPhone
     }
 
     func apply(to d: Dog) {
@@ -413,6 +433,10 @@ struct DogPayload: Codable {
         d.photoAddedAt = photoAddedAt; d.profileFilledAt = profileFilledAt; d.sex = sex; d.neutered = neutered
         d.microchip = microchip; d.conditions = conditions; d.allergies = allergies; d.medications = medications
         d.behavior = behavior; d.diet = diet; d.vetName = vetName; d.vetPhone = vetPhone
+        d.walkGoalMinutes = walkGoalMinutes ?? 0; d.jogGoalMinutes = jogGoalMinutes ?? 0
+        d.playGoalMinutes = playGoalMinutes ?? 0; d.peeGoal = peeGoal ?? 0; d.poopGoal = poopGoal ?? 0
+        d.emergencyVetName = emergencyVetName ?? ""; d.emergencyVetPhone = emergencyVetPhone ?? ""
+        d.backupName = backupName ?? ""; d.backupPhone = backupPhone ?? ""
     }
 }
 

@@ -32,6 +32,36 @@ final class Dog {
     var vetName: String = ""
     var vetPhone: String = ""
 
+    // Per-activity daily targets. 0 means no target. The overall goal is goalMinutes.
+    var walkGoalMinutes: Int = 0
+    var jogGoalMinutes: Int = 0
+    var playGoalMinutes: Int = 0
+    var peeGoal: Int = 0
+    var poopGoal: Int = 0
+
+    // Contacts, for the Today page's phone button and the care sheet.
+    var emergencyVetName: String = ""
+    var emergencyVetPhone: String = ""
+    var backupName: String = ""
+    var backupPhone: String = ""
+
+    /// The minutes target for walk, jog or play, or 0 if none.
+    func goal(for kind: ActivityKind) -> Int {
+        switch kind {
+        case .walk: return walkGoalMinutes
+        case .jog: return jogGoalMinutes
+        case .play: return playGoalMinutes
+        default: return 0
+        }
+    }
+
+    /// The daily count target for pee or poop, or 0 if none.
+    func goal(for type: BathroomType) -> Int { type == .pee ? peeGoal : poopGoal }
+
+    var hasContacts: Bool {
+        ![vetPhone, emergencyVetPhone, backupPhone].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     // Sitter pass: set on a sitter's iPhone while someone else's dog is staying with them.
     var visitingUntil: Date?
     var visitingFrom: String = ""

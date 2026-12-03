@@ -114,22 +114,38 @@ struct DogPickerView: View {
     }
 }
 
+/// A short message, like "Pee logged. Hydrant secured."
+/// Shown as a card over a dimmed screen, so it never sits on top of other text or buttons.
+/// Tap to close it sooner.
 struct ToastView: View {
     @Environment(WatchModel.self) private var model
 
     var body: some View {
-        if let toast = model.toast {
-            Text(toast)
-                .font(.footnote.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.lokiLilac.opacity(0.4)))
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .task(id: toast) {
-                    try? await Task.sleep(for: .seconds(2.4))
-                    withAnimation { model.toast = nil }
-                }
+        ZStack {
+            if let toast = model.toast {
+                Color.black.opacity(0.6)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                Text(toast)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
+                    .padding(.horizontal, 6)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .task(id: toast) {
+                        try? await Task.sleep(for: .seconds(2.4))
+                        withAnimation { model.toast = nil }
+                    }
+            }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation { model.toast = nil } }
+        .allowsHitTesting(model.toast != nil)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.toast)
+        .accessibilityAddTraits(.isStaticText)
     }
 }

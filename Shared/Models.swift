@@ -165,6 +165,17 @@ struct WatchSnapshot: Codable {
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }
 
+/// Sent from the watch to the iPhone while a session runs on the watch,
+/// so the iPhone can show it on the lock screen as a Live Activity.
+struct MirrorUpdate: Codable {
+    var kind: ActivityKind
+    var start: Date
+    var dogName: String
+    var distanceMeters: Double
+    var metric: Bool
+    var paused: Bool
+}
+
 enum SyncKeys {
     static let activity = "activity"
     static let snapshot = "snapshot"

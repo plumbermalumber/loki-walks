@@ -71,6 +71,8 @@ struct SettingsView: View {
             }
 
 
+            AISettingsSection()
+
             Section("About exercise goals") {
                 Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
             }
@@ -79,7 +81,7 @@ struct SettingsView: View {
                 Label("Your data stays on your devices and in your own private iCloud. If you share with your household, it's encrypted first, so we can't read it.", systemImage: "lock.fill")
                 Label(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", systemImage: "icloud.fill")
                 Label("No accounts, no servers, no ads, no tracking.", systemImage: "hand.raised.fill")
-                Label("No AI is used anywhere in LOKI.", systemImage: "sparkles")
+                Label("AI helpers are off unless you turn them on. When on, they run only on this iPhone. Nothing is uploaded.", systemImage: "sparkles")
                 Label("Location is only used during a walk to measure distance.", systemImage: "location.fill")
             }
             .font(.subheadline)
@@ -217,7 +219,7 @@ struct AboutView: View {
                 aboutCard("Honest by design", "lock.shield.fill", [
                     "Your data stays on your devices and in your own private iCloud. Household sharing is encrypted on your phone first, so LOKI can't read it.",
                     "No accounts, no ads, no tracking, nothing sold. Ever.",
-                    "No AI is used anywhere in LOKI. If that ever changes, it will be clearly labeled, optional, and you'll decide."
+                    "AI is optional and off unless you say yes. When it's on, it runs only on your iPhone with Apple Intelligence, it's labeled everywhere it appears, and nothing it suggests is saved until you check it."
                 ])
                 aboutCard("Grounded in evidence", "books.vertical.fill", [
                     "Goals are general starting points, not a prescription. There's no single proven amount of exercise for every dog.",
@@ -259,6 +261,8 @@ struct AboutView: View {
 struct AppearanceView: View {
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     @AppStorage(DogArt.animateKey) private var animatePhotos = true
+    @AppStorage(TodayToolbar.compactKey) private var compactButtons = false
+    @AppStorage(TodayToolbar.groupContactsKey) private var groupContacts = false
     @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
@@ -298,6 +302,20 @@ struct AppearanceView: View {
                         .font(.headline)
                     Text("Your dog hops out of their photo on their profile page and in badges. LOKI finds your dog in the photo the same way Photos does when you touch and hold a picture. It happens on this iPhone, nothing is uploaded, and nothing is made up: it's your real photo.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .glassCard()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Today's top buttons").font(.headline)
+                    Toggle("Tuck buttons behind the photo", isOn: $compactButtons.animation())
+                    Text("Only your dog's photo shows in the top right. Tap it and the other buttons fan out. Tap the photo again for the profile.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if compactButtons {
+                        Toggle("Tuck the phone button in too", isOn: $groupContacts)
+                        Text("Moves the contacts button from the top left into the same group.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(16)
                 .glassCard()

@@ -69,8 +69,10 @@ struct DogsView: View {
             } else {
                 Image(systemName: "drop.fill").foregroundStyle(Color.lokiLilac)
             }
+            // Always one line. Long times shrink a little rather than wrap.
             Text("Last \(poop ? "poop" : "pee") \(date.map { Format.ago($0).lowercased() } ?? "not logged yet")")
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Last \(poop ? "poop" : "pee"): \(date.map { Format.ago($0) } ?? "none yet")")
@@ -92,12 +94,12 @@ struct DogsView: View {
     }
 
     private func row(_ dog: Dog) -> some View {
-        HStack(spacing: 20) {
-            DogAvatar(dog: dog, size: 104)
+        HStack(spacing: 16) {
+            DogPortrait(dog: dog, width: 104)
                 .shadow(color: Color.lokiGold.opacity(0.35), radius: 12)
             let facts = cardFacts(dog)
             VStack(alignment: .leading, spacing: 6) {
-                Text(dog.name).font(.title.weight(.heavy))
+                Text(dog.name).font(.title.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
                 if !dog.breed.isEmpty {
                     Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 }
@@ -133,12 +135,35 @@ struct DogsView: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
-        .padding(24)
-        .frame(minHeight: 160)
+        .padding(16)
         .glassCard(radius: 32)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The dog's photo as a tall rounded rectangle, for the Dogs tab cards.
+struct DogPortrait: View {
+    let dog: Dog
+    var width: CGFloat = 104
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        ZStack {
+            if let data = dog.photo, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [Color.lokiGold.opacity(0.35), Color.lokiPeach.opacity(0.2)], startPoint: .top, endPoint: .bottom)
+                Text(String(dog.name.prefix(1)).uppercased())
+                    .font(.system(size: width * 0.42, weight: .heavy))
+            }
+        }
+        .frame(width: width, height: width * 4 / 3)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: 2))
+        .accessibilityLabel("\(dog.name)'s photo")
     }
 }
 
@@ -171,6 +196,8 @@ struct DogAvatar: View {
 
 struct DogEditView: View {
     let dog: Dog?
+    /// Shown as a sheet (from Today): adds a back button in the top left.
+    var showsClose = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -203,6 +230,19 @@ struct DogEditView: View {
     @State private var diet = ""
     @State private var vetName = ""
     @State private var vetPhone = ""
+    @State private var emergencyVetName = ""
+    @State private var emergencyVetPhone = ""
+    @State private var backupName = ""
+    @State private var backupPhone = ""
+    // Per-activity targets
+    @State private var walkGoal = 0.0
+    @State private var jogGoal = 0.0
+    @State private var playGoal = 0.0
+    @State private var peeGoal = 0
+    @State private var poopGoal = 0
+    @State private var showTargets = false
+    @State private var showingAI = false
+    @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
 
     @State private var loaded = false
     @State private var confirmDelete = false
@@ -221,83 +261,78 @@ struct DogEditView: View {
                 Section { VisitingBanner(dog: dog) }
             }
 
-            Section("About") {
+            if aiEnabled && LocalAI.isAvailable {
+                Section {
+                    Button { showingAI = true } label: {
+                        HStack {
+                            Label("Fill in with AI", systemImage: "sparkles")
+                            Spacer()
+                            AIBadge()
+                        }
+                    }
+                } footer: {
+                    Text("Paste notes or a vet email, or tidy the health notes. You check everything before it's used.")
+                }
+            }
+
+            if let dog {
+                Section {
+                    NavigationLink { DogHistoryView(dog: dog) } label: { HistoryPreview(dog: dog) }
+                }
+            }
+
+            Section {
                 TextField("Name", text: $name)
                 TextField("Breed (optional)", text: $breed)
                 Picker("Size", selection: $size) {
                     ForEach(DogSize.allCases) { s in Text("\(s.title) (\(s.weightHint))").tag(s) }
                 }
                 TextField("Color (optional)", text: $color)
-            }
-
-            Section {
-                Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
-            } header: {
-                Text("Weight")
-            } footer: {
-                Text("When you change the weight and save, it's added as a weigh-in to Today's log and the weight history below.")
-            }
-
-            Section {
-                Toggle("Add birthday", isOn: $hasBirthday.animation())
-                if hasBirthday {
-                    DatePicker("Birthday", selection: $birthday, in: ...Date.now, displayedComponents: .date)
-                }
-            } header: {
-                Label("Birthday", systemImage: "birthday.cake.fill")
-            } footer: {
-                Text("On the day, LOKI says happy birthday, and any walk, jog or play earns the Birthday Zoomies badge. Not sure of the exact date? An adoption day works too.")
-            }
-
-            Section {
                 Picker("Sex", selection: $sex) {
                     Text("Not set").tag("")
                     Text("Male").tag("Male")
                     Text("Female").tag("Female")
                 }
                 Toggle("Spayed or neutered", isOn: $neutered)
-                TextField("Microchip number", text: $microchip)
-                    .keyboardType(.numbersAndPunctuation)
-                longField("Known conditions or illnesses", text: $conditions, hint: "Hip dysplasia, diabetes...")
-                longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
-                longField("Medications", text: $medications, hint: "Name, dose, how often")
-                longField("Behavior notes", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
-                longField("Diet", text: $diet, hint: "Food, amount, treats")
+                Toggle("Birthday", isOn: $hasBirthday.animation())
+                if hasBirthday {
+                    DatePicker("Born", selection: $birthday, in: ...Date.now, displayedComponents: .date)
+                }
             } header: {
-                Label("Health profile", systemImage: "heart.text.square.fill")
+                Text("About")
             } footer: {
-                Text("All optional. It goes on page 1 of the vet report, so your vet knows who's coming in before you arrive.")
+                Text("On their birthday LOKI says happy birthday, and any walk earns the Birthday Zoomies badge. An adoption day works too.")
             }
 
-            Section("Vet") {
-                TextField("Clinic or vet name", text: $vetName)
-                TextField("Phone", text: $vetPhone).keyboardType(.phonePad)
+            weightSection(dog)
+
+            goalSection
+
+            Section {
+                TextField("Microchip number", text: $microchip)
+                    .keyboardType(.numbersAndPunctuation)
+                longField("Conditions or illnesses", text: $conditions, hint: "Hip dysplasia, diabetes...")
+                longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
+                longField("Medications", text: $medications, hint: "Name, dose, how often")
+                longField("Behavior", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
+                longField("Diet", text: $diet, hint: "Food, amount, treats")
+            } header: {
+                Label("Health", systemImage: "heart.text.square.fill")
+            } footer: {
+                Text("All optional. Goes on the vet report and the sitter's care sheet.")
+            }
+
+            Section {
+                contactRow("Vet", name: $vetName, phone: $vetPhone, hint: "Clinic or vet")
+                contactRow("Emergency vet", name: $emergencyVetName, phone: $emergencyVetPhone, hint: "24-hour clinic")
+                contactRow("Backup person", name: $backupName, phone: $backupPhone, hint: "Neighbor, family")
+            } header: {
+                Label("Contacts", systemImage: "phone.fill")
+            } footer: {
+                Text("One tap to call from the phone button on Today. Handy for sitters.")
             }
 
             if let dog { vaccineSection(dog) }
-
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Daily goal").font(.headline)
-                        Spacer()
-                        Text("\(Int(goal)) min").font(.title2.weight(.heavy)).contentTransition(.numericText())
-                    }
-                    Slider(value: $goal.animation(.snappy), in: Double(Goals.minimum)...Double(Goals.maximum), step: 5)
-                        .accessibilityLabel("Daily goal in minutes")
-                    Text("Suggested for a \(advice.reason): \(advice.range.lowerBound == advice.range.upperBound ? "\(advice.range.lowerBound)" : "\(advice.range.lowerBound) to \(advice.range.upperBound)") min")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(Goals.reaction(goal: Int(goal), advice: advice))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.lokiMint)
-                        .animation(.easeInOut, value: Int(goal))
-                }
-                .padding(.vertical, 4)
-            } footer: {
-                Text(Disclaimers.exercise)
-            }
-
-            if let dog { weightSection(dog) }
 
             if dog != nil {
                 Section {
@@ -312,6 +347,12 @@ struct DogEditView: View {
         .toolbar {
             if dog == nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            } else if showsClose {
+                // The back button stays top left, same as everywhere else.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }
+                        .accessibilityLabel("Back")
+                }
             }
             if dog != nil {
                 // Settings lives here too, so it's always one tap away.
@@ -343,6 +384,9 @@ struct DogEditView: View {
                 if let dog { context.delete(dog); DataController.shared.save() }
                 dismiss()
             }
+        }
+        .sheet(isPresented: $showingAI) {
+            NavigationStack { AIFillView(current: draft, onUse: apply) }
         }
         .sheet(isPresented: $addingVaccine) {
             if let dog { NavigationStack { VaccineEditView(dog: dog) } }
@@ -449,9 +493,90 @@ struct DogEditView: View {
         }
     }
 
+    /// The overall daily goal, plus optional targets for each activity and for bathroom trips.
+    private var goalSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Active minutes").font(.headline)
+                    Spacer()
+                    Text("\(Int(goal)) min").font(.title2.weight(.heavy)).contentTransition(.numericText())
+                }
+                Slider(value: $goal.animation(.snappy), in: Double(Goals.minimum)...Double(Goals.maximum), step: 5)
+                    .accessibilityLabel("Daily goal in minutes")
+                Text("Suggested for a \(advice.reason): \(advice.range.lowerBound == advice.range.upperBound ? "\(advice.range.lowerBound)" : "\(advice.range.lowerBound) to \(advice.range.upperBound)") min")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(Goals.reaction(goal: Int(goal), advice: advice))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color.lokiMint)
+                    .animation(.easeInOut, value: Int(goal))
+            }
+            .padding(.vertical, 4)
+            DisclosureGroup(isExpanded: $showTargets.animation()) {
+                targetSlider(.walk, value: $walkGoal)
+                targetSlider(.jog, value: $jogGoal)
+                targetSlider(.play, value: $playGoal)
+                Stepper(value: $peeGoal, in: 0...15) {
+                    targetLabel("Pees a day", peeGoal == 0 ? "Off" : "\(peeGoal)", tint: .lokiLilac)
+                }
+                Stepper(value: $poopGoal, in: 0...8) {
+                    targetLabel("Poops a day", poopGoal == 0 ? "Off" : "\(poopGoal)", tint: .lokiLilac)
+                }
+            } label: {
+                HStack {
+                    Text("Targets for each activity")
+                    Spacer()
+                    if !showTargets && targetCount > 0 {
+                        Text("\(targetCount) on").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Label("Daily goals", systemImage: "target")
+        } footer: {
+            Text("Targets are optional and show as a line on the history chart. \(Disclaimers.exercise)")
+        }
+    }
+
+    private var targetCount: Int { [walkGoal, jogGoal, playGoal].filter { $0 > 0 }.count + [peeGoal, poopGoal].filter { $0 > 0 }.count }
+
+    private func targetSlider(_ kind: ActivityKind, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            targetLabel("\(kind.title) minutes", value.wrappedValue == 0 ? "Off" : "\(Int(value.wrappedValue)) min", tint: kind.color)
+            Slider(value: value.animation(.snappy), in: 0...180, step: 5)
+                .tint(kind.color)
+                .accessibilityLabel("\(kind.title) target in minutes, 0 is off")
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func targetLabel(_ title: String, _ value: String, tint: Color) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).fontWeight(.bold).foregroundStyle(value == "Off" ? Color.secondary : tint)
+                .contentTransition(.numericText())
+        }
+    }
+
+    /// A name and a phone number on one row.
+    private func contactRow(_ title: String, name: Binding<String>, phone: Binding<String>, hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack {
+                TextField(hint, text: name)
+                Divider()
+                TextField("Phone", text: phone)
+                    .keyboardType(.phonePad)
+                    .frame(maxWidth: 140)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
     @ViewBuilder
-    private func weightSection(_ dog: Dog) -> some View {
-        let entries = allWeights.filter { $0.dogID == dog.id }
+    private func weightSection(_ dog: Dog?) -> some View {
+        let entries = dog.map { d in allWeights.filter { $0.dogID == d.id } } ?? []
         let span = (entries.last?.date ?? .now).timeIntervalSince(entries.first?.date ?? .now) / 86_400
         // Range buttons appear only once there's enough history for them to matter.
         let ranges = WeightRange.allCases.filter { $0 == .all || span > Double($0.days ?? 0) }
@@ -460,7 +585,8 @@ struct DogEditView: View {
             return entry.date >= (Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .distantPast)
         }
         Section {
-            if ranges.count > 1 {
+            Stepper(Format.weight(weight, metric: metric), value: $weight, in: 2...250)
+            if ranges.count > 1 && shown.count >= 2 {
                 Picker("Range", selection: $weightRange.animation(.snappy)) {
                     ForEach(ranges) { Text($0.title).tag($0) }
                 }
@@ -478,24 +604,68 @@ struct DogEditView: View {
                 .frame(height: 140)
                 .accessibilityLabel("Weight over time")
             }
-            if let last = entries.last {
-                HStack {
-                    Text("Latest")
-                    Spacer()
-                    Text("\(Format.weight(last.pounds, metric: metric)) · \(last.date.formatted(date: .abbreviated, time: .omitted))")
-                        .fontWeight(.semibold)
-                }
+            if let dog, let last = entries.last {
                 NavigationLink {
                     WeightHistoryView(dogID: dog.id)
                 } label: {
-                    Text("All weigh-ins (\(entries.count))")
+                    HStack {
+                        Text("All weigh-ins (\(entries.count))")
+                        Spacer()
+                        Text("Last \(last.date.formatted(.dateTime.month(.abbreviated).day()))")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
-            } else {
-                Text("Change the weight above to start a history.").foregroundStyle(.secondary)
             }
         } header: {
-            Text("Weight history")
+            Text("Weight")
+        } footer: {
+            Text("Each change is saved as a weigh-in, so you get a history over time.")
         }
+    }
+
+    // MARK: AI
+
+    /// What's on the page now, for the AI to tidy and to show what a suggestion replaces.
+    private var draft: DogDraft {
+        var d = DogDraft()
+        d.name = name; d.breed = breed; d.color = color; d.sex = sex
+        d.microchip = microchip; d.conditions = conditions; d.allergies = allergies
+        d.medications = medications; d.behavior = behavior; d.diet = diet
+        d.vetName = vetName; d.vetPhone = vetPhone
+        d.emergencyVetName = emergencyVetName; d.emergencyVetPhone = emergencyVetPhone
+        d.backupName = backupName; d.backupPhone = backupPhone
+        return d
+    }
+
+    /// Copies only the suggestions the person kept switched on.
+    private func apply(_ d: DogDraft, _ keys: Set<String>) {
+        withAnimation {
+            for key in keys {
+                switch key {
+                case "name": name = d.name
+                case "breed": breed = d.breed
+                case "color": color = d.color
+                case "sex": sex = d.sex
+                case "neutered": neutered = d.neutered == "yes"
+                case "weight": weight = min(250, max(2, d.weightPounds))
+                case "birthday": if let b = d.birthday { hasBirthday = true; birthday = b }
+                case "microchip": microchip = d.microchip
+                case "conditions": conditions = d.conditions
+                case "allergies": allergies = d.allergies
+                case "medications": medications = d.medications
+                case "behavior": behavior = d.behavior
+                case "diet": diet = d.diet
+                case "vetName": vetName = d.vetName
+                case "vetPhone": vetPhone = d.vetPhone
+                case "emergencyVetName": emergencyVetName = d.emergencyVetName
+                case "emergencyVetPhone": emergencyVetPhone = d.emergencyVetPhone
+                case "backupName": backupName = d.backupName
+                case "backupPhone": backupPhone = d.backupPhone
+                default: break
+                }
+            }
+        }
+        if dog != nil { persist() }
     }
 
     // MARK: Load and save
@@ -511,6 +681,10 @@ struct DogEditView: View {
             sex = dog.sex; neutered = dog.neutered; microchip = dog.microchip
             conditions = dog.conditions; allergies = dog.allergies; medications = dog.medications
             behavior = dog.behavior; diet = dog.diet; vetName = dog.vetName; vetPhone = dog.vetPhone
+            emergencyVetName = dog.emergencyVetName; emergencyVetPhone = dog.emergencyVetPhone
+            backupName = dog.backupName; backupPhone = dog.backupPhone
+            walkGoal = Double(dog.walkGoalMinutes); jogGoal = Double(dog.jogGoalMinutes)
+            playGoal = Double(dog.playGoalMinutes); peeGoal = dog.peeGoal; poopGoal = dog.poopGoal
         } else {
             goal = Double(advice.range.lowerBound)
         }
@@ -552,6 +726,15 @@ struct DogEditView: View {
         target.diet = diet
         target.vetName = vetName
         target.vetPhone = vetPhone
+        target.emergencyVetName = emergencyVetName
+        target.emergencyVetPhone = emergencyVetPhone
+        target.backupName = backupName
+        target.backupPhone = backupPhone
+        target.walkGoalMinutes = Int(walkGoal)
+        target.jogGoalMinutes = Int(jogGoal)
+        target.playGoalMinutes = Int(playGoal)
+        target.peeGoal = peeGoal
+        target.poopGoal = poopGoal
         if target.hasHealthProfile && target.profileFilledAt == nil { target.profileFilledAt = .now }
         DataController.shared.logWeight(weight, for: target)
         DataController.shared.save()

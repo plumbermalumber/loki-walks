@@ -31,6 +31,10 @@ final class WorkoutManager: NSObject {
     var distanceMeters: Double { max(healthDistance, gpsDistance) }
 
     private var session: HKWorkoutSession?
+    /// Who's on this walk, for the iPhone's lock screen. Set by WatchModel before starting.
+    var dogLabel = ""
+    var metric = false
+    private var lastMirrorSend = Date.distantPast
     private var builder: HKLiveWorkoutBuilder?
     private var saveToHealth = true
     private var endContinuation: CheckedContinuation<Result?, Never>?
@@ -87,6 +91,33 @@ final class WorkoutManager: NSObject {
         self.startDate = start
         session.startActivity(with: start)
         builder?.beginCollection(withStart: start) { _, _ in }
+        mirrorToPhone(session)
+    }
+
+    // MARK: iPhone lock screen
+
+    /// Wakes LOKI on the iPhone with a copy of this workout, so the iPhone can show the
+    /// running timer on its lock screen. Nothing else changes if the iPhone isn't around.
+    private func mirrorToPhone(_ session: HKWorkoutSession) {
+        Task {
+            do {
+                try await session.startMirroringToCompanionDevice()
+                await MainActor.run { self.sendToPhone(force: true) }
+            } catch {
+                // No iPhone nearby or it's turned off. The walk carries on as normal.
+            }
+        }
+    }
+
+    /// Sends the latest distance and pause state to the iPhone, at most every 15 seconds.
+    func sendToPhone(force: Bool = false) {
+        guard let session, let kind, let startDate else { return }
+        guard force || Date().timeIntervalSince(lastMirrorSend) > 15 else { return }
+        lastMirrorSend = Date()
+        let update = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
+                                  distanceMeters: distanceMeters, metric: metric, paused: isPaused)
+        guard let data = try? JSONCoding.encoder.encode(update) else { return }
+        Task { _ = try? await session.sendToRemoteWorkoutSession(data: data) }
     }
 
     /// Picks a session back up if the app was closed or crashed mid-walk.
@@ -190,6 +221,7 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
         DispatchQueue.main.async {
             self.isPaused = toState == .paused
             if toState == .paused { self.lastLocation = nil }
+            if toState == .paused || toState == .running { self.sendToPhone(force: true) }
             if toState == .ended { self.finish(at: date) }
         }
     }
@@ -217,7 +249,10 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
         guard collectedTypes.contains(distanceType),
               let sum = workoutBuilder.statistics(for: distanceType)?.sumQuantity() else { return }
         let meters = sum.doubleValue(for: .meter())
-        DispatchQueue.main.async { self.healthDistance = meters }
+        DispatchQueue.main.async {
+            self.healthDistance = meters
+            self.sendToPhone()
+        }
     }
 }
 
@@ -234,5 +269,6 @@ extension WorkoutManager: CLLocationManagerDelegate {
         // Saved with the workout so Apple Health shows the route on a map.
         let good = locations.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 25 }
         if !isPaused, !good.isEmpty { routeBuilder?.insertRouteData(good) { _, _ in } }
+        sendToPhone()
     }
 }

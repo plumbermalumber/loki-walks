@@ -80,6 +80,8 @@ final class WatchModel: NSObject {
     func start(_ kind: ActivityKind, dogIDs: [UUID]? = nil) {
         if let dogIDs, !dogIDs.isEmpty { selectedDogIDs = Set(dogIDs) }
         do {
+            workout.dogLabel = dogLabel
+            workout.metric = metric
             try workout.start(kind)
             WKInterfaceDevice.current().play(.start)
         } catch {

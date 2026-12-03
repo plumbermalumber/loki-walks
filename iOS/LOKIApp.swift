@@ -9,6 +9,8 @@ struct LOKIApp: App {
 
     init() {
         PhoneSync.shared.activate()
+        // A walk started on the watch shows on this iPhone's lock screen.
+        WatchMirror.shared.activate()
     }
 
     var body: some Scene {
@@ -31,6 +33,7 @@ struct LOKIApp: App {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             PhoneSync.shared.pushSnapshot()
+            WatchMirror.shared.appBecameActive()
             Reminders.reschedule()
             Task { await importer.refresh() }
             Task {
@@ -50,6 +53,8 @@ struct RootView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @State private var tab = 0
     @State private var passes = PassSync.shared
+    @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
+    @State private var showingAIChoice = false
     private let tabCount = 4
 
     var body: some View {
@@ -78,6 +83,13 @@ struct RootView: View {
             .modifier(MinimizeTabBarOnScroll())
             .sensoryFeedback(.selection, trigger: tab)
             // "Biscuit is staying with you" / "Biscuit went home".
+            // Asked once: use the optional on-device AI helpers or not.
+            .sheet(isPresented: $showingAIChoice) { AIChoiceView() }
+            .task {
+                guard !askedAboutAI else { return }
+                try? await Task.sleep(for: .seconds(1.2))
+                showingAIChoice = true
+            }
             .alert(passes.notice ?? "", isPresented: Binding(get: { passes.notice != nil }, set: { if !$0 { passes.notice = nil } })) {
                 Button("OK") { passes.notice = nil }
             }

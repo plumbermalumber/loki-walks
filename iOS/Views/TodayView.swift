@@ -19,6 +19,13 @@ struct TodayView: View {
     @State private var showingReorder = false
     @State private var barsGrown = false
     @State private var pickedDay: Date?
+    @State private var historyFocus: HistoryMetric?
+    @State private var startKind: ActivityKind = .walk
+    @State private var showingContacts = false
+    @State private var fanOpen = false
+    @AppStorage(TodayToolbar.compactKey) private var compactButtons = false
+    @AppStorage(TodayToolbar.groupContactsKey) private var groupContacts = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
     @AppStorage(Units.key) private var metric = false
@@ -79,10 +86,8 @@ struct TodayView: View {
                                 Group {
                                     switch card {
                                     case .start:
-                                        Button { showingStart = true } label: {
-                                            Label("Start a walk", systemImage: "play.fill")
-                                        }
-                                        .buttonStyle(TintedButtonStyle())
+                                        Button { showingStart = true } label: { RotatingStartLabel(current: $startKind) }
+                                            .buttonStyle(TintedButtonStyle())
                                     case .progress: heroCard(dog)
                                     case .bathroom: bathroomCard(dog)
                                     case .week: weekCard(dog)
@@ -102,16 +107,25 @@ struct TodayView: View {
                 }
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showingReorder = true } label: { Image(systemName: "arrow.up.arrow.down") }
-                        .accessibilityLabel("Reorder this page")
-                    Button { showingAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Add an activity by hand")
-                    if let dog {
-                        Button { showingProfile = true } label: { DogAvatar(dog: dog, size: 30) }
-                            .accessibilityLabel("\(dog.name)'s profile")
+                if !(compactButtons && groupContacts) {
+                    ToolbarItem(placement: .topBarLeading) { contactsButton }
+                }
+                if compactButtons && !voiceOver {
+                    ToolbarItem(placement: .topBarTrailing) { fanButtons }
+                } else {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if compactButtons && groupContacts { contactsButton }
+                        reorderButton
+                        addButton
+                        profileButton
                     }
                 }
+            }
+            .sheet(item: $historyFocus) { focus in
+                if let dog { NavigationStack { DogHistoryView(dog: dog, metric: focus, showsDone: true) } }
+            }
+            .sheet(isPresented: $showingContacts) {
+                if let dog { NavigationStack { ContactsView(dog: dog) }.presentationDetents([.medium, .large]) }
             }
             .fullScreenCover(item: $birthdayDog) { dog in
                 BirthdayView(dog: dog) { birthdayDog = nil }
@@ -119,7 +133,7 @@ struct TodayView: View {
             }
             .onAppear(perform: checkBirthday)
             .sheet(isPresented: $showingProfile) {
-                if let dog { NavigationStack { DogEditView(dog: dog) } }
+                if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
             }
             .sheet(isPresented: $showingReorder) {
                 NavigationStack { ReorderTodayView(orderRaw: $orderRaw) }
@@ -129,7 +143,7 @@ struct TodayView: View {
                 NavigationStack { AddActivityView(preselected: dog) }
             }
             .sheet(isPresented: $showingStart) {
-                NavigationStack { StartTrackingView { showingTracking = true } }
+                NavigationStack { StartTrackingView(initialKind: startKind) { showingTracking = true } }
             }
             .sheet(item: $editingNote) { activity in
                 NavigationStack { PlayNoteView(activity: activity) }
@@ -141,6 +155,64 @@ struct TodayView: View {
             // A walk started by Siri opens the live screen too.
             .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
             .onAppear { appeared = true }
+        }
+    }
+
+    // MARK: Top buttons
+
+    private var contactsButton: some View {
+        Button { fanOpen = false; showingContacts = true } label: { Image(systemName: "phone.fill") }
+            .accessibilityLabel("Contacts: vet, emergency vet and backup person")
+    }
+
+    private var reorderButton: some View {
+        Button { fanOpen = false; showingReorder = true } label: { Image(systemName: "arrow.up.arrow.down") }
+            .accessibilityLabel("Reorder this page")
+    }
+
+    private var addButton: some View {
+        Button { fanOpen = false; showingAdd = true } label: { Image(systemName: "plus") }
+            .accessibilityLabel("Add an activity by hand")
+    }
+
+    @ViewBuilder
+    private var profileButton: some View {
+        if let dog {
+            Button { fanOpen = false; showingProfile = true } label: { DogAvatar(dog: dog, size: 30) }
+                .accessibilityLabel("\(dog.name)'s profile")
+        }
+    }
+
+    /// Compact mode: only the dog's photo shows. Tap it and the other buttons fan out to the left.
+    /// Tap the photo again for the profile. They fold away by themselves after a few seconds.
+    private var fanButtons: some View {
+        HStack(spacing: 16) {
+            if fanOpen {
+                Group {
+                    if groupContacts { contactsButton }
+                    reorderButton
+                    addButton
+                }
+                .transition(.asymmetric(
+                    insertion: .offset(x: 40).combined(with: .scale(scale: 0.3)).combined(with: .opacity),
+                    removal: .offset(x: 30).combined(with: .opacity)))
+            }
+            if let dog {
+                Button {
+                    if fanOpen { fanOpen = false; showingProfile = true } else { fanOpen = true }
+                } label: {
+                    DogAvatar(dog: dog, size: 30)
+                        .rotationEffect(.degrees(fanOpen ? -8 : 0))
+                }
+                .accessibilityLabel(fanOpen ? "\(dog.name)'s profile" : "More buttons")
+            }
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.68), value: fanOpen)
+        .sensoryFeedback(.impact(weight: .light), trigger: fanOpen)
+        .task(id: fanOpen) {
+            guard fanOpen else { return }
+            try? await Task.sleep(for: .seconds(5))
+            fanOpen = false
         }
     }
 
@@ -424,7 +496,14 @@ struct TodayView: View {
     }
 
     private func bathroomTile(_ type: BathroomType, last: Date?, today: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        Button { historyFocus = type == .pee ? .pee : .poop } label: { bathroomTileBody(type, last: last, today: today) }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the \(type == .pee ? "pee" : "poop") history")
+    }
+
+    private func bathroomTileBody(_ type: BathroomType, last: Date?, today: Int) -> some View {
+        let target = dog?.goal(for: type) ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Group {
                     if type == .poop {
@@ -435,14 +514,17 @@ struct TodayView: View {
                 }
                 .accessibilityHidden(true)
                 Text(type == .pee ? "Last pee" : "Last poop").font(.subheadline.weight(.bold)).foregroundStyle(Color.lokiLilac)
+                Spacer(minLength: 0)
+                Image(systemName: "chart.bar.fill").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
             }
             TimelineView(.periodic(from: .now, by: 60)) { _ in
                 Text(last.map { Format.ago($0) } ?? "Not yet")
                     .font(.title2.weight(.heavy))
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
-            Text(today == 0 ? "None today" : "\(today) today")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(target > 0 ? "\(today) of \(target) today" : (today == 0 ? "None today" : "\(today) today"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(target > 0 && today >= target ? Color.lokiMint : Color.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

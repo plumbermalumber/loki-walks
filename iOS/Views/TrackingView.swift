@@ -3,6 +3,8 @@ import SwiftData
 
 /// Pick an activity and who's coming, then start on this iPhone or on the Apple Watch.
 struct StartTrackingView: View {
+    /// Which activity is picked when the screen opens (whatever the Start button was showing).
+    var initialKind: ActivityKind = .walk
     var onStartPhone: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -12,8 +14,11 @@ struct StartTrackingView: View {
     @State private var kind: ActivityKind = .walk
     @State private var chosen: Set<UUID> = []
     @State private var watchMessage: String?
+    @State private var watchStatus = WatchLauncher.status()
 
     private let kinds: [ActivityKind] = [.walk, .jog, .play]
+
+    private var names: String { dogs.filter { chosen.contains($0.id) }.map(\.name).joined(separator: " & ") }
 
     var body: some View {
         ZStack {
@@ -24,76 +29,131 @@ struct StartTrackingView: View {
                     Text("What are we doing?").font(.title2.weight(.heavy))
                     HStack(spacing: 10) {
                         ForEach(kinds) { k in
-                            Button { withAnimation(.snappy) { kind = k } } label: {
-                                VStack(spacing: 8) {
-                                    Image(systemName: k.symbol).font(.title2)
-                                    Text(k.title).font(.subheadline.weight(.bold))
-                                }
-                                .foregroundStyle(kind == k ? k.color : Color.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 88)
-                                .background(kind == k ? k.color.opacity(0.16) : Color.white.opacity(0.04),
-                                            in: RoundedRectangle(cornerRadius: 20))
-                                .overlay(RoundedRectangle(cornerRadius: 20)
-                                    .strokeBorder(kind == k ? k.color.opacity(0.5) : Color.white.opacity(0.1)))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(kind == k ? .isSelected : [])
+                            kindCard(k)
                         }
                     }
-                    Text(kind.tagline).font(.subheadline).foregroundStyle(.secondary)
+                    Text(kind.tagline)
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut, value: kind)
 
                     if dogs.count > 1 {
                         Text("Who's coming?").font(.headline).padding(.top, 4)
-                        VStack(spacing: 0) {
-                            ForEach(dogs) { dog in
-                                Toggle(dog.name, isOn: Binding(
-                                    get: { chosen.contains(dog.id) },
-                                    set: { on in if on { chosen.insert(dog.id) } else { chosen.remove(dog.id) } }))
-                                .padding(.vertical, 8)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 14) {
+                                ForEach(dogs) { dog in dogChip(dog) }
                             }
+                            .padding(.vertical, 4)
                         }
-                        .padding(.horizontal, 16)
-                        .glassCard()
+                        .noTabSwipe()
                     }
 
-                    Button {
-                        PhoneTracker.shared.start(kind, dogIDs: Array(chosen), dogNames: dogs.filter { chosen.contains($0.id) }.map(\.name).joined(separator: " & "))
-                        onStartPhone()
-                        dismiss()
-                    } label: {
-                        Label("Start on iPhone", systemImage: "iphone")
-                    }
-                    .buttonStyle(TintedButtonStyle(tint: kind.color))
-                    .disabled(chosen.isEmpty)
-
-                    if WatchLauncher.status().canStartOnWatch {
+                    VStack(spacing: 10) {
                         Button {
-                            WatchLauncher.start(kind) { ok in
-                                watchMessage = ok ? "Starting on your watch. Check your wrist." : "Couldn't reach your watch. Open LOKI on it and try again."
-                                if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismiss() } }
-                            }
+                            PhoneTracker.shared.start(kind, dogIDs: Array(chosen), dogNames: names)
+                            onStartPhone()
+                            dismiss()
                         } label: {
-                            Label("Start on Apple Watch", systemImage: "applewatch")
+                            Label("Start \(kind.title.lowercased()) on iPhone", systemImage: "iphone")
                         }
-                        .buttonStyle(TintedButtonStyle(tint: .white))
+                        .buttonStyle(TintedButtonStyle(tint: kind.color))
+                        .disabled(chosen.isEmpty)
+
+                        if watchStatus.canStartOnWatch {
+                            Button {
+                                WatchLauncher.start(kind) { ok in
+                                    withAnimation {
+                                        watchMessage = ok ? "Starting on your watch. Check your wrist." : "Couldn't reach your watch. Open LOKI on it and try again."
+                                    }
+                                    if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismiss() } }
+                                }
+                            } label: {
+                                Label("Start on Apple Watch", systemImage: "applewatch")
+                            }
+                            .buttonStyle(TintedButtonStyle(tint: .white))
+                            .disabled(chosen.isEmpty)
+                        }
                     }
+                    .padding(.top, 4)
+                    .sensoryFeedback(.success, trigger: watchMessage)
+
                     if let watchMessage {
-                        Text(watchMessage).font(.footnote).foregroundStyle(.secondary)
+                        Label(watchMessage, systemImage: "applewatch.radiowaves.left.and.right")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    if kind.tracksDistance {
-                        Text("Distance uses your iPhone's GPS and keeps counting with the screen off. Your location never leaves your phone.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if chosen.isEmpty {
+                        Text("Pick at least one dog.").font(.footnote).foregroundStyle(Color.lokiCoral)
                     }
+                    Text(kind.tracksDistance
+                         ? "Distance uses GPS and keeps counting with the screen off. Your location never leaves your devices."
+                         : "Play is timed only. No location needed.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(20)
             }
         }
+        .navigationTitle("Start")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         }
+        .sensoryFeedback(.selection, trigger: kind)
         .onAppear {
+            kind = initialKind
+            watchStatus = WatchLauncher.status()
             if let dog = currentDog(dogs, selectedID: selectedID) { chosen = [dog.id] }
         }
+    }
+
+    private func kindCard(_ k: ActivityKind) -> some View {
+        let on = kind == k
+        return Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { kind = k } } label: {
+            VStack(spacing: 8) {
+                Image(systemName: k.symbol)
+                    .font(.title)
+                    .symbolEffect(.bounce, value: on)
+                Text(k.title).font(.subheadline.weight(.bold))
+            }
+            .foregroundStyle(on ? k.color : Color.secondary)
+            .frame(maxWidth: .infinity, minHeight: 96)
+            .background(on ? k.color.opacity(0.18) : Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(on ? k.color.opacity(0.6) : Color.white.opacity(0.1), lineWidth: on ? 2 : 1))
+            .scaleEffect(on ? 1.03 : 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(k.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Tap a dog's photo to bring them along, or leave them home.
+    private func dogChip(_ dog: Dog) -> some View {
+        let on = chosen.contains(dog.id)
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                if on { chosen.remove(dog.id) } else { chosen.insert(dog.id) }
+            }
+        } label: {
+            VStack(spacing: 6) {
+                DogAvatar(dog: dog, size: 58)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(on ? kind.color : Color.secondary)
+                            .background(Circle().fill(.black.opacity(0.6)))
+                    }
+                    .opacity(on ? 1 : 0.5)
+                    .scaleEffect(on ? 1 : 0.92)
+                Text(dog.name).font(.caption.weight(.semibold)).lineLimit(1)
+            }
+            .frame(width: 72)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityLabel(dog.name)
+        .accessibilityValue(on ? "Coming along" : "Staying home")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

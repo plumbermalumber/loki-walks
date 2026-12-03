@@ -7,6 +7,8 @@ struct LokiWalkAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         /// Already formatted, like "1.48 mi". Empty for play.
         var distanceText: String
+        /// True while the walk is paused on the watch.
+        var paused: Bool = false
     }
 
     var kindTitle: String
