@@ -58,18 +58,11 @@ struct SettingsView: View {
                 Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
             }
 
-            if FeatureFlags.supportEnabled {
-                Section {
-                    supportLink("Contact support", systemImage: "envelope.fill", subject: "LOKI support")
-                    supportLink("Report a bug", systemImage: "ladybug.fill", subject: "LOKI bug report")
-                    supportLink("Suggest a feature", systemImage: "lightbulb.fill", subject: "LOKI feature idea")
-                } header: {
-                    Text("Help and feedback")
-                } footer: {
-                    Text("Opens an email. Nothing is sent unless you press send, and only what you write.")
+            Section {
+                NavigationLink { SupportView() } label: {
+                    Label("Help, feedback and privacy", systemImage: "questionmark.bubble.fill")
                 }
             }
-
 
             AISettingsSection()
 
@@ -261,8 +254,9 @@ struct AboutView: View {
 struct AppearanceView: View {
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     @AppStorage(DogArt.animateKey) private var animatePhotos = true
-    @AppStorage(TodayToolbar.compactKey) private var compactButtons = false
-    @AppStorage(TodayToolbar.groupContactsKey) private var groupContacts = false
+    @AppStorage(TuckedButtons.key) private var compactButtons = false
+    @AppStorage(TuckedButtons.leftKey) private var groupContacts = true
+    @AppStorage(LiquidGlass.key) private var liquid = false
     @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
@@ -307,13 +301,25 @@ struct AppearanceView: View {
                 .glassCard()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Today's top buttons").font(.headline)
-                    Toggle("Tuck buttons behind the photo", isOn: $compactButtons.animation())
-                    Text("Only your dog's photo shows in the top right. Tap it and the other buttons fan out. Tap the photo again for the profile.")
+                    Toggle("Liquid Glass", isOn: $liquid.animation(.easeInOut(duration: 0.4)))
+                        .font(.headline)
+                        .disabled(!LiquidGlass.supported)
+                    Text(LiquidGlass.supported
+                         ? "Cards, buttons and sliders turn into real glass that bends the colors behind it and wobbles under your finger. Sliders get a glass lens you can drag. The start screen melts away like glass."
+                         : "Needs iOS 26 or later.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(16)
+                .glassCard()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Top buttons").font(.headline)
+                    Toggle("Tuck buttons away", isOn: $compactButtons.animation())
+                    Text("Keeps the top of each page clean. One button shows; tap it and the rest spring out. On Today it's your dog's photo: tap it again for the profile.")
                         .font(.caption).foregroundStyle(.secondary)
                     if compactButtons {
-                        Toggle("Tuck the phone button in too", isOn: $groupContacts)
-                        Text("Moves the contacts button from the top left into the same group.")
+                        Toggle("Tuck the top-left button too", isOn: $groupContacts)
+                        Text("Help on Today and Settings on Dogs join the group instead of sitting on the left.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

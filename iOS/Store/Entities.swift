@@ -174,3 +174,29 @@ final class Vaccine {
 
     var isOverdue: Bool { (due ?? .distantFuture) < Date() }
 }
+
+/// A vet visit or document: a title, a date, notes, and an optional photo of the paper.
+/// Stays on this iPhone and in the person's own iCloud. Not shared with the household.
+@Model
+final class VetRecord {
+    var id: UUID = UUID()
+    var dogID: UUID = UUID()
+    var date: Date = Date()
+    var title: String = ""
+    var notes: String = ""
+    @Attribute(.externalStorage) var image: Data?
+    /// True when the notes were pulled from the photo by the on-device AI.
+    var readByAI: Bool = false
+    var createdAt: Date = Date()
+
+    init(dogID: UUID, date: Date, title: String, notes: String, image: Data?, readByAI: Bool = false) {
+        self.id = UUID()
+        self.dogID = dogID
+        self.date = date
+        self.title = title
+        self.notes = notes
+        self.image = image
+        self.readByAI = readByAI
+        self.createdAt = .now
+    }
+}

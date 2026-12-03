@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.4.0"
     # Raise this by 1 for every TestFlight upload.
-    CURRENT_PROJECT_VERSION: "18"
+    CURRENT_PROJECT_VERSION: "19"
     CODE_SIGN_STYLE: Automatic
     # Settings Xcode recommends, so it stops asking to "Perform Changes".
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -39,7 +39,8 @@ targets:
         CFBundleDisplayName: LOKI
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         # Invite links: lokiwalks://join?...
@@ -49,6 +50,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, remote-notification]
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your iPhone.
+        NSCameraUsageDescription: LOKI uses the camera only when you scan a vet paper. The page is read on this iPhone and never uploaded.
         # "Share with a phone nearby" for household invites.
         NSLocalNetworkUsageDescription: LOKI looks for a nearby iPhone only when you tap Share or Join a phone nearby, to hand over a household invite.
         NSBonjourServices: [_lokiwalks._tcp, _lokiwalks._udp]

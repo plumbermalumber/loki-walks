@@ -22,7 +22,8 @@ struct RewardsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // Opened from the streak card on Today.
+        Group {
             ZStack {
                 GlowBackground(colors: [.lokiButter, .lokiLilac, .lokiMint])
                 ScrollView {

@@ -163,39 +163,175 @@ enum BackgroundPhoto {
 }
 #endif
 
-/// Frosted dark glass card.
+/// The Appearance switch for Apple's Liquid Glass (iOS 26 and later).
+/// When it's on, cards, buttons and sliders become real glass that bends the colors behind
+/// it and reacts to touch. When it's off, or on older systems, they use frosted material.
+enum LiquidGlass {
+    static let key = "appearance.liquidGlass"
+
+    /// True on systems that have Liquid Glass.
+    static var supported: Bool {
+        if #available(iOS 26.0, watchOS 26.0, *) { return true }
+        return false
+    }
+
+    /// Switched on in Appearance and available here.
+    static var isOn: Bool { supported && UserDefaults.standard.bool(forKey: key) }
+}
+
+/// Frosted dark glass card, or real Liquid Glass when that's switched on.
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 24
     /// Stronger edges when the person turns on Increase Contrast.
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(AppTheme.outlinesKey) private var outlines = false
+    @AppStorage(LiquidGlass.key) private var liquid = false
 
     func body(content: Content) -> some View {
         let strong = contrast == .increased || outlines
-        content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(.white.opacity(strong ? 0.45 : 0.12), lineWidth: strong ? 1.5 : 1))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if liquid && LiquidGlass.supported {
+                if #available(iOS 26.0, watchOS 26.0, *) {
+                    content.glassEffect(.regular, in: shape)
+                }
+            } else {
+                content.background(.ultraThinMaterial, in: shape)
+            }
+        }
+        .overlay(shape.strokeBorder(.white.opacity(strong ? 0.45 : (liquid ? 0.06 : 0.12)), lineWidth: strong ? 1.5 : 1))
     }
 }
 
 /// Tinted glass pill button, like the watch Start button.
 struct TintedButtonStyle: ButtonStyle {
     var tint: Color = .lokiMint
+    @AppStorage(LiquidGlass.key) private var liquid = false
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let label = configuration.label
             .font(.headline)
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(tint.opacity(configuration.isPressed ? 0.28 : 0.16), in: Capsule())
-            .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+        return Group {
+            if liquid && LiquidGlass.supported {
+                if #available(iOS 26.0, watchOS 26.0, *) {
+                    // Tinted glass that wobbles and glows under your finger.
+                    label.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: Capsule())
+                }
+            } else {
+                label
+                    .background(tint.opacity(configuration.isPressed ? 0.28 : 0.16), in: Capsule())
+                    .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
+            }
+        }
+        .scaleEffect(configuration.isPressed ? 0.97 : 1)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// A row of choices with a glass thumb you can tap, or hold and slide across.
+struct GlassSegmented<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+    var tint: Color = .lokiMint
+
+    @AppStorage(LiquidGlass.key) private var liquid = false
+    @Namespace private var thumb
+    @State private var width: CGFloat = 1
+    @State private var dragging = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let on = option == selection
+                Text(title(option))
+                    .font(.subheadline.weight(on ? .bold : .semibold))
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .background {
+                        if on { thumbView.matchedGeometryEffect(id: "thumb", in: thumb) }
+                    }
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(title(option))
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { select(option) }
+            }
+        }
+        .padding(3)
+        .background(Color.white.opacity(0.06), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if !dragging { withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { dragging = true } }
+                    pick(at: value.location.x)
+                }
+                .onEnded { value in
+                    pick(at: value.location.x)
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { dragging = false }
+                }
+        )
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var thumbView: some View {
+        if liquid && LiquidGlass.supported {
+            if #available(iOS 26.0, watchOS 26.0, *) {
+                Capsule().fill(tint.opacity(0.12))
+                    .glassEffect(.regular.tint(tint.opacity(0.2)).interactive(), in: Capsule())
+                    .scaleEffect(dragging ? 1.12 : 1)
+            }
+        } else {
+            Capsule().fill(tint.opacity(dragging ? 0.3 : 0.22))
+                .overlay(Capsule().strokeBorder(tint.opacity(0.5)))
+                .scaleEffect(dragging ? 1.06 : 1)
+        }
+    }
+
+    private func pick(at x: CGFloat) {
+        guard !options.isEmpty else { return }
+        let index = min(options.count - 1, max(0, Int(x / (width / CGFloat(options.count)))))
+        select(options[index])
+    }
+
+    private func select(_ option: Value) {
+        guard option != selection else { return }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { selection = option }
+    }
+}
+
+/// A round floating button: real Liquid Glass when that's on, frosted glass otherwise.
+struct GlassOrb: ViewModifier {
+    var tint: Color = .lokiMint
+    @AppStorage(LiquidGlass.key) private var liquid = false
+
+    func body(content: Content) -> some View {
+        if liquid && LiquidGlass.supported {
+            if #available(iOS 26.0, watchOS 26.0, *) {
+                content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: Circle())
+            } else {
+                content
+            }
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(tint.opacity(0.45), lineWidth: 1))
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+        }
     }
 }
 
 extension View {
     func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCard(radius: radius)) }
+    func glassOrb(tint: Color = .lokiMint) -> some View { modifier(GlassOrb(tint: tint)) }
 }
 
 enum Format {
@@ -237,6 +373,21 @@ enum Format {
         default:
             let days = Int(seconds / 86_400)
             return days == 1 ? "Yesterday" : "\(days) days ago"
+        }
+    }
+
+    /// The same as ago, squeezed for tight spaces: "1h 13m ago". Used instead of shrinking the text.
+    static func agoShort(_ date: Date, now: Date = .now) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        switch seconds {
+        case ..<60: return "Just now"
+        case ..<3600: return "\(Int(seconds / 60))m ago"
+        case ..<86_400:
+            let hours = Int(seconds / 3600), minutes = Int(seconds.truncatingRemainder(dividingBy: 3600) / 60)
+            return hours < 6 && minutes >= 10 ? "\(hours)h \(minutes)m ago" : "\(hours)h ago"
+        default:
+            let days = Int(seconds / 86_400)
+            return days == 1 ? "Yesterday" : "\(days)d ago"
         }
     }
 

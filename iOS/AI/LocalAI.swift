@@ -72,6 +72,30 @@ enum LocalAI {
         throw Failure.unavailable
     }
 
+    /// The most text the on-device model can read in one go, with room left for its answer.
+    static let paperLimit = 5000
+
+    /// Reads the words from a scanned or photographed vet paper (already turned into text on this
+    /// iPhone) and picks out profile fields, vaccines, and a short summary of the visit.
+    static func readPaper(_ text: String) async throws -> DogDraft {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), isAvailable {
+            let session = LanguageModelSession(instructions: """
+                You read the text of a vet paper, like a visit summary, invoice or vaccine certificate,
+                and copy facts about the dog into fields. The text came from a camera, so expect odd line breaks.
+                Only use facts that are written in the text. Never guess, invent or interpret results.
+                Leave a field as an empty string, or 0 for numbers, when the text doesn't say.
+                List each vaccine once, with the date given and the next due date if printed.
+                The visit summary is two or three plain sentences saying what was done, in the paper's own words.
+                Never give medical advice. Today is \(Date.now.formatted(date: .long, time: .omitted)).
+                """)
+            let response = try await session.respond(to: "Vet paper:\n\(text.prefix(paperLimit))", generating: PaperFields.self)
+            return response.content.draft
+        }
+        #endif
+        throw Failure.unavailable
+    }
+
     /// Tidies the free-text health notes: fixes typos, removes repeats, keeps every fact.
     static func tidy(_ draft: DogDraft) async throws -> DogDraft {
         #if canImport(FoundationModels)
@@ -119,6 +143,16 @@ enum LocalAI {
     }
 }
 
+/// Reads the YYYY-MM-DD dates the model writes.
+enum DateText {
+    static func parse(_ text: String) -> Date? {
+        let parser = DateFormatter()
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        return parser.date(from: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
 /// What the AI suggests for a dog's profile. Empty or zero means "not mentioned".
 struct DogDraft: Equatable {
     var name = ""
@@ -141,6 +175,22 @@ struct DogDraft: Equatable {
     var emergencyVetPhone = ""
     var backupName = ""
     var backupPhone = ""
+    // From a vet paper
+    var vaccines: [VaccineDraft] = []
+    var visitTitle = ""
+    var visitDate: Date?
+    var visitSummary = ""
+
+    struct VaccineDraft: Equatable {
+        var name: String
+        var given: Date
+        var due: Date?
+    }
+
+    /// Keys of vaccine suggestions look like "vaccine.0".
+    static func vaccineIndex(_ key: String) -> Int? {
+        key.hasPrefix("vaccine.") ? Int(key.dropFirst("vaccine.".count)) : nil
+    }
 
     struct Field: Identifiable {
         let key: String
@@ -175,6 +225,14 @@ struct DogDraft: Equatable {
         add("emergencyVetPhone", "Emergency vet phone", emergencyVetPhone)
         add("backupName", "Backup person", backupName)
         add("backupPhone", "Backup phone", backupPhone)
+        for (index, shot) in vaccines.enumerated() {
+            let due = shot.due.map { ", due \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+            add("vaccine.\(index)", "Vaccine", "\(shot.name): given \(shot.given.formatted(date: .abbreviated, time: .omitted))\(due)")
+        }
+        if !visitSummary.isEmpty || !visitTitle.isEmpty {
+            let when = visitDate.map { " (\($0.formatted(date: .abbreviated, time: .omitted)))" } ?? ""
+            add("visit", "Vet record", "\(visitTitle.isEmpty ? "Vet visit" : visitTitle)\(when)\n\(visitSummary)")
+        }
         return out
     }
 }
@@ -239,6 +297,48 @@ struct ProfileFields {
         d.vetName = vetName; d.vetPhone = vetPhone
         d.emergencyVetName = emergencyVetName; d.emergencyVetPhone = emergencyVetPhone
         d.backupName = backupName; d.backupPhone = backupPhone
+        return d
+    }
+}
+
+@available(iOS 26.0, *)
+@Generable
+struct VaccineLine {
+    @Guide(description: "Vaccine name, like Rabies, DHPP, Bordetella or Leptospirosis")
+    var name: String
+    @Guide(description: "Date given as YYYY-MM-DD, empty if not printed")
+    var given: String
+    @Guide(description: "Next due date as YYYY-MM-DD, empty if not printed")
+    var due: String
+}
+
+@available(iOS 26.0, *)
+@Generable
+struct PaperFields {
+    @Guide(description: "Facts about the dog found on the paper")
+    var profile: ProfileFields
+    @Guide(description: "Each vaccine listed on the paper")
+    var vaccines: [VaccineLine]
+    @Guide(description: "A short title for this paper, like Yearly checkup or Dental cleaning")
+    var visitTitle: String
+    @Guide(description: "Date of the visit as YYYY-MM-DD, empty if not printed")
+    var visitDate: String
+    @Guide(description: "Two or three plain sentences on what was done, using only the paper's words")
+    var visitSummary: String
+
+    var draft: DogDraft {
+        var d = profile.draft
+        // A vet paper names the clinic, not the dog's name we already have; keep the name out.
+        d.name = ""
+        d.vaccines = vaccines.compactMap { line in
+            let name = line.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return nil }
+            let given = DateText.parse(line.given) ?? DateText.parse(visitDate) ?? .now
+            return DogDraft.VaccineDraft(name: name, given: min(given, .now), due: DateText.parse(line.due))
+        }
+        d.visitTitle = visitTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        d.visitDate = DateText.parse(visitDate).map { min($0, .now) }
+        d.visitSummary = visitSummary.trimmingCharacters(in: .whitespacesAndNewlines)
         return d
     }
 }

@@ -156,14 +156,11 @@ struct DogHistoryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Picker("Show", selection: $metric.animation(.snappy)) {
-                    ForEach(HistoryMetric.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Range", selection: $range.animation(.snappy)) {
-                    ForEach(HistoryRange.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                // Press and slide across to scrub through the choices.
+                GlassSegmented(options: HistoryMetric.allCases, selection: $metric, title: { $0.title })
+                    .accessibilityLabel("Show")
+                GlassSegmented(options: HistoryRange.allCases, selection: $range, title: { $0.title }, tint: .lokiSky)
+                    .accessibilityLabel("Range")
 
                 chartCard
                 statsCard

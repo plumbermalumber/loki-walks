@@ -1,13 +1,5 @@
 import SwiftUI
 
-/// Settings for the buttons at the top of Today.
-enum TodayToolbar {
-    /// Only the dog's photo shows; tap it to fan out the rest.
-    static let compactKey = "today.compactButtons"
-    /// The phone button joins that group instead of sitting on the left.
-    static let groupContactsKey = "today.groupContacts"
-}
-
 /// "Start a walk", then "Start a jog", then "Start a play session", rolling over every couple of seconds,
 /// so it's clear the button leads to all three.
 struct RotatingStartLabel: View {

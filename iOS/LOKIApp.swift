@@ -6,6 +6,7 @@ import SwiftData
 struct LOKIApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var importer = WorkoutImporter()
+    @State private var showingSplash = true
 
     init() {
         PhoneSync.shared.activate()
@@ -15,7 +16,14 @@ struct LOKIApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            ZStack {
+                RootView()
+                if showingSplash {
+                    SplashView { showingSplash = false }
+                        .transition(.identity)
+                        .zIndex(1)
+                }
+            }
                 .environment(importer)
                 // Opening an invite link joins the household.
                 .onOpenURL { url in
@@ -55,7 +63,7 @@ struct RootView: View {
     @State private var passes = PassSync.shared
     @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
     @State private var showingAIChoice = false
-    private let tabCount = 4
+    private let tabCount = 3
 
     var body: some View {
         if dogs.isEmpty {
@@ -66,18 +74,14 @@ struct RootView: View {
                     .modifier(TabPage(index: 0, selection: $tab, count: tabCount))
                     .tabItem { Label("Today", systemImage: "sun.max") }
                     .tag(0)
-                RewardsView()
-                    .modifier(TabPage(index: 1, selection: $tab, count: tabCount))
-                    .tabItem { Label("Rewards", systemImage: "medal") }
-                    .tag(1)
                 DogsView()
-                    .modifier(TabPage(index: 2, selection: $tab, count: tabCount))
+                    .modifier(TabPage(index: 1, selection: $tab, count: tabCount))
                     .tabItem { Label("Dogs", systemImage: "pawprint") }
-                    .tag(2)
+                    .tag(1)
                 VetView()
-                    .modifier(TabPage(index: 3, selection: $tab, count: tabCount))
+                    .modifier(TabPage(index: 2, selection: $tab, count: tabCount))
                     .tabItem { Label("Share", systemImage: "square.and.arrow.up") }
-                    .tag(3)
+                    .tag(2)
             }
             // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
             .modifier(MinimizeTabBarOnScroll())

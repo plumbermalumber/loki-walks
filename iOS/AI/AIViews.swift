@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// The small label on anything the AI touched, so it's never a surprise.
 struct AIBadge: View {
@@ -34,8 +35,8 @@ struct AIChoiceView: View {
                     .multilineTextAlignment(.center)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    point("doc.text.magnifyingglass", "Paste notes, fill the profile",
-                          "Paste a vet email or type a quick note. LOKI picks out the breed, meds, allergies and contacts for you to check.")
+                    point("doc.viewfinder", "Scan a vet paper, fill the profile",
+                          "Scan a visit summary or paste a vet email. LOKI picks out vaccines, meds, allergies and contacts for you to check.")
                     point("wand.and.stars", "Tidy health notes", "Fixes typos and repeats, keeps every fact and dose.")
                     point("text.bubble", "Plain-language summaries", "Charts explained in a few sentences. Great with VoiceOver.")
                     point("lock.iphone", "Stays on this iPhone",
@@ -100,111 +101,302 @@ struct AISettingsSection: View {
         } header: {
             Text("AI")
         } footer: {
-            Text("Optional. Fills a profile from pasted notes, tidies health notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
+            Text("Optional. Fills a profile from a scanned vet paper or pasted notes, tidies health notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
         }
     }
 }
 
-/// Paste notes and let the on-device AI fill in the profile, or tidy the health notes already there.
-/// Shows each suggestion with a switch, so the person picks exactly what to use.
+/// Fill in a profile from a vet paper (scanned or a photo), typed or pasted notes, or tidy the
+/// health notes already there. Everything is read on this iPhone. Each suggestion gets a switch,
+/// and nothing is saved until the person taps the big Add button.
 struct AIFillView: View {
     let current: DogDraft
-    let onUse: (DogDraft, Set<String>) -> Void
+    let dogName: String
+    /// The suggestions, the keys the person kept, and the paper photo to keep with the record (if they chose to).
+    let onUse: (DogDraft, Set<String>, Data?) -> Void
 
-    enum Mode: String, CaseIterable, Identifiable {
-        case notes, tidy
+    enum Source: String, Identifiable {
+        case scan, photo, notes, tidy
         var id: String { rawValue }
-        var title: String { self == .notes ? "Paste notes" : "Tidy health notes" }
     }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: Mode = .notes
+    @State private var source: Source?
     @State private var notes = ""
+    @State private var paperText = ""
+    @State private var pages: [UIImage] = []
+    @State private var photoItem: PhotosPickerItem?
+    @State private var scanning = false
+    @State private var readingPaper = false
     @State private var working = false
     @State private var result: DogDraft?
     @State private var chosen: Set<String> = []
     @State private var problem: String?
+    @State private var askKeep = false
+
+    private var fromPaper: Bool { source == .scan || source == .photo }
+    private var input: String { fromPaper ? paperText : notes }
+    private var truncated: Bool { input.count > LocalAI.paperLimit }
 
     var body: some View {
-        Form {
-            Section {
-                Picker("What to do", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: mode) { _, _ in result = nil; problem = nil }
-            } footer: {
-                Text(mode == .notes
-                     ? "Paste a vet email, an adoption record, or just type what you know. Nothing is saved until you tap Use."
-                     : "Fixes typos and repeats in the health notes. Every fact and dose stays the same.")
-            }
-
-            if mode == .notes {
-                Section("Your notes") {
-                    TextField("Biscuit, 4 year old beagle mix, 28 lb, allergic to chicken, Apoquel 16mg once a day. Vet: Dr. Kim, 555 0100...",
-                              text: $notes, axis: .vertical)
-                        .lineLimit(5...12)
-                    PasteButton(payloadType: String.self) { strings in
-                        if let text = strings.first { notes = text }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if source == nil {
+                    chooser
+                } else {
+                    sourceHeader
+                    if fromPaper { paperSection }
+                    if source == .notes { notesSection }
+                    if source == .tidy {
+                        Text("Fixes typos and repeats in \(dogName)'s health notes. Every fact and dose stays the same.")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-                }
-            }
-
-            Section {
-                Button {
-                    Task { await run() }
-                } label: {
-                    HStack {
-                        Label(mode == .notes ? "Read my notes" : "Tidy them up", systemImage: "sparkles")
-                        Spacer()
-                        if working { ProgressView() }
+                    if let problem {
+                        Label(problem, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(Color.lokiCoral)
                     }
+                    if let result { review(result) }
                 }
-                .disabled(working || (mode == .notes && notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-                if let problem {
-                    Text(problem).font(.footnote).foregroundStyle(Color.lokiCoral)
-                }
+                privacyNote
             }
-
-            if let result {
-                let fields = result.fields
-                Section {
-                    if fields.isEmpty {
-                        Text("Nothing to fill in from that. Try adding a little more detail.").foregroundStyle(.secondary)
-                    }
-                    ForEach(fields) { field in
-                        Toggle(isOn: binding(field.key)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(field.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text(field.value)
-                                if let before = before(field.key), !before.isEmpty, before != field.value {
-                                    Text("Replaces: \(before)").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    HStack { Text("Check these"); Spacer(); AIBadge() }
-                } footer: {
-                    Text("AI can make mistakes. Switch off anything that's wrong.")
-                }
-            }
+            .padding(20)
+            .padding(.bottom, 90)
         }
-        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .background(GlowBackground(colors: [.lokiLilac, .lokiSky, .lokiMint]))
         .navigationTitle("Fill in with AI")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Use") {
-                    if let result { onUse(result, chosen) }
-                    dismiss()
+            if source != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Start over") { withAnimation(.snappy) { reset() } }
                 }
-                .fontWeight(.bold)
-                .disabled(result == nil || chosen.isEmpty)
             }
         }
+        .safeAreaInset(edge: .bottom) { if source != nil { bigButton } }
+        .fullScreenCover(isPresented: $scanning) {
+            DocumentScanner { images in Task { await take(images) } }.ignoresSafeArea()
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            withAnimation(.snappy) { source = .photo }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let small = DogEditView.shrink(data, maxSide: 2400), let image = UIImage(data: small) {
+                    await take([image])
+                }
+            }
+        }
+        .confirmationDialog("Keep a copy of this paper?", isPresented: $askKeep, titleVisibility: .visible) {
+            Button("Keep it with the photo") { finish(keepRecord: true, keepPhoto: true) }
+            Button("Keep the notes, not the photo") { finish(keepRecord: true, keepPhoto: false) }
+            Button("Don't keep a copy") { finish(keepRecord: false, keepPhoto: false) }
+        } message: {
+            Text("It goes in \(dogName)'s Vet records, on this iPhone and in your own iCloud. You can delete it any time.")
+        }
+    }
+
+    // MARK: Step 1: pick a source
+
+    private var chooser: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What should LOKI read?").font(.title2.weight(.heavy))
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                if DocumentScanner.isAvailable {
+                    tile(.scan, "doc.viewfinder", "Scan a vet paper", "Visit summary, invoice, vaccine card")
+                }
+                tile(.photo, "photo.on.rectangle", "Choose a photo", "A picture of a vet paper")
+                tile(.notes, "keyboard", "Type or paste", "A vet email or your own notes")
+                tile(.tidy, "wand.and.stars", "Tidy health notes", "Fix typos, keep every fact")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ kind: Source, _ symbol: String, _ title: String, _ detail: String) -> some View {
+        let label = VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(Color.lokiLilac)
+            Text(title).font(.headline).foregroundStyle(.primary)
+            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+        .padding(14)
+        .glassCard(radius: 22)
+        .contentShape(Rectangle())
+
+        if kind == .photo {
+            PhotosPicker(selection: $photoItem, matching: .images) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+        } else {
+            Button {
+                withAnimation(.snappy) { source = kind }
+                if kind == .scan { scanning = true }
+            } label: { label }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+        }
+    }
+
+    private var sourceHeader: some View {
+        let (symbol, title): (String, String) = {
+            switch source {
+            case .scan: return ("doc.viewfinder", "Scan a vet paper")
+            case .photo: return ("photo.on.rectangle", "Photo of a vet paper")
+            case .notes: return ("keyboard", "Type or paste notes")
+            default: return ("wand.and.stars", "Tidy health notes")
+            }
+        }()
+        return Label(title, systemImage: symbol).font(.title3.weight(.heavy)).foregroundStyle(Color.lokiLilac)
+    }
+
+    // MARK: Step 2: the input
+
+    @ViewBuilder
+    private var paperSection: some View {
+        if readingPaper {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Reading the words on this iPhone...").font(.subheadline).foregroundStyle(.secondary)
+            }
+        } else if pages.isEmpty {
+            if source == .scan {
+                Button { scanning = true } label: { Label("Open the scanner", systemImage: "doc.viewfinder") }
+                    .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+            } else {
+                PhotosPicker(selection: $photoItem, matching: .images) { Label("Choose a photo", systemImage: "photo") }
+                    .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+            }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(pages.enumerated()), id: \.offset) { item in
+                        Image(uiImage: item.element).resizable().scaledToFill()
+                            .frame(width: 84, height: 112)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.15)))
+                    }
+                }
+            }
+            .accessibilityLabel("\(pages.count) page\(pages.count == 1 ? "" : "s")")
+            if paperText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Couldn't find any words. Try again with more light, flat paper and the whole page in view.")
+                    .font(.footnote).foregroundStyle(Color.lokiCoral)
+            } else {
+                DisclosureGroup {
+                    TextField("", text: $paperText, axis: .vertical)
+                        .font(.footnote.monospaced())
+                        .lineLimit(4...14)
+                } label: {
+                    Text("What the camera read (\(wordCount(paperText)) words). Tap to check or fix.")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .padding(14)
+                .glassCard(radius: 18)
+            }
+        }
+        if truncated { longNote }
+    }
+
+    private var notesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Biscuit, 4 year old beagle mix, 28 lb, allergic to chicken, Apoquel 16mg once a day. Vet: Dr. Kim, 555 0100...",
+                      text: $notes, axis: .vertical)
+                .lineLimit(5...12)
+                .padding(14)
+                .glassCard(radius: 18)
+            Text("To paste, touch and hold in the box, then tap Paste.").font(.caption).foregroundStyle(.secondary)
+            if truncated { longNote }
+        }
+    }
+
+    private var longNote: some View {
+        Label("That's a lot of text. LOKI reads about the first \(wordCount(String(input.prefix(LocalAI.paperLimit)))) words. Do the rest in a second go.",
+              systemImage: "scissors")
+            .font(.caption).foregroundStyle(Color.lokiPeach)
+    }
+
+    // MARK: Step 3: check the suggestions
+
+    private func review(_ draft: DogDraft) -> some View {
+        let fields = draft.fields
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Check these").font(.title3.weight(.heavy))
+                Spacer()
+                AIBadge()
+            }
+            if fields.isEmpty {
+                Text("Nothing to fill in from that. Try a clearer photo or a little more detail.").foregroundStyle(.secondary)
+            }
+            ForEach(fields) { field in
+                Toggle(isOn: binding(field.key)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(field.label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(field.value).font(.subheadline)
+                        if let before = before(field.key), !before.isEmpty, before != field.value {
+                            Text("Replaces: \(before)").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                }
+                .tint(.lokiLilac)
+                .padding(12)
+                .glassCard(radius: 16)
+            }
+            Text("AI can make mistakes. Switch off anything that's wrong. It only copies what's written and never gives medical advice.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var privacyNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Read on this iPhone, never uploaded", systemImage: "lock.shield.fill")
+                .font(.subheadline.weight(.bold)).foregroundStyle(Color.lokiMint)
+            Text("The camera reading and the AI both run on this iPhone with Apple's built-in tools. LOKI doesn't collect, see, keep or sell any of it. Only what you add is saved, on this iPhone and in your own iCloud.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 18)
+    }
+
+    // MARK: The big button
+
+    private var bigButton: some View {
+        Group {
+            if let result {
+                Button {
+                    if fromPaper && chosen.contains("visit") && !pages.isEmpty { askKeep = true } else { finish(keepRecord: chosen.contains("visit"), keepPhoto: false) }
+                } label: {
+                    Label(chosen.isEmpty ? "Pick something to add" : "Add to \(dogName.isEmpty ? "the" : "\(dogName)'s") profile", systemImage: "checkmark.circle.fill")
+                }
+                .buttonStyle(TintedButtonStyle(tint: .lokiMint))
+                .disabled(chosen.isEmpty || result.fields.isEmpty)
+            } else {
+                Button { Task { await run() } } label: {
+                    HStack(spacing: 8) {
+                        if working { ProgressView().tint(.white) } else { Image(systemName: "sparkles") }
+                        Text(working ? "Reading..." : (source == .tidy ? "Tidy them up" : "Read it"))
+                    }
+                }
+                .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+                .disabled(working || readingPaper || (source != .tidy && input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial.opacity(0.6))
+    }
+
+    // MARK: Work
+
+    private func take(_ images: [UIImage]) async {
+        withAnimation { readingPaper = true; pages = images; result = nil; problem = nil }
+        let text = await PaperReader.text(in: images)
+        withAnimation { paperText = text; readingPaper = false }
     }
 
     private func run() async {
@@ -212,19 +404,42 @@ struct AIFillView: View {
         problem = nil
         defer { working = false }
         do {
-            let draft = mode == .notes ? try await LocalAI.readNotes(notes) : try await LocalAI.tidy(current)
-            withAnimation {
+            let draft: DogDraft
+            switch source {
+            case .tidy: draft = try await LocalAI.tidy(current)
+            case .notes: draft = try await LocalAI.readNotes(String(notes.prefix(LocalAI.paperLimit)))
+            default: draft = try await LocalAI.readPaper(paperText)
+            }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
                 result = draft
                 chosen = Set(draft.fields.map(\.key))
             }
         } catch {
-            problem = (error as? LocalizedError)?.errorDescription ?? "That didn't work. Try again, or with shorter notes."
+            problem = (error as? LocalizedError)?.errorDescription ?? "That didn't work. Try again, or with less text."
         }
+    }
+
+    private func finish(keepRecord: Bool, keepPhoto: Bool) {
+        guard let result else { return }
+        var keys = chosen
+        if !keepRecord { keys.remove("visit") }
+        let photo = keepRecord && keepPhoto ? PaperReader.combine(pages) : nil
+        onUse(result, keys, photo)
+        dismiss()
+    }
+
+    private func reset() {
+        source = nil; notes = ""; paperText = ""; pages = []; photoItem = nil
+        result = nil; chosen = []; problem = nil
+    }
+
+    private func wordCount(_ text: String) -> Int {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
     }
 
     private func binding(_ key: String) -> Binding<Bool> {
         Binding(get: { chosen.contains(key) },
-                set: { on in if on { chosen.insert(key) } else { chosen.remove(key) } })
+                set: { on in withAnimation(.snappy) { if on { chosen.insert(key) } else { chosen.remove(key) } } })
     }
 
     /// What's in the profile now, to show what a suggestion would replace.
