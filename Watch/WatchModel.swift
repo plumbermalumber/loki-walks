@@ -122,6 +122,25 @@ final class WatchModel: NSObject {
         }
     }
 
+    /// Sends a mood to the iPhone, where it's saved with the rest.
+    /// Returns what to say back, like "Loki is happy. Noted, and approved."
+    @discardableResult
+    func logMood(_ mood: DogMood, dogIDs: [UUID]? = nil) -> String {
+        let dogs = dogIDs.map { ids in snapshot.dogs.filter { ids.contains($0.id) } } ?? selectedDogs
+        guard !dogs.isEmpty else { return "Add a dog on your iPhone first." }
+        let payload = MoodPayload(dogIDs: dogs.map(\.id), mood: mood, date: .now)
+        if WCSession.isSupported(), let data = try? JSONCoding.encoder.encode(payload) {
+            // Queued and delivered even if the phone is out of range right now.
+            WCSession.default.transferUserInfo([SyncKeys.mood: data])
+        }
+        UserDefaults.standard.set(mood.rawValue, forKey: "watch.lastMood")
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "watch.lastMoodAt")
+        WKInterfaceDevice.current().play(.success)
+        let line = mood.reply(dogs.map(\.name).joined(separator: " and "))
+        toast = line
+        return line
+    }
+
     // MARK: Private
 
     /// Updates the watch's own numbers right away, so it does not wait on the phone.

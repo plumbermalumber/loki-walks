@@ -181,6 +181,7 @@ struct MirrorUpdate: Codable {
 enum SyncKeys {
     static let activity = "activity"
     static let snapshot = "snapshot"
+    static let mood = "mood"
 }
 
 enum JSONCoding {

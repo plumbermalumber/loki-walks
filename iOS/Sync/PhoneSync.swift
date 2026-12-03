@@ -36,6 +36,13 @@ final class PhoneSync: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let data = userInfo[SyncKeys.mood] as? Data,
+           let mood = try? JSONCoding.decoder.decode(MoodPayload.self, from: data) {
+            Task { @MainActor in
+                DataController.shared.logMood(mood.mood, dogIDs: mood.dogIDs, date: mood.date)
+            }
+            return
+        }
         guard let data = userInfo[SyncKeys.activity] as? Data,
               let record = try? JSONCoding.decoder.decode(ActivityRecord.self, from: data) else { return }
         Task { @MainActor in

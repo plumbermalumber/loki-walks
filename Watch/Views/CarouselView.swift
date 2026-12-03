@@ -1,19 +1,33 @@
 import SwiftUI
 
-/// One activity per screen. Turn the Digital Crown to move between them.
+/// One screen per thing to do. Turn the Digital Crown to move between them. Mood is last.
+enum WatchPage: Hashable {
+    case activity(ActivityKind)
+    case mood
+
+    var color: Color {
+        switch self {
+        case .activity(let kind): return kind.color
+        case .mood: return .lokiCoral
+        }
+    }
+}
+
 struct CarouselView: View {
     @Environment(WatchModel.self) private var model
-    @State private var page: ActivityKind = .walk
+    @State private var page: WatchPage = .activity(.walk)
     @State private var showingDogs = false
 
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                // Order: Walk, Pee & Poop, Play, Jog.
+                // Order: Walk, Pee & Poop, Play, Jog, Mood.
                 ForEach([ActivityKind.walk, .bathroom, .play, .jog]) { kind in
                     ActivityPage(kind: kind)
-                        .tag(kind)
+                        .tag(WatchPage.activity(kind))
                 }
+                MoodPage()
+                    .tag(WatchPage.mood)
             }
             .tabViewStyle(.verticalPage)
             .background(GlowBackground(colors: [page.color, page.color.opacity(0.5), .clear], strength: 1.1)
@@ -28,6 +42,72 @@ struct CarouselView: View {
             }
             .sheet(isPresented: $showingDogs) { DogPickerView() }
         }
+    }
+}
+
+/// All seven moods on one small screen: a ring of little orbs around a big center button.
+/// Tap an orb to pick it (the center shows it), then tap the center to log.
+struct MoodPage: View {
+    @Environment(WatchModel.self) private var model
+    @AppStorage("watch.lastMood") private var lastRaw = DogMood.happy.rawValue
+    @State private var picked: DogMood = .happy
+    @State private var logged = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let orb = max(26, size * 0.2)
+            let radius = size / 2 - orb / 2 - 2
+            ZStack {
+                Circle()
+                    .strokeBorder(picked.color.opacity(0.25), lineWidth: 1)
+                    .frame(width: radius * 2, height: radius * 2)
+                ForEach(Array(DogMood.allCases.enumerated()), id: \.element) { index, mood in
+                    let angle = Angle.degrees(Double(index) / Double(DogMood.allCases.count) * 360 - 90)
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { picked = mood }
+                    } label: {
+                        Image(systemName: mood.symbol)
+                            .font(.system(size: orb * 0.45, weight: .semibold))
+                            .foregroundStyle(picked == mood ? Color.black.opacity(0.8) : mood.color)
+                            .frame(width: orb, height: orb)
+                            .background(Circle().fill(picked == mood ? mood.color : mood.color.opacity(0.18)))
+                            .scaleEffect(picked == mood ? 1.12 : 1)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
+                    .accessibilityLabel(mood.title)
+                    .accessibilityAddTraits(picked == mood ? .isSelected : [])
+                }
+                Button {
+                    model.logMood(picked)
+                    lastRaw = picked.rawValue
+                    logged += 1
+                } label: {
+                    VStack(spacing: 1) {
+                        Image(systemName: picked.symbol)
+                            .font(.system(size: size * 0.14, weight: .bold))
+                            .symbolEffect(.bounce, value: logged)
+                        Text(picked.title)
+                            .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Text("Log")
+                            .font(.system(size: size * 0.065, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(picked.color)
+                    .frame(width: size * 0.44, height: size * 0.44)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(picked.color.opacity(0.6), lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                .disabled(model.snapshot.dogs.isEmpty)
+                .accessibilityLabel("Log \(picked.title.lowercased()) mood")
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .sensoryFeedback(.selection, trigger: picked)
+        .onAppear { picked = DogMood(rawValue: lastRaw) ?? .happy }
     }
 }
 

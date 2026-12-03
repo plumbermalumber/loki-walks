@@ -67,3 +67,11 @@ enum DogMood: String, Codable, CaseIterable, Identifiable, AppEnum {
         .unwell: DisplayRepresentation(title: "unwell", synonyms: ["sick", "ill", "off", "not well", "under the weather", "sad"])
     ]
 }
+
+
+/// A mood logged on the watch, sent to the iPhone to be saved.
+struct MoodPayload: Codable {
+    var dogIDs: [UUID]
+    var mood: DogMood
+    var date: Date
+}

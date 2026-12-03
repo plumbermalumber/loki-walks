@@ -196,7 +196,8 @@ struct LogMoodIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         #if os(watchOS)
-        return .result(dialog: dialog("Ask Siri on your iPhone for that one."))
+        let line = WatchModel.shared.logMood(mood, dogIDs: dog.map { [$0.id] })
+        return .result(dialog: dialog(line))
         #else
         let chosen = dog.map { [$0] } ?? siriDefaultDogs()
         guard !chosen.isEmpty else {
