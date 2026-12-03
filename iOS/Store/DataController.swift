@@ -224,6 +224,7 @@ final class DataController {
             stats[dog.id.uuidString] = RewardEngine.stats(for: dog.id, goal: dog.goalMinutes, birthday: dog.birthday, records: all)
         }
         return WatchSnapshot(dogs: dogs.map(\.info), stats: stats,
-                             metric: UserDefaults.standard.bool(forKey: Units.key))
+                             metric: UserDefaults.standard.bool(forKey: Units.key),
+                             chime: ChimeSettings.load())
     }
 }

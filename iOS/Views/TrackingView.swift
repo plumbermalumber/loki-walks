@@ -15,6 +15,7 @@ struct StartTrackingView: View {
     @State private var chosen: Set<UUID> = []
     @State private var watchMessage: String?
     @State private var watchStatus = WatchLauncher.status()
+    @State private var chime = ChimeSettings.load()
 
     private let kinds: [ActivityKind] = [.walk, .jog, .play]
 
@@ -47,6 +48,8 @@ struct StartTrackingView: View {
                         }
                         .noTabSwipe()
                     }
+
+                    chimeRow
 
                     VStack(spacing: 10) {
                         Button {
@@ -104,6 +107,72 @@ struct StartTrackingView: View {
             watchStatus = WatchLauncher.status()
             if let dog = currentDog(dogs, selectedID: selectedID) { chosen = [dog.id] }
         }
+    }
+
+    /// Quick pick for the timer chime, right before starting. Remembered for next time.
+    private var chimeRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: chime.applies(to: kind) ? "bell.fill" : "bell.slash")
+                .foregroundStyle(chime.applies(to: kind) ? kind.color : Color.secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Timer chime").font(.subheadline.weight(.bold))
+                Text(chime.applies(to: kind) ? chime.summary : (chime.isOn ? "Off for \(kind.title.lowercased())s" : "Off"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+            }
+            Spacer(minLength: 8)
+            Menu {
+                Button { setChime(0) } label: { menuLabel("Off", chime.minutes == 0) }
+                ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { m in
+                    Button { setChime(m) } label: { menuLabel("\(m) minutes", chime.minutes == m) }
+                }
+                if chime.minutes > 0 {
+                    Divider()
+                    Button {
+                        chime.repeats.toggle()
+                        saveChime()
+                    } label: { menuLabel("Repeat every \(chime.minutes) min", chime.repeats) }
+                }
+            } label: {
+                Text(chime.minutes == 0 ? "Set" : "\(chime.minutes) min")
+                    .font(.subheadline.weight(.bold))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+            }
+            .glassChip()
+            NavigationLink { ChimeSettingsView() } label: {
+                Image(systemName: "slider.horizontal.3").font(.subheadline.weight(.semibold))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Chime settings")
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onAppear { chime = ChimeSettings.load() }
+    }
+
+    @ViewBuilder
+    private func menuLabel(_ title: String, _ on: Bool) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+
+    private func setChime(_ minutes: Int) {
+        chime.minutes = minutes
+        if minutes > 0 {
+            switch kind {
+            case .walk: chime.walks = true
+            case .jog: chime.jogs = true
+            default: chime.play = true
+            }
+            if !chime.sound && !chime.vibrate { chime.sound = true; chime.vibrate = true }
+        }
+        saveChime()
+    }
+
+    private func saveChime() {
+        chime.save()
+        PhoneSync.shared.pushSnapshot()
     }
 
     private func kindCard(_ k: ActivityKind) -> some View {

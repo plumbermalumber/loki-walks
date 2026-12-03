@@ -82,6 +82,7 @@ final class WatchModel: NSObject {
         do {
             workout.dogLabel = dogLabel
             workout.metric = metric
+            workout.chime = snapshot.chime ?? ChimeSettings()
             try workout.start(kind)
             WKInterfaceDevice.current().play(.start)
         } catch {

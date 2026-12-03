@@ -2,6 +2,7 @@ import Foundation
 import CoreLocation
 import HealthKit
 import Observation
+import WatchKit
 
 /// Runs one workout session at a time. Distance comes from HealthKit, with the
 /// watch's own GPS as a backup in case HealthKit reports none.
@@ -34,6 +35,12 @@ final class WorkoutManager: NSObject {
     /// Who's on this walk, for the iPhone's lock screen. Set by WatchModel before starting.
     var dogLabel = ""
     var metric = false
+    /// The timer chime, from the iPhone's settings. Set by WatchModel before starting.
+    var chime = ChimeSettings()
+    /// The last chime's words, shown on the walk screen for a few seconds.
+    private(set) var chimeText: String?
+    private var chimeTimer: Timer?
+    private var nextChime = 0
     private var lastMirrorSend = Date.distantPast
     private var builder: HKLiveWorkoutBuilder?
     private var saveToHealth = true
@@ -92,6 +99,37 @@ final class WorkoutManager: NSObject {
         session.startActivity(with: start)
         builder?.beginCollection(withStart: start) { _, _ in }
         mirrorToPhone(session)
+        startChime()
+    }
+
+    // MARK: Timer chime
+
+    /// Checks once a second while the walk runs. Pauses don't count, because elapsed time stops.
+    /// The watch's own silent mode decides whether the chime makes a sound.
+    private func startChime() {
+        chimeTimer?.invalidate()
+        chimeTimer = nil
+        guard let kind, chime.applies(to: kind) else { return }
+        let marks = chime.marks()
+        nextChime = marks.firstIndex { $0 > elapsed } ?? marks.count
+        chimeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkChime()
+        }
+    }
+
+    private func checkChime() {
+        guard let kind else { return }
+        let marks = chime.marks()
+        guard nextChime < marks.count, elapsed >= marks[nextChime] else { return }
+        let minutes = Int(marks[nextChime] / 60)
+        nextChime += 1
+        if chime.sound {
+            WKInterfaceDevice.current().play(.notification)
+        } else if chime.vibrate {
+            WKInterfaceDevice.current().play(.directionUp)
+        }
+        chimeText = ChimeSettings.line(minutes: minutes, kind: kind, dog: dogLabel)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.chimeText = nil }
     }
 
     // MARK: iPhone lock screen
@@ -128,6 +166,7 @@ final class WorkoutManager: NSObject {
                 guard let self, self.session == nil else { return }
                 self.attach(session)
                 self.startDate = session.startDate ?? Date()
+                self.startChime()
             }
         }
     }
@@ -201,6 +240,9 @@ final class WorkoutManager: NSObject {
     }
 
     private func reset() {
+        chimeTimer?.invalidate()
+        chimeTimer = nil
+        chimeText = nil
         location.stopUpdatingLocation()
         routeBuilder = nil
         heartRate = 0

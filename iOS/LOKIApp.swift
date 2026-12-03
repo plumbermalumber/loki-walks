@@ -10,6 +10,7 @@ struct LOKIApp: App {
 
     init() {
         PhoneSync.shared.activate()
+        ChimeNotifier.shared.activate()
         // A walk started on the watch shows on this iPhone's lock screen.
         WatchMirror.shared.activate()
     }

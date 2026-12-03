@@ -48,6 +48,8 @@ struct SettingsView: View {
                 card("More", "slider.horizontal.3", tint: .lokiGold) {
                     NavigationLink { NotificationSettingsView() } label: { linkRow("Notifications", "bell.badge.fill") }
                         .buttonStyle(.plain)
+                    NavigationLink { ChimeSettingsView() } label: { linkRow("Walk timer chime", "timer") }
+                        .buttonStyle(.plain)
                     NavigationLink { HouseholdView() } label: { linkRow("Household sharing", "person.2.fill") }
                         .buttonStyle(.plain)
                     NavigationLink { AppearanceView() } label: { linkRow("Appearance", "paintpalette.fill") }

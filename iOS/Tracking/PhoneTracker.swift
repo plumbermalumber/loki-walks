@@ -2,6 +2,7 @@ import Foundation
 import CoreLocation
 import Observation
 import ActivityKit
+import UserNotifications
 
 /// Tracks a walk, jog or play session with just the iPhone, for anyone without an Apple Watch.
 /// Distance comes from the phone's GPS and keeps counting with the screen off.
@@ -26,6 +27,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private var liveActivity: ActivityKit.Activity<LokiWalkAttributes>?
     private var lastLiveUpdate = Date.distantPast
     private var metric: Bool { UserDefaults.standard.bool(forKey: Units.key) }
+    private var dogNames = ""
 
     override init() {
         super.init()
@@ -52,6 +54,40 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         lastLocation = nil
         if kind.tracksDistance { startLocation() }
         startLiveActivity(kind, dogNames: dogNames)
+        self.dogNames = dogNames
+        scheduleChimes()
+    }
+
+    // MARK: Timer chime
+
+    /// The chimes are set up as quiet local notifications, so they ring even with the screen off
+    /// or LOKI closed, sound and vibrate exactly the way this iPhone is set, and show on the
+    /// Apple Watch when the iPhone is locked. Pausing holds them; resuming picks up where it left off.
+    private static let chimeIDs = (0..<40).map { "chime.\($0)" }
+
+    private func scheduleChimes() {
+        cancelChimes()
+        guard let kind, !isPaused else { return }
+        let settings = ChimeSettings.load()
+        guard settings.applies(to: kind) else { return }
+        let done = elapsed()
+        let center = UNUserNotificationCenter.current()
+        let marks = settings.marks().filter { $0 > done + 1 }.prefix(Self.chimeIDs.count)
+        for (index, mark) in marks.enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = "\(Int(mark / 60)) minutes"
+            content.body = ChimeSettings.line(minutes: Int(mark / 60), kind: kind, dog: dogNames)
+            content.sound = settings.sound ? .default : nil
+            content.threadIdentifier = "chime"
+            content.interruptionLevel = .active
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: mark - done, repeats: false)
+            center.add(UNNotificationRequest(identifier: Self.chimeIDs[index], content: content, trigger: trigger))
+        }
+    }
+
+    private func cancelChimes() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: Self.chimeIDs)
     }
 
     // MARK: Lock screen
@@ -86,11 +122,13 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
             isPaused = false
             lastLocation = nil
             if kind?.tracksDistance == true { startLocation() }
+            scheduleChimes()
         } else {
             accumulated = elapsed()
             resumedAt = nil
             isPaused = true
             manager.stopUpdatingLocation()
+            cancelChimes()
         }
     }
 
@@ -109,6 +147,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
 
     private func reset() {
         endLiveActivity()
+        cancelChimes()
+        dogNames = ""
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         kind = nil

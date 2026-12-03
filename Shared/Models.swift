@@ -161,6 +161,8 @@ struct WatchSnapshot: Codable {
     var stats: [String: DogStats]
     /// Kilometers instead of miles. Optional so older saved snapshots still load.
     var metric: Bool? = nil
+    /// The walk timer chime, set on the iPhone.
+    var chime: ChimeSettings? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }

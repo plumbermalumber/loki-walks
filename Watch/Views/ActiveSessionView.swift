@@ -84,6 +84,18 @@ struct ActiveSessionView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .overlay(alignment: .top) {
+            if let text = model.workout.chimeText {
+                Label(text, systemImage: "bell.fill")
+                    .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
         .background(GlowBackground(colors: [kind.color, .clear, .clear], strength: 1.1))
     }
 }
