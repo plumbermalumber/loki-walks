@@ -3,6 +3,8 @@ import SwiftData
 import PhotosUI
 import Vision
 import VisionKit
+import PDFKit
+import UniformTypeIdentifiers
 
 // MARK: Scanning and reading paper, all on this iPhone
 
@@ -57,6 +59,31 @@ enum PaperReader {
                 continuation.resume(returning: pages.joined(separator: "\n\n"))
             }
         }
+    }
+
+    /// Opens a PDF or a picture file. Returns page pictures (for the record) and the text.
+    /// A PDF with real text is read directly; a scanned PDF is read like a photo.
+    static func open(_ url: URL) async -> (pages: [UIImage], text: String) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true, let pdf = PDFDocument(url: url) {
+            let count = min(pdf.pageCount, 6)
+            var images: [UIImage] = []
+            var text = ""
+            for index in 0..<count {
+                guard let page = pdf.page(at: index) else { continue }
+                text += (page.string ?? "") + "\n\n"
+                let bounds = page.bounds(for: .mediaBox)
+                let scale = 1400 / max(1, bounds.width)
+                images.append(page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox))
+            }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 40 {
+                text = await Self.text(in: images)
+            }
+            return (images, text)
+        }
+        guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return ([], "") }
+        return ([image], await Self.text(in: [image]))
     }
 
     /// Stacks several pages into one picture, small enough to sync quickly.
@@ -264,6 +291,7 @@ struct VetRecordEditView: View {
                 DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                 TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...10)
             }
+            .glassRows()
             Section {
                 if let image, let ui = UIImage(data: image) {
                     Image(uiImage: ui).resizable().scaledToFit().frame(maxHeight: 220)
@@ -281,6 +309,7 @@ struct VetRecordEditView: View {
             } footer: {
                 Text("Stays on this iPhone and in your own iCloud.")
             }
+            .glassRows()
         }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))

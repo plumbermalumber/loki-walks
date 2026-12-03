@@ -18,6 +18,7 @@ struct SupportView: View {
                 .padding(.vertical, 4)
                 .listRowBackground(Color.clear)
             }
+            .glassRows()
 
             Section {
                 NavigationLink { FeedbackView(kind: .idea) } label: {
@@ -31,6 +32,7 @@ struct SupportView: View {
             } footer: {
                 Text("You see exactly what's sent before it goes, and nothing is sent unless you press Send.")
             }
+            .glassRows()
 
             Section {
                 NavigationLink { PromiseView() } label: {
@@ -44,16 +46,19 @@ struct SupportView: View {
             } footer: {
                 Text("Short version: it's yours, it stays on your devices, and we never see it, collect it or sell it.")
             }
+            .glassRows()
 
             Section {
                 NavigationLink { AboutView() } label: { Label("About LOKI", systemImage: "pawprint.circle.fill") }
                 NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape.fill") }
             }
+            .glassRows()
 
             Section {
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            .glassRows()
         }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiLilac, .lokiMint]))
@@ -165,10 +170,12 @@ struct FeedbackView: View {
                 TextField(kind == .bug ? "The walk timer froze when..." : "It would be great if...", text: $message, axis: .vertical)
                     .lineLimit(4...10)
             }
+            .glassRows()
             if kind == .bug {
                 Section("How can we see it happen? (optional)") {
                     TextField("1. Open Today  2. Tap...", text: $steps, axis: .vertical).lineLimit(2...6)
                 }
+                .glassRows()
             }
             Section {
                 PhotosPicker(selection: $photoItem, matching: .screenshots) {
@@ -181,6 +188,7 @@ struct FeedbackView: View {
             } footer: {
                 Text(includeDevice ? "Adds: \(deviceInfo). Nothing else about you or your dogs is included." : "Nothing about you or your dogs is included.")
             }
+            .glassRows()
 
             Section {
                 if FeatureFlags.supportURL(subject: subject) != nil && MFMailComposeViewController.canSendMail() {
@@ -198,6 +206,7 @@ struct FeedbackView: View {
                     .disabled(message.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .glassRows()
         }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiLilac, .lokiMint]))

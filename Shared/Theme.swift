@@ -348,7 +348,30 @@ struct GlassChip: ViewModifier {
     }
 }
 
+#if os(iOS)
+/// The background of a settings-style list row: Liquid Glass when that's on, LOKI's frosted glass otherwise.
+struct GlassRowBackground: View {
+    @AppStorage(LiquidGlass.key) private var liquid = false
+
+    var body: some View {
+        if liquid && LiquidGlass.supported {
+            if #available(iOS 26.0, *) {
+                Rectangle().fill(Color.white.opacity(0.02)).glassEffect(.regular, in: Rectangle())
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+        } else {
+            Rectangle().fill(.ultraThinMaterial)
+        }
+    }
+}
+#endif
+
 extension View {
+    #if os(iOS)
+    /// Puts every row of a list section on glass, so settings pages match the rest of LOKI.
+    func glassRows() -> some View { listRowBackground(GlassRowBackground()) }
+    #endif
     func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCard(radius: radius)) }
     func glassChip() -> some View { modifier(GlassChip()) }
     func glassOrb(tint: Color = .lokiMint) -> some View { modifier(GlassOrb(tint: tint)) }

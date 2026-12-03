@@ -11,8 +11,8 @@ enum ActivityChoice: String, AppEnum {
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Activity"
     static var caseDisplayRepresentations: [ActivityChoice: DisplayRepresentation] = [
-        .walk: "walk",
-        .jog: "jog",
+        .walk: DisplayRepresentation(title: "walk", synonyms: ["stroll", "walkies"]),
+        .jog: DisplayRepresentation(title: "jog", synonyms: ["run"]),
         .play: DisplayRepresentation(title: "play session", synonyms: ["play", "play time", "fetch"])
     ]
 
@@ -26,15 +26,22 @@ enum ActivityChoice: String, AppEnum {
 }
 
 enum BathroomChoice: String, AppEnum {
-    case pee, poop
+    case pee, poop, both
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Bathroom"
     static var caseDisplayRepresentations: [BathroomChoice: DisplayRepresentation] = [
-        .pee: "pee",
-        .poop: "poop"
+        .pee: DisplayRepresentation(title: "pee", synonyms: ["wee", "pee pee", "piddle", "tinkle"]),
+        .poop: DisplayRepresentation(title: "poop", synonyms: ["poo", "number two", "dump"]),
+        .both: DisplayRepresentation(title: "pee and poop", synonyms: ["both", "poop and pee"])
     ]
 
-    var type: BathroomType { self == .pee ? .pee : .poop }
+    var types: [BathroomType] {
+        switch self {
+        case .pee: return [.pee]
+        case .poop: return [.poop]
+        case .both: return [.pee, .poop]
+        }
+    }
 }
 
 private func dialog(_ text: String) -> IntentDialog {
@@ -131,8 +138,76 @@ struct LogBathroomIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let text = try logBathroomForSiri(type.type, dog: dog, needsDog: { $dog.needsValueError("Which dog?") })
+        var text = ""
+        for kind in type.types {
+            text = try logBathroomForSiri(kind, dog: dog, needsDog: { $dog.needsValueError("Which dog?") })
+        }
+        if type == .both { text = "Pee and poop logged. Productive outing." }
         return .result(dialog: dialog(text))
+    }
+}
+
+/// "When did Biscuit last pee?" Answers out loud, nothing to tap.
+struct LastBathroomIntent: AppIntent {
+    static var title: LocalizedStringResource = "When was the last bathroom break"
+    static var description = IntentDescription("Tells you when your dog last peed or pooped.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Type", default: .pee)
+    var type: BathroomChoice
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        #if os(watchOS)
+        return .result(dialog: dialog("Ask Siri on your iPhone for that one."))
+        #else
+        let dogs = allDogEntities()
+        guard let chosen = dog ?? siriDefaultDogs().first ?? dogs.first else {
+            return .result(dialog: dialog("Add a dog in LOKI first."))
+        }
+        let records = DataController.shared.records().filter { $0.kind == .bathroom && $0.dogIDs.contains(chosen.id) }
+        func last(_ t: BathroomType) -> String {
+            guard let date = records.filter({ $0.bathroom == t }).map(\.end).max() else { return "no \(t == .pee ? "pee" : "poop") logged yet" }
+            return "last \(t == .pee ? "peed" : "pooped") \(Format.ago(date).lowercased())"
+        }
+        let parts = type.types.map(last)
+        return .result(dialog: dialog("\(chosen.name) \(parts.joined(separator: ", and "))."))
+        #endif
+    }
+}
+
+/// "Log a walk in LOKI" after the fact. Siri asks how many minutes.
+struct LogPastActivityIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log a past walk"
+    static var description = IntentDescription("Adds a walk, jog or play session that already happened, ending now.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Activity", default: .walk)
+    var activity: ActivityChoice
+
+    @Parameter(title: "Minutes", inclusiveRange: (1, 600), requestValueDialog: "How many minutes?")
+    var minutes: Int
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        #if os(watchOS)
+        return .result(dialog: dialog("Ask Siri on your iPhone for that one."))
+        #else
+        let chosen = dog.map { [$0] } ?? siriDefaultDogs()
+        guard !chosen.isEmpty else { throw $dog.needsValueError("Which dog?") }
+        let end = Date()
+        let record = ActivityRecord(dogIDs: chosen.map(\.id), kind: activity.kind,
+                                    start: end.addingTimeInterval(-Double(minutes) * 60), end: end,
+                                    activeSeconds: Double(minutes) * 60, source: .manual)
+        _ = DataController.shared.finish(record)
+        return .result(dialog: dialog("Logged a \(minutes) minute \(activity.kind.title.lowercased()) for \(chosen.map(\.name).joined(separator: " & ")). \(Quips.done(activity.kind))"))
+        #endif
     }
 }
 
@@ -239,7 +314,12 @@ struct LokiShortcuts: AppShortcutsProvider {
                 "Start a \(\.$activity) in \(.applicationName)",
                 "Start a \(\.$activity) with \(.applicationName)",
                 "Start \(.applicationName)",
-                "\(.applicationName) start a \(\.$activity)"
+                "\(.applicationName) start a \(\.$activity)",
+                "\(.applicationName) \(\.$activity)",
+                "Go for a \(\.$activity) with \(.applicationName)",
+                "\(\.$activity) time in \(.applicationName)",
+                "Walk the dog with \(.applicationName)",
+                "Time for a walk in \(.applicationName)"
             ],
             shortTitle: "Start a walk",
             systemImageName: "figure.walk")
@@ -261,7 +341,10 @@ struct LokiShortcuts: AppShortcutsProvider {
                 "Log a \(\.$type) in \(.applicationName)",
                 "Log \(\.$type) in \(.applicationName)",
                 "\(.applicationName) log a \(\.$type)",
-                "\(.applicationName) \(\.$type)"
+                "\(.applicationName) \(\.$type)",
+                "The dog did a \(\.$type) in \(.applicationName)",
+                "Dog went \(\.$type) in \(.applicationName)",
+                "\(.applicationName) the dog \(\.$type)"
             ],
             shortTitle: "Log bathroom",
             systemImageName: "drop.fill")
@@ -282,12 +365,35 @@ struct LokiShortcuts: AppShortcutsProvider {
             shortTitle: "Pee for a dog",
             systemImageName: "drop")
         AppShortcut(
+            intent: LastBathroomIntent(),
+            phrases: [
+                "When did my dog last \(\.$type) in \(.applicationName)",
+                "When did \(\.$dog) last \(\.$type) in \(.applicationName)",
+                "Last \(\.$type) in \(.applicationName)",
+                "\(.applicationName) last \(\.$type)"
+            ],
+            shortTitle: "Last bathroom break",
+            systemImageName: "clock.arrow.circlepath")
+        AppShortcut(
+            intent: LogPastActivityIntent(),
+            phrases: [
+                "Log a \(\.$activity) in \(.applicationName)",
+                "Add a \(\.$activity) to \(.applicationName)",
+                "\(.applicationName) log a \(\.$activity)",
+                "We already went for a \(\.$activity) in \(.applicationName)"
+            ],
+            shortTitle: "Log a past walk",
+            systemImageName: "plus.circle")
+        AppShortcut(
             intent: EndActivityIntent(),
             phrases: [
                 "End the walk in \(.applicationName)",
                 "Stop the walk in \(.applicationName)",
                 "End \(.applicationName)",
-                "\(.applicationName) end walk"
+                "\(.applicationName) end walk",
+                "\(.applicationName) we're home",
+                "We're home in \(.applicationName)",
+                "Finish the walk in \(.applicationName)"
             ],
             shortTitle: "End walk",
             systemImageName: "stop.fill")

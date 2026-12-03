@@ -42,6 +42,7 @@ struct RewardsView: View {
                 }
             }
             .navigationTitle(dog.map { "\($0.name)'s rewards" } ?? "Rewards")
+            .toolbar(.visible, for: .navigationBar)
             // Leaving the tab closes any open badge bubble so it can't float over another page.
             .onDisappear { detail = nil }
             // Earned badges give a little hop each time the page opens.

@@ -18,6 +18,7 @@ struct SettingsView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
+            .glassRows()
 
             Section {
                 TextField("Your name (optional)", text: $walkerName)
@@ -26,6 +27,7 @@ struct SettingsView: View {
             } footer: {
                 Text("Shown on walks you log, so it's clear who took the dog out.")
             }
+            .glassRows()
 
             Section {
                 NavigationLink { NotificationSettingsView() } label: {
@@ -44,6 +46,7 @@ struct SettingsView: View {
                     Label("About LOKI", systemImage: "pawprint.circle.fill")
                 }
             }
+            .glassRows()
 
             Section {
                 HStack {
@@ -57,18 +60,21 @@ struct SettingsView: View {
             } footer: {
                 Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
             }
+            .glassRows()
 
             Section {
                 NavigationLink { SupportView() } label: {
                     Label("Help, feedback and privacy", systemImage: "questionmark.bubble.fill")
                 }
             }
+            .glassRows()
 
             AISettingsSection()
 
             Section("About exercise goals") {
                 Text(Disclaimers.exercise).font(.footnote).foregroundStyle(.secondary)
             }
+            .glassRows()
 
             Section("Privacy") {
                 Label("Your data stays on your devices and in your own private iCloud. If you share with your household, it's encrypted first, so we can't read it.", systemImage: "lock.fill")
@@ -77,16 +83,20 @@ struct SettingsView: View {
                 Label("AI helpers are off unless you turn them on. When on, they run only on this iPhone. Nothing is uploaded.", systemImage: "sparkles")
                 Label("Location is only used during a walk to measure distance.", systemImage: "location.fill")
             }
+            .glassRows()
             .font(.subheadline)
 
             Section {
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") alpha")
                     .foregroundStyle(.secondary)
             }
+            .glassRows()
         }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
         .navigationTitle("Settings")
+        // The main pages hide their top bar; Settings needs its own, with the back button.
+        .toolbar(.visible, for: .navigationBar)
         .onChange(of: metric) { _, _ in PhoneSync.shared.pushSnapshot() }
         .onAppear { watchStatus = WatchLauncher.status() }
     }
@@ -135,6 +145,7 @@ struct NotificationSettingsView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
                 }
+                .glassRows()
             }
             Section {
                 ForEach([Reminders.Kind.daily, .goal, .streak, .idle, .weekly]) { kind in
@@ -149,6 +160,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text("Walks")
             }
+            .glassRows()
             Section {
                 ForEach([Reminders.Kind.vaccines, .birthdays]) { kind in toggle(kind) }
             } header: {
@@ -156,6 +168,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text("Never before 8 AM or after 9 PM. Turn off any you don't want.")
             }
+            .glassRows()
         }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiButter, .lokiMint, .lokiSky]))
@@ -373,6 +386,7 @@ struct AccessibilitySettingsView: View {
             } header: {
                 Text("In LOKI")
             }
+            .glassRows()
             Section {
                 Label("Text size follows your iPhone's text size", systemImage: "textformat.size")
                 Label("VoiceOver reads every button, badge and chart", systemImage: "speaker.wave.2")
@@ -387,6 +401,7 @@ struct AccessibilitySettingsView: View {
             } footer: {
                 Text("Missing something you need? We want LOKI to work for everyone.")
             }
+            .glassRows()
             .font(.subheadline)
         }
         .scrollContentBackground(.hidden)

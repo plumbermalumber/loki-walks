@@ -173,24 +173,25 @@ struct DogsView: View {
 
 /// The dog's photo as a tall rounded rectangle, for the Dogs tab cards.
 struct DogPortrait: View {
-    let dog: Dog
+    let dog: Dog?
     var width: CGFloat = 104
+    var photoData: Data? = nil
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: width * 0.21, style: .continuous)
         ZStack {
-            if let data = dog.photo, let image = UIImage(data: data) {
+            if let data = photoData ?? dog?.photo, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 LinearGradient(colors: [Color.lokiGold.opacity(0.35), Color.lokiPeach.opacity(0.2)], startPoint: .top, endPoint: .bottom)
-                Text(String(dog.name.prefix(1)).uppercased())
+                Text(String((dog?.name ?? "?").prefix(1)).uppercased())
                     .font(.system(size: width * 0.42, weight: .heavy))
             }
         }
         .frame(width: width, height: width * 4 / 3)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: 2))
-        .accessibilityLabel("\(dog.name)'s photo")
+        .accessibilityLabel("\(dog?.name ?? "Your dog")'s photo")
     }
 }
 
@@ -454,6 +455,7 @@ struct DogEditView: View {
         .background(GlowBackground(colors: [.lokiGold, .lokiMint, .lokiSky]))
         .navigationTitle(dog == nil ? "New dog" : name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             if dog == nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -524,7 +526,7 @@ struct DogEditView: View {
     private var photoHeader: some View {
         VStack(spacing: 12) {
             DogPhotoStage(id: dog?.id ?? Self.draftID, photo: photoData, size: 150,
-                          fallback: AnyView(DogAvatar(dog: dog, size: 120, photoData: photoData)
+                          fallback: AnyView(DogPortrait(dog: dog, width: 128, photoData: photoData)
                             .shadow(color: Color.lokiGold.opacity(0.4), radius: 16)))
                 // A camera-shutter blink when the hopping starts or stops.
                 .scaleEffect(photoFlash ? 0.9 : 1)
@@ -542,7 +544,7 @@ struct DogEditView: View {
                 .accessibilityAction(named: "Crop photo") {
                     if let data = photoData, let image = UIImage(data: data) { cropTarget = CropTarget(image: image) }
                 }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     chip(photoData == nil ? "Add photo" : "Change photo", symbol: "camera.fill")
                 }
@@ -579,8 +581,8 @@ struct DogEditView: View {
                 }
             }
         } label: {
-            chip(animatePhoto ? "Stop the hopping" : "Let \(dogName) hop",
-                 symbol: animatePhoto ? "pause.fill" : "figure.run", tint: animatePhoto ? .secondary : .lokiGold)
+            chip(animatePhoto ? "Hold still" : "Let \(dogName) hop",
+                 symbol: animatePhoto ? "pause.fill" : "figure.run", tint: .lokiGold)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.6), trigger: animatePhoto)
@@ -588,13 +590,19 @@ struct DogEditView: View {
     }
 
     private func chip(_ title: String, symbol: String, tint: Color = .primary) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(tint)
-            .contentTransition(.symbolEffect(.replace))
-            .lineLimit(1)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .glassChip()
+        // Never cut off: full words if they fit, otherwise just the icon (the words stay for VoiceOver).
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: symbol)
+                .fixedSize()
+                .padding(.horizontal, 14).padding(.vertical, 9)
+            Image(systemName: symbol)
+                .frame(width: 38, height: 38)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(tint)
+        .contentTransition(.symbolEffect(.replace))
+        .glassChip()
+        .accessibilityLabel(title)
     }
 
     // MARK: Folding cards
@@ -974,12 +982,17 @@ struct DogEditView: View {
             let duplicate = existing.contains {
                 $0.name.lowercased() == shot.name.lowercased() && Calendar.current.isDate($0.given, inSameDayAs: shot.given)
             }
-            if !duplicate { context.insert(Vaccine(dogID: target.id, name: shot.name, given: shot.given, due: shot.due)) }
+            guard !duplicate else { continue }
+            // No next date on the paper or in the notes: use the usual one from the guidelines.
+            let hadBefore = existing.contains { $0.name.lowercased() == shot.name.lowercased() && $0.given < shot.given }
+            let due = shot.due ?? VaccineCatalog.suggestedDue(name: shot.name, given: shot.given, hadBefore: hadBefore, birthday: target.birthday)
+            context.insert(Vaccine(dogID: target.id, name: shot.name, given: shot.given, due: due,
+                                   note: shot.due == nil && due != nil ? "Next date suggested from AAHA guidelines" : ""))
         }
         if let record {
             context.insert(VetRecord(dogID: target.id, date: record.visitDate ?? .now,
                                      title: record.visitTitle.isEmpty ? "Vet visit" : record.visitTitle,
-                                     notes: record.visitSummary, image: photo, readByAI: true))
+                                     notes: record.recordNotes, image: photo, readByAI: true))
         }
         DataController.shared.save()
         if !vaccines.isEmpty { Reminders.rescheduleVaccines() }
@@ -1087,6 +1100,13 @@ struct VaccineEditView: View {
     @State private var hasDue = true
     @State private var due = Calendar.current.date(byAdding: .year, value: 1, to: .now) ?? .now
     @State private var note = ""
+    @State private var dueTouched = false
+    @Query private var allVaccines: [Vaccine]
+
+    private var suggestion: Date? {
+        let had = allVaccines.contains { $0.dogID == dog.id && $0.name.lowercased() == name.lowercased() && $0.given < given }
+        return VaccineCatalog.suggestedDue(name: name, given: given, hadBefore: had, birthday: dog.birthday)
+    }
 
     var body: some View {
         Form {
@@ -1103,13 +1123,17 @@ struct VaccineEditView: View {
                 DatePicker("Given", selection: $given, in: ...Date.now, displayedComponents: .date)
                 Toggle("Next one due", isOn: $hasDue.animation())
                 if hasDue {
-                    DatePicker("Due", selection: $due, displayedComponents: .date)
+                    DatePicker("Due", selection: Binding(get: { due }, set: { due = $0; dueTouched = true }), displayedComponents: .date)
                 }
                 TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...3)
             } footer: {
-                Text("LOKI reminds you a week before the due date.")
+                Text(suggestion != nil && !dueTouched
+                     ? "LOKI reminds you a week before the due date. \(VaccineCatalog.dueNote)"
+                     : "LOKI reminds you a week before the due date.")
             }
         }
+        .onChange(of: name) { _, _ in applySuggestion() }
+        .onChange(of: given) { _, _ in applySuggestion() }
         .scrollContentBackground(.hidden)
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
         .navigationTitle("Add vaccine")
@@ -1120,6 +1144,12 @@ struct VaccineEditView: View {
                 Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+    }
+
+    /// Fills in the usual next date for the vaccine picked, unless the person already set one.
+    private func applySuggestion() {
+        guard !dueTouched, let suggestion else { return }
+        withAnimation { hasDue = true; due = suggestion }
     }
 
     private func save() {
@@ -1137,6 +1167,31 @@ struct VaccineEditView: View {
 /// Common dog vaccines, based on the AAHA Canine Vaccination Guidelines (2022, updated 2024).
 /// Search as you type; anything not listed can be added as typed.
 enum VaccineCatalog {
+    /// When the next dose is usually due, from the AAHA 2022 Canine Vaccination Guidelines.
+    /// Puppies under 16 weeks get boosters every 3 to 4 weeks. For adults: rabies and DHPP are
+    /// boosted 1 year after the first dose, then every 3 years. Leptospirosis, Bordetella,
+    /// canine influenza and Lyme are yearly. Local law can require a yearly rabies shot, and the
+    /// vet always has the final say, so this is only a suggestion the person can change.
+    static func suggestedDue(name: String, given: Date, hadBefore: Bool, birthday: Date?) -> Date? {
+        let n = name.lowercased()
+        let cal = Calendar.current
+        if let birthday, let weeks = cal.dateComponents([.weekOfYear], from: birthday, to: given).weekOfYear, weeks < 16,
+           !n.contains("rabies") {
+            return cal.date(byAdding: .weekOfYear, value: 3, to: given)
+        }
+        let threeYear = ["rabies", "dhpp", "dapp", "da2pp", "distemper", "parvo", "adenovirus", "hepatitis"]
+        let yearly = ["lepto", "bordetella", "kennel", "influenza", "flu", "lyme", "parainfluenza"]
+        if threeYear.contains(where: { n.contains($0) }) {
+            return cal.date(byAdding: .year, value: hadBefore ? 3 : 1, to: given)
+        }
+        if yearly.contains(where: { n.contains($0) }) {
+            return cal.date(byAdding: .year, value: 1, to: given)
+        }
+        return nil
+    }
+
+    static let dueNote = "Suggested from the AAHA vaccine guidelines. Your vet or local law may set a different date."
+
     /// Recommended for all dogs.
     static let core = [
         "DHPP (distemper, adenovirus, parvovirus, parainfluenza)",

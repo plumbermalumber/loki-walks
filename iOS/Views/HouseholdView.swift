@@ -19,6 +19,7 @@ struct HouseholdView: View {
                     Text("Sharing isn't switched on in this version of LOKI yet.")
                         .foregroundStyle(.secondary)
                 }
+                .glassRows()
             } else if let invite = sync.inviteURL {
                 sharingSection(invite)
             } else {
@@ -27,9 +28,11 @@ struct HouseholdView: View {
 
             if let problem = sync.problem {
                 Section { Text(problem).font(.footnote).foregroundStyle(Color.lokiCoral) }
+                .glassRows()
             }
             if let problem = PassSync.shared.problem {
                 Section { Text(problem).font(.footnote).foregroundStyle(Color.lokiCoral) }
+                .glassRows()
             }
 
             Section {
@@ -40,6 +43,7 @@ struct HouseholdView: View {
             } header: {
                 Text("How sharing stays private")
             }
+            .glassRows()
             .font(.subheadline)
         }
         .scrollContentBackground(.hidden)
@@ -84,6 +88,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Your partner, family or dog walker can track walks and see everything, from their own iPhone and watch.")
             }
+            .glassRows()
             Section {
                 if nearby.mode == .looking {
                     if nearby.found.isEmpty {
@@ -115,6 +120,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Stand next to the person who shares. Fill in your name above first so they know it's you.")
             }
+            .glassRows()
             Section {
                 // One tap if the link was copied from a text or email.
                 PasteButton(payloadType: String.self) { strings in
@@ -146,6 +152,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Easiest: scan their QR code with your iPhone Camera, or tap the link they sent you. Either one opens LOKI and joins.")
             }
+            .glassRows()
         }
     }
 
@@ -170,6 +177,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Hold your iPhones close. They tap Join a phone nearby in their LOKI, then you tap Allow. Nothing is sent until you do.")
             }
+            .glassRows()
             Section {
                 // Easiest in person: they point their iPhone camera here and tap "Open in LOKI".
                 if let code = QRCode.image(for: invite.absoluteString) {
@@ -206,6 +214,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Anyone with this code or link can join, so only share it with people you trust.")
             }
+            .glassRows()
             Section {
                 if sync.members.isEmpty {
                     Text("Just you so far.").foregroundStyle(.secondary)
@@ -230,6 +239,7 @@ struct HouseholdView: View {
                      ? "Removing someone stops their updates right away and old invites stop working. Anything already on their phone stays there, since it's their copy."
                      : "Only the person who started sharing can remove people. You can leave anytime with Stop sharing.")
             }
+            .glassRows()
             Section {
                 // Already sharing, but a sitter pass is coming: still joinable from here.
                 if nearby.mode == .looking {
@@ -248,6 +258,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("If someone's lending you their dog, stand next to them and tap this.")
             }
+            .glassRows()
             Section {
                 HStack {
                     Text("Last synced")
@@ -264,6 +275,7 @@ struct HouseholdView: View {
             } footer: {
                 Text("Stop sharing takes this iPhone out of the household. Your dogs and history stay here; you just stop getting their updates, and they stop getting yours.")
             }
+            .glassRows()
         }
     }
 }

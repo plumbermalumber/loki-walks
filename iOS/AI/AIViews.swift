@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// The small label on anything the AI touched, so it's never a surprise.
 struct AIBadge: View {
@@ -103,6 +104,7 @@ struct AISettingsSection: View {
         } footer: {
             Text("Optional. Fills a profile from a scanned vet paper or pasted notes, tidies health notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
         }
+        .glassRows()
     }
 }
 
@@ -116,7 +118,7 @@ struct AIFillView: View {
     let onUse: (DogDraft, Set<String>, Data?) -> Void
 
     enum Source: String, Identifiable {
-        case scan, photo, notes, tidy
+        case scan, photo, file, notes, tidy
         var id: String { rawValue }
     }
 
@@ -133,8 +135,9 @@ struct AIFillView: View {
     @State private var chosen: Set<String> = []
     @State private var problem: String?
     @State private var askKeep = false
+    @State private var importing = false
 
-    private var fromPaper: Bool { source == .scan || source == .photo }
+    private var fromPaper: Bool { source == .scan || source == .photo || source == .file }
     private var input: String { fromPaper ? paperText : notes }
     private var truncated: Bool { input.count > LocalAI.paperLimit }
 
@@ -188,6 +191,19 @@ struct AIFillView: View {
                 }
             }
         }
+        // Files you pick are opened for this one read only. LOKI can't see anything else in Files.
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { outcome in
+            guard case .success(let url) = outcome else { return }
+            Task {
+                withAnimation { readingPaper = true; result_reset() }
+                let opened = await PaperReader.open(url)
+                withAnimation {
+                    pages = opened.pages
+                    paperText = opened.text
+                    readingPaper = false
+                }
+            }
+        }
         .confirmationDialog("Keep a copy of this paper?", isPresented: $askKeep, titleVisibility: .visible) {
             Button("Keep it with the photo") { finish(keepRecord: true, keepPhoto: true) }
             Button("Keep the notes, not the photo") { finish(keepRecord: true, keepPhoto: false) }
@@ -207,6 +223,7 @@ struct AIFillView: View {
                     tile(.scan, "doc.viewfinder", "Scan a vet paper", "Visit summary, invoice, vaccine card")
                 }
                 tile(.photo, "photo.on.rectangle", "Choose a photo", "A picture of a vet paper")
+                tile(.file, "doc.richtext", "Open a PDF", "A visit summary, lab results or invoice from email or Files")
                 tile(.notes, "keyboard", "Type or paste", "A vet email or your own notes")
                 tile(.tidy, "wand.and.stars", "Tidy health notes", "Fix typos, keep every fact")
             }
@@ -234,6 +251,7 @@ struct AIFillView: View {
             Button {
                 withAnimation(.snappy) { source = kind }
                 if kind == .scan { scanning = true }
+                if kind == .file { importing = true }
             } label: { label }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
@@ -245,6 +263,7 @@ struct AIFillView: View {
             switch source {
             case .scan: return ("doc.viewfinder", "Scan a vet paper")
             case .photo: return ("photo.on.rectangle", "Photo of a vet paper")
+            case .file: return ("doc.richtext", "A vet PDF or file")
             case .notes: return ("keyboard", "Type or paste notes")
             default: return ("wand.and.stars", "Tidy health notes")
             }
@@ -264,6 +283,9 @@ struct AIFillView: View {
         } else if pages.isEmpty {
             if source == .scan {
                 Button { scanning = true } label: { Label("Open the scanner", systemImage: "doc.viewfinder") }
+                    .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+            } else if source == .file {
+                Button { importing = true } label: { Label("Choose a PDF or file", systemImage: "doc.richtext") }
                     .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
             } else {
                 PhotosPicker(selection: $photoItem, matching: .images) { Label("Choose a photo", systemImage: "photo") }
@@ -290,7 +312,7 @@ struct AIFillView: View {
                         .font(.footnote.monospaced())
                         .lineLimit(4...14)
                 } label: {
-                    Text("What the camera read (\(wordCount(paperText)) words). Tap to check or fix.")
+                    Text("What LOKI read (\(wordCount(paperText)) words). Tap to check or fix.")
                         .font(.subheadline.weight(.semibold))
                 }
                 .padding(14)
@@ -427,6 +449,8 @@ struct AIFillView: View {
         onUse(result, keys, photo)
         dismiss()
     }
+
+    private func result_reset() { result = nil; problem = nil }
 
     private func reset() {
         source = nil; notes = ""; paperText = ""; pages = []; photoItem = nil

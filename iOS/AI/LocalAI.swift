@@ -187,6 +187,23 @@ struct DogDraft: Equatable {
     var visitTitle = ""
     var visitDate: Date?
     var visitSummary = ""
+    /// Results the paper itself marks as high, low or abnormal, copied word for word.
+    var flagged: [String] = []
+    /// Questions the person might ask their vet. Written by the AI, clearly labeled, never advice.
+    var vetQuestions: [String] = []
+
+    /// The note saved with the vet record: the summary, anything the paper flagged, and the questions.
+    var recordNotes: String {
+        var parts = [visitSummary]
+        if !flagged.isEmpty {
+            parts.append("Marked high, low or abnormal on the paper:\n" + flagged.map { "• \($0)" }.joined(separator: "\n"))
+        }
+        if !vetQuestions.isEmpty {
+            parts.append("Questions you might ask your vet (written by on-device AI, not medical advice):\n"
+                         + vetQuestions.map { "• \($0)" }.joined(separator: "\n"))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
 
     struct VaccineDraft: Equatable {
         var name: String
@@ -233,12 +250,14 @@ struct DogDraft: Equatable {
         add("backupName", "Backup person", backupName)
         add("backupPhone", "Backup phone", backupPhone)
         for (index, shot) in vaccines.enumerated() {
-            let due = shot.due.map { ", due \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+            let suggested = shot.due == nil ? VaccineCatalog.suggestedDue(name: shot.name, given: shot.given, hadBefore: false, birthday: nil) : nil
+            let due = shot.due.map { ", next due \($0.formatted(date: .abbreviated, time: .omitted))" }
+                ?? suggested.map { ", next due about \($0.formatted(date: .abbreviated, time: .omitted)) (usual timing)" } ?? ""
             add("vaccine.\(index)", "Vaccine", "\(shot.name): given \(shot.given.formatted(date: .abbreviated, time: .omitted))\(due)")
         }
         if !visitSummary.isEmpty || !visitTitle.isEmpty {
             let when = visitDate.map { " (\($0.formatted(date: .abbreviated, time: .omitted)))" } ?? ""
-            add("visit", "Vet record", "\(visitTitle.isEmpty ? "Vet visit" : visitTitle)\(when)\n\(visitSummary)")
+            add("visit", "Vet record", "\(visitTitle.isEmpty ? "Vet visit" : visitTitle)\(when)\n\(recordNotes)")
         }
         return out
     }
@@ -332,6 +351,10 @@ struct PaperFields {
     var visitDate: String
     @Guide(description: "Two or three plain sentences on what was done, using only the paper's words")
     var visitSummary: String
+    @Guide(description: "Test results the paper itself marks as high, low or abnormal (for example with H, L or an asterisk), copied exactly with value and unit. Empty if none are marked")
+    var flagged: [String]
+    @Guide(description: "Up to three short, neutral questions the owner could ask the vet about what is on the paper. Questions only, never advice or a diagnosis. Empty if the paper is just an invoice or vaccine card")
+    var vetQuestions: [String]
 
     var draft: DogDraft {
         var d = profile.draft
@@ -346,6 +369,8 @@ struct PaperFields {
         d.visitTitle = visitTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         d.visitDate = DateText.parse(visitDate).map { min($0, .now) }
         d.visitSummary = visitSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        d.flagged = flagged.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        d.vetQuestions = Array(vetQuestions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(3))
         return d
     }
 }
