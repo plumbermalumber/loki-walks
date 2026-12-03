@@ -235,49 +235,56 @@ struct TodayView: View {
 
     private func heroCard(_ dog: Dog) -> some View {
         let today = RewardEngine.minutes(on: .now, in: dogRecords)
+        let goal = max(1, dog.goalMinutes)
         let byKind = Dictionary(grouping: todayActivities.filter { $0.kind.isTimed }, by: \.kind)
             .mapValues { $0.reduce(0.0) { $0 + $1.activeSeconds } / 60 }
-        let total = max(1, byKind.values.reduce(0, +))
+        let done = today >= goal
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(today)").font(.system(size: 56, weight: .heavy)).contentTransition(.numericText())
-                Text("/ \(dog.goalMinutes) min active").font(.headline).foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            Text(Quips.progress(minutes: today, goal: dog.goalMinutes))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.lokiMint)
-            GeometryReader { geo in
-                HStack(spacing: 3) {
+        return HStack(alignment: .center, spacing: 18) {
+            ActivityRing(byKind: byKind, goal: Double(goal), minutes: today, done: done)
+                .frame(width: 128, height: 128)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: done ? "trophy.fill" : "pawprint.fill").accessibilityHidden(true)
+                    Text(done ? "Goal hit" : "Active today")
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(done ? Color.lokiGold : Color.lokiMint)
+
+                Text(Quips.progress(minutes: today, goal: goal))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach([ActivityKind.walk, .jog, .play], id: \.self) { kind in
-                        let minutes = byKind[kind] ?? 0
-                        if minutes > 0 {
-                            Capsule().fill(kind.color)
-                                .frame(width: max(6, geo.size.width * minutes / total))
-                        }
+                        activityRow(kind, Int((byKind[kind] ?? 0).rounded()))
                     }
-                    if byKind.isEmpty { Capsule().fill(.white.opacity(0.1)) }
                 }
             }
-            .frame(height: 12)
-            .accessibilityHidden(true)
-            HStack {
-                ForEach([ActivityKind.walk, .jog, .play], id: \.self) { kind in
-                    legend(kind.title, "\(Int((byKind[kind] ?? 0).rounded()))m", kind.color)
-                }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)
         .glassCard(radius: 28)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(today) of \(goal) active minutes today")
     }
 
-    private func legend(_ title: String, _ value: String, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption.weight(.bold)).foregroundStyle(color)
-            Text(value).font(.subheadline.weight(.bold))
+    private func activityRow(_ kind: ActivityKind, _ minutes: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: kind.symbol)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(minutes > 0 ? Color.black.opacity(0.75) : kind.color)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(minutes > 0 ? kind.color : kind.color.opacity(0.15)))
+            Text(kind.title).font(.subheadline.weight(.semibold))
+            Spacer(minLength: 4)
+            Text("\(minutes)m")
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(minutes > 0 ? Color.primary : Color.secondary)
+                .contentTransition(.numericText())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     /// The last 7 days: stacked by walk, jog and play, with the goal line.
@@ -834,5 +841,63 @@ private struct SwipeToDelete: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             withAnimation(.snappy) { action() }
         }
+    }
+}
+
+
+/// The day's active minutes as one ring: walk, jog and play laid end to end in their own colors,
+/// filling toward the goal. The number sits in the middle. A gold glow and a little trophy when the goal is hit.
+private struct ActivityRing: View {
+    let byKind: [ActivityKind: Double]
+    let goal: Double
+    let minutes: Int
+    let done: Bool
+    @State private var grown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var segments: [(kind: ActivityKind, start: Double, end: Double)] {
+        var out: [(kind: ActivityKind, start: Double, end: Double)] = []
+        var at = 0.0
+        for kind in [ActivityKind.walk, .jog, .play] {
+            let value = (byKind[kind] ?? 0) / goal
+            guard value > 0, at < 1 else { continue }
+            let end = min(1, at + value)
+            out.append((kind, at, end))
+            at = end
+        }
+        return out
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.08), lineWidth: 14)
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in
+                Circle()
+                    .trim(from: grown ? seg.start : 0, to: grown ? seg.end : 0)
+                    .stroke(seg.kind.color, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            if done {
+                Circle().stroke(Color.lokiGold.opacity(0.35), lineWidth: 2).padding(-10)
+                    .shadow(color: .lokiGold.opacity(0.6), radius: 8)
+            }
+            VStack(spacing: -2) {
+                Text("\(minutes)")
+                    .font(.system(size: 42, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText())
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text("of \(Int(goal)) min")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 18)
+        }
+        .onAppear {
+            if reduceMotion { grown = true } else {
+                withAnimation(.spring(response: 0.9, dampingFraction: 0.8).delay(0.15)) { grown = true }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

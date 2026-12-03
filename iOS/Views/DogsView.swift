@@ -282,7 +282,8 @@ struct DogEditView: View {
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
 
     // Page layout
-    @AppStorage("profile.open") private var openRaw = "about"
+    /// Every card starts folded each time the profile opens.
+    @State private var openRaw = ""
     @AppStorage(DogArt.animateKey) private var animatePhoto = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var atTop = true

@@ -38,7 +38,7 @@ struct AIChoiceView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     point("doc.viewfinder", "Scan a vet paper, fill the profile",
                           "Scan a visit summary or paste a vet email. LOKI picks out vaccines, meds, allergies and contacts for you to check.")
-                    point("wand.and.stars", "Tidy health notes", "Fixes typos and repeats, keeps every fact and dose.")
+                    point("sparkles", "Ask LOKI", "Say it your way, like \"rabies shot May 2\". LOKI fills in the right spots for you to check.")
                     point("text.bubble", "Plain-language summaries", "Charts explained in a few sentences. Great with VoiceOver.")
                     point("lock.iphone", "Stays on this iPhone",
                           "Runs on Apple Intelligence on this iPhone. Nothing is uploaded, and nothing is saved until you tap Use.")
@@ -102,7 +102,7 @@ struct AISettingsSection: View {
         } header: {
             Text("AI")
         } footer: {
-            Text("Optional. Fills a profile from a scanned vet paper or pasted notes, tidies health notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
+            Text("Optional. Fills a profile from a scanned vet paper or pasted notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
         }
         .glassRows()
     }
@@ -224,8 +224,7 @@ struct AIFillView: View {
                 }
                 tile(.photo, "photo.on.rectangle", "Choose a photo", "A picture of a vet paper")
                 tile(.file, "doc.richtext", "Open a PDF", "A visit summary, lab results or invoice from email or Files")
-                tile(.notes, "keyboard", "Type or paste", "A vet email or your own notes")
-                tile(.tidy, "wand.and.stars", "Tidy health notes", "Fix typos, keep every fact")
+                tile(.notes, "sparkles", "Ask LOKI", "Tell it in your own words, or paste a vet email")
             }
         }
     }
@@ -264,7 +263,7 @@ struct AIFillView: View {
             case .scan: return ("doc.viewfinder", "Scan a vet paper")
             case .photo: return ("photo.on.rectangle", "Photo of a vet paper")
             case .file: return ("doc.richtext", "A vet PDF or file")
-            case .notes: return ("keyboard", "Type or paste notes")
+            case .notes: return ("sparkles", "Ask LOKI")
             default: return ("wand.and.stars", "Tidy health notes")
             }
         }()
