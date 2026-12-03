@@ -125,6 +125,40 @@ struct StartActivityIntent: AppIntent {
     }
 }
 
+/// "Jog with Biscuit in LOKI"
+struct StartJogIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start a jog with a dog"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        var intent = StartActivityIntent()
+        intent.activity = .jog
+        intent.dog = dog
+        return try await intent.perform()
+    }
+}
+
+/// "Play with Biscuit in LOKI"
+struct StartPlayIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start play time with a dog"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Dog")
+    var dog: DogEntity?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        var intent = StartActivityIntent()
+        intent.activity = .play
+        intent.dog = dog
+        return try await intent.perform()
+    }
+}
+
 struct LogBathroomIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a bathroom break"
     static var description = IntentDescription("Logs a pee or poop with the current time. Works in the middle of a walk too.")
@@ -327,12 +361,36 @@ struct LokiShortcuts: AppShortcutsProvider {
             intent: StartActivityIntent(),
             phrases: [
                 "Walk \(\.$dog) with \(.applicationName)",
+                "Walk \(\.$dog) in \(.applicationName)",
+                "\(.applicationName) walk with \(\.$dog)",
+                "Start a \(.applicationName) walk with \(\.$dog)",
+                "Take \(\.$dog) out with \(.applicationName)",
                 "Take \(\.$dog) for a walk with \(.applicationName)",
                 "Start a walk with \(\.$dog) in \(.applicationName)",
                 "\(.applicationName) walk \(\.$dog)"
             ],
             shortTitle: "Walk a dog",
             systemImageName: "pawprint.fill")
+        AppShortcut(
+            intent: StartJogIntent(),
+            phrases: [
+                "Jog with \(\.$dog) in \(.applicationName)",
+                "Take \(\.$dog) for a jog with \(.applicationName)",
+                "Take \(\.$dog) for a run with \(.applicationName)",
+                "\(.applicationName) jog with \(\.$dog)"
+            ],
+            shortTitle: "Jog with a dog",
+            systemImageName: "figure.run")
+        AppShortcut(
+            intent: StartPlayIntent(),
+            phrases: [
+                "Play with \(\.$dog) in \(.applicationName)",
+                "Start play time with \(\.$dog) in \(.applicationName)",
+                "\(.applicationName) play with \(\.$dog)",
+                "Fetch with \(\.$dog) in \(.applicationName)"
+            ],
+            shortTitle: "Play with a dog",
+            systemImageName: "tennisball.fill")
         AppShortcut(
             intent: LogBathroomIntent(),
             phrases: [
@@ -352,7 +410,12 @@ struct LokiShortcuts: AppShortcutsProvider {
             intent: LogPoopIntent(),
             phrases: [
                 "Log a poop for \(\.$dog) in \(.applicationName)",
-                "\(.applicationName) poop for \(\.$dog)"
+                "\(.applicationName) poop for \(\.$dog)",
+                "Log a \(.applicationName) poop for \(\.$dog)",
+                "\(\.$dog) pooped in \(.applicationName)",
+                "\(\.$dog) did a poop in \(.applicationName)",
+                "\(.applicationName) \(\.$dog) pooped",
+                "\(.applicationName) \(\.$dog) poop"
             ],
             shortTitle: "Poop for a dog",
             systemImageName: "drop.circle")
@@ -360,7 +423,12 @@ struct LokiShortcuts: AppShortcutsProvider {
             intent: LogPeeIntent(),
             phrases: [
                 "Log a pee for \(\.$dog) in \(.applicationName)",
-                "\(.applicationName) pee for \(\.$dog)"
+                "\(.applicationName) pee for \(\.$dog)",
+                "Log a \(.applicationName) pee for \(\.$dog)",
+                "\(\.$dog) peed in \(.applicationName)",
+                "\(\.$dog) did a pee in \(.applicationName)",
+                "\(.applicationName) \(\.$dog) peed",
+                "\(.applicationName) \(\.$dog) pee"
             ],
             shortTitle: "Pee for a dog",
             systemImageName: "drop")
@@ -368,7 +436,8 @@ struct LokiShortcuts: AppShortcutsProvider {
             intent: LastBathroomIntent(),
             phrases: [
                 "When did my dog last \(\.$type) in \(.applicationName)",
-                "When did \(\.$dog) last \(\.$type) in \(.applicationName)",
+                "When did the dog last \(\.$type) in \(.applicationName)",
+                "Did my dog \(\.$type) in \(.applicationName)",
                 "Last \(\.$type) in \(.applicationName)",
                 "\(.applicationName) last \(\.$type)"
             ],
@@ -378,7 +447,10 @@ struct LokiShortcuts: AppShortcutsProvider {
             intent: LogPastActivityIntent(),
             phrases: [
                 "Log a \(\.$activity) in \(.applicationName)",
+                "Log a \(.applicationName) \(\.$activity)",
+                "Log \(.applicationName) \(\.$activity)",
                 "Add a \(\.$activity) to \(.applicationName)",
+                "Add a \(.applicationName) \(\.$activity)",
                 "\(.applicationName) log a \(\.$activity)",
                 "We already went for a \(\.$activity) in \(.applicationName)"
             ],
