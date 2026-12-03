@@ -12,7 +12,7 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
     private var latest: MirrorUpdate?
-    private var liveActivity: Activity<LokiWalkAttributes>?
+    private var liveActivity: ActivityKit.Activity<LokiWalkAttributes>?
     /// iOS only lets an app start a Live Activity while it's open. If the watch woke LOKI in
     /// the background and that was refused, this tries again the moment LOKI is opened.
     private var waitingToShow = false
@@ -56,7 +56,7 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
                                             dogName: latest.dogName.isEmpty ? "On your watch" : latest.dogName,
                                             start: latest.start)
         do {
-            liveActivity = try Activity.request(attributes: attributes, content: .init(state: state(latest), staleDate: nil),
+            liveActivity = try ActivityKit.Activity<LokiWalkAttributes>.request(attributes: attributes, content: .init(state: state(latest), staleDate: nil),
                                                 pushType: nil)
             waitingToShow = false
         } catch {
