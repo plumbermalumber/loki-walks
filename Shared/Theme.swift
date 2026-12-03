@@ -329,8 +329,28 @@ struct GlassOrb: ViewModifier {
     }
 }
 
+/// A pill-shaped button background: real Liquid Glass when that's on, frosted otherwise.
+struct GlassChip: ViewModifier {
+    @AppStorage(LiquidGlass.key) private var liquid = false
+
+    func body(content: Content) -> some View {
+        if liquid && LiquidGlass.supported {
+            if #available(iOS 26.0, watchOS 26.0, *) {
+                content.glassEffect(.regular.interactive(), in: Capsule())
+            } else {
+                content
+            }
+        } else {
+            content
+                .background(Color.white.opacity(0.08), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+        }
+    }
+}
+
 extension View {
     func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCard(radius: radius)) }
+    func glassChip() -> some View { modifier(GlassChip()) }
     func glassOrb(tint: Color = .lokiMint) -> some View { modifier(GlassOrb(tint: tint)) }
 }
 

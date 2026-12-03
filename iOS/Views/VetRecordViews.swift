@@ -105,9 +105,20 @@ struct VetRecordRows: View {
     var body: some View {
         let records = all.filter { $0.dogID == dog.id }
         ForEach(records) { record in
-            NavigationLink { VetRecordDetailView(record: record) } label: { VetRecordRow(record: record) }
+            NavigationLink { VetRecordDetailView(record: record) } label: {
+                HStack {
+                    VetRecordRow(record: record)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        Button { adding = true } label: { Label("Add a vet record", systemImage: "plus.circle.fill") }
+        Button { adding = true } label: {
+            Label("Add a vet record", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
+        }
             .sheet(isPresented: $adding) { NavigationStack { VetRecordEditView(dog: dog, record: nil) } }
     }
 }

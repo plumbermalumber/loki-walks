@@ -16,6 +16,15 @@ struct VetView: View {
     @State private var audience: ShareAudience = .vet
     @State private var pdfURL: URL?
     @State private var showingOptions = false
+    @State private var showingSettings = false
+    @State private var showingHelp = false
+    @State private var showingProfile = false
+
+    /// Tap the photo and these spring out to its left: Settings, then Help.
+    private var fanItems: [FanItem] {
+        [FanItem(id: "help", symbol: "questionmark.bubble", label: "Help, feedback and privacy") { showingHelp = true },
+         FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true }]
+    }
 
     private var includedCount: Int {
         [includeHealth, includeProfile, includeActivity, includeBathroom, includeWeight].filter { $0 }.count
@@ -30,23 +39,26 @@ struct VetView: View {
                 GlowBackground(colors: [.lokiLilac, .lokiSky, .lokiMint])
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Picker("Who it's for", selection: $audience) {
-                            ForEach(ShareAudience.allCases) { Text($0.title).tag($0) }
+                        PageTopBar {
+                            PageTitle(text: "Share")
+                        } trailing: {
+                            if let dog {
+                                FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
+                                    DogAvatar(dog: dog, size: 42)
+                                }
+                            }
                         }
-                        .pickerStyle(.segmented)
+                        GlassSegmented(options: ShareAudience.allCases, selection: $audience, title: { $0.title }, tint: .lokiLilac)
+                            .accessibilityLabel("Who it's for")
                         if audience == .sitter, let dog, !dog.isVisiting {
                             // Sitter has LOKI: lend the dog. No LOKI: the care sheet PDF below.
                             LendToSitterCard(dog: dog)
                             Text("No LOKI? Send a care sheet instead")
                                 .font(.headline).padding(.top, 6)
                         }
-                        Picker("Range", selection: $days) {
-                            Text("7 days").tag(7)
-                            Text("30 days").tag(30)
-                            Text("90 days").tag(90)
-                            Text("1 year").tag(365)
-                        }
-                        .pickerStyle(.segmented)
+                        GlassSegmented(options: [7, 30, 90, 365], selection: $days,
+                                       title: { $0 == 365 ? "1 year" : "\($0) days" }, tint: .lokiSky)
+                            .accessibilityLabel("Range")
 
                         // What goes in the PDF, folded away until needed.
                         DisclosureGroup(isExpanded: $showingOptions.animation()) {
@@ -96,6 +108,12 @@ struct VetView: View {
                 }
             }
             .navigationTitle("Share")
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showingSettings) { SettingsView() }
+            .sheet(isPresented: $showingHelp) { NavigationStack { SupportView(showsDone: true) } }
+            .sheet(isPresented: $showingProfile) {
+                if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
+            }
             .onChange(of: audience) { _, who in
                 // Sensible defaults for each reader. Every switch can still be changed.
                 withAnimation {

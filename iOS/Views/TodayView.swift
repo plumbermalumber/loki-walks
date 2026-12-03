@@ -23,8 +23,8 @@ struct TodayView: View {
     @State private var startKind: ActivityKind = .walk
     @State private var showingSupport = false
     @State private var showingRewards = false
-    @AppStorage(TuckedButtons.key) private var tucked = false
-    @AppStorage(TuckedButtons.leftKey) private var tuckLeft = true
+    @AppStorage(DogOrder.key) private var dogOrderRaw = ""
+    @State private var showingSettings = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
@@ -107,27 +107,8 @@ struct TodayView: View {
                     .animation(.spring(response: 0.5, dampingFraction: 0.85), value: orderRaw)
                 }
             }
-            .toolbar {
-                if !(tucked && tuckLeft) || voiceOver {
-                    ToolbarItem(placement: .topBarLeading) { supportButton }
-                }
-                if tucked && !voiceOver {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if let dog {
-                            FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile",
-                                    openAction: { showingProfile = true }) {
-                                DogAvatar(dog: dog, size: 30)
-                            }
-                        }
-                    }
-                } else {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        reorderButton
-                        addButton
-                        profileButton
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showingSettings) { SettingsView() }
             .sheet(item: $historyFocus) { focus in
                 if let dog { NavigationStack { DogHistoryView(dog: dog, metric: focus, showsDone: true) } }
             }
@@ -168,38 +149,11 @@ struct TodayView: View {
 
     // MARK: Top buttons
 
-    private var supportButton: some View {
-        Button { showingSupport = true } label: { Image(systemName: "questionmark.bubble") }
-            .accessibilityLabel("Help, feedback and our privacy promise")
-    }
-
-    private var reorderButton: some View {
-        Button { showingReorder = true } label: { Image(systemName: "arrow.up.arrow.down") }
-            .accessibilityLabel("Reorder this page")
-    }
-
-    private var addButton: some View {
-        Button { showingAdd = true } label: { Image(systemName: "plus") }
-            .accessibilityLabel("Add an activity by hand")
-    }
-
-    @ViewBuilder
-    private var profileButton: some View {
-        if let dog {
-            Button { showingProfile = true } label: { DogAvatar(dog: dog, size: 30) }
-                .accessibilityLabel("\(dog.name)'s profile")
-        }
-    }
-
-    /// Tucked mode: only the dog's photo shows. Tap it and these spring out to the left.
+    /// Tap the photo and these spring out to its left: add by hand, Settings, then rearrange.
     private var fanItems: [FanItem] {
-        var items: [FanItem] = []
-        if tuckLeft {
-            items.append(FanItem(id: "support", symbol: "questionmark.bubble", label: "Help and feedback") { showingSupport = true })
-        }
-        items.append(FanItem(id: "reorder", symbol: "arrow.up.arrow.down", label: "Reorder this page") { showingReorder = true })
-        items.append(FanItem(id: "add", symbol: "plus", label: "Add an activity by hand") { showingAdd = true })
-        return items
+        [FanItem(id: "reorder", symbol: "arrow.up.arrow.down", label: "Rearrange this page") { showingReorder = true },
+         FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true },
+         FanItem(id: "add", symbol: "plus", label: "Add an activity by hand") { showingAdd = true }]
     }
 
     private func birthdayCard(_ dog: Dog) -> AnyView? {
@@ -235,31 +189,36 @@ struct TodayView: View {
         )
     }
 
+    /// The title and the photo button share one line, so nothing is wasted at the top.
+    /// With more than one dog, tap the title to switch dogs.
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("LOKI").font(.caption.weight(.heavy)).tracking(3)
-                Text(Date.now, format: .dateTime.weekday(.wide).month().day())
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                Text(dog.map { "\($0.name)'s day" } ?? "Today")
-                    .font(.largeTitle.weight(.heavy))
-            }
-            Spacer()
+        PageTopBar(subtitle: Date.now.formatted(.dateTime.weekday(.wide).month().day())) {
             if dogs.count > 1 {
                 Menu {
-                    ForEach(dogs) { d in
-                        Button(d.name) { selectedID = d.id.uuidString }
+                    ForEach(DogOrder.sorted(dogs, raw: dogOrderRaw)) { d in
+                        Button { withAnimation(.snappy) { selectedID = d.id.uuidString } } label: {
+                            if d.id == dog?.id { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
+                        }
                     }
                 } label: {
-                    Label(dog?.name ?? "Dog", systemImage: "pawprint.fill")
-                        .font(.subheadline.weight(.bold))
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .glassCard(radius: 18)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        PageTitle(text: dog.map { "\($0.name)'s day" } ?? "Today")
+                        Image(systemName: "chevron.down.circle.fill")
+                            .font(.title3).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.primary)
                 }
-                .accessibilityLabel("Switch dog")
+                .accessibilityLabel("\(dog?.name ?? "Dog")'s day. Switch dog")
+            } else {
+                PageTitle(text: dog.map { "\($0.name)'s day" } ?? "Today")
+            }
+        } trailing: {
+            if let dog {
+                FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
+                    DogAvatar(dog: dog, size: 42)
+                }
             }
         }
-        .padding(.top, 8)
     }
 
     private func heroCard(_ dog: Dog) -> some View {

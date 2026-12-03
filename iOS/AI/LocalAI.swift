@@ -63,10 +63,17 @@ enum LocalAI {
                 You read notes a dog owner wrote and copy facts about the dog into fields.
                 Only use facts that are written in the notes. Never guess or invent anything.
                 Leave a field as an empty string, or 0 for numbers, when the notes don't say.
-                Keep the owner's wording for health notes, just shorter. Today is \(Date.now.formatted(date: .long, time: .omitted)).
+                If the notes mention a vaccine or shot, like rabies, DHPP, distemper, parvo, bordetella,
+                kennel cough, lepto or lyme, list it under vaccines with the date it was given and the next due date.
+                Turn dates like "last Tuesday", "March 3" or "3/3/25" into YYYY-MM-DD.
+                Only write a visit summary if the notes describe a vet visit.
+                Keep the owner's wording for health notes, just shorter. Today is \(Date.now.formatted(date: .complete, time: .omitted)).
                 """)
-            let response = try await session.respond(to: "Notes:\n\(notes)", generating: ProfileFields.self)
-            return response.content.draft
+            let response = try await session.respond(to: "Notes:\n\(notes)", generating: PaperFields.self)
+            var draft = response.content.draft
+            // Unlike a vet paper, the owner's own notes usually name the dog.
+            draft.name = response.content.profile.draft.name
+            return draft
         }
         #endif
         throw Failure.unavailable

@@ -254,8 +254,6 @@ struct AboutView: View {
 struct AppearanceView: View {
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     @AppStorage(DogArt.animateKey) private var animatePhotos = true
-    @AppStorage(TuckedButtons.key) private var compactButtons = false
-    @AppStorage(TuckedButtons.leftKey) private var groupContacts = true
     @AppStorage(LiquidGlass.key) private var liquid = false
     @State private var photoItem: PhotosPickerItem?
 
@@ -312,19 +310,6 @@ struct AppearanceView: View {
                 .padding(16)
                 .glassCard()
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Top buttons").font(.headline)
-                    Toggle("Tuck buttons away", isOn: $compactButtons.animation())
-                    Text("Keeps the top of each page clean. One button shows; tap it and the rest spring out. On Today it's your dog's photo: tap it again for the profile.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if compactButtons {
-                        Toggle("Tuck the top-left button too", isOn: $groupContacts)
-                        Text("Help on Today and Settings on Dogs join the group instead of sitting on the left.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-                .glassCard()
             }
             .padding(20)
         }
