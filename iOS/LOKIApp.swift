@@ -11,6 +11,14 @@ struct LOKIApp: App {
     init() {
         PhoneSync.shared.activate()
         ChimeNotifier.shared.activate()
+        // Pee and Poop buttons on the lock screen during a walk.
+        LiveBathroomIntent.handler = { raw in
+            let type: BathroomType = raw == "poop" ? .poop : .pee
+            let tracker = PhoneTracker.shared
+            let ids = tracker.isActive ? tracker.dogIDs : DataController.shared.defaultDogIDs()
+            DataController.shared.logBathroom(type, dogIDs: ids)
+            if tracker.isActive { tracker.noteBathroom(type) }
+        }
         // A walk started on the watch shows on this iPhone's lock screen.
         WatchMirror.shared.activate()
     }
@@ -64,7 +72,8 @@ struct RootView: View {
     @State private var passes = PassSync.shared
     @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
     @State private var showingAIChoice = false
-    private let tabCount = 3
+    @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    private var tabCount: Int { aiEnabled ? 4 : 3 }
 
     var body: some View {
         if dogs.isEmpty {
@@ -83,10 +92,18 @@ struct RootView: View {
                     .modifier(TabPage(index: 2, selection: $tab, count: tabCount))
                     .tabItem { Label("Share", systemImage: "square.and.arrow.up") }
                     .tag(2)
+                // Ask LOKI, the on-device AI helper. Gone completely when AI is switched off.
+                if aiEnabled {
+                    LokiChatView()
+                        .modifier(TabPage(index: 3, selection: $tab, count: tabCount))
+                        .tabItem { Label("LOKI", systemImage: "sparkles") }
+                        .tag(3)
+                }
             }
             // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
             .modifier(MinimizeTabBarOnScroll())
             .sensoryFeedback(.selection, trigger: tab)
+            .onChange(of: aiEnabled) { _, on in if !on && tab == 3 { tab = 0 } }
             // "Biscuit is staying with you" / "Biscuit went home".
             // Asked once: use the optional on-device AI helpers or not.
             .sheet(isPresented: $showingAIChoice) { AIChoiceView() }

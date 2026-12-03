@@ -309,6 +309,7 @@ struct TrackingFlowView: View {
 
     private func logBathroom(_ type: BathroomType) {
         let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
+        tracker.noteBathroom(type)
         withAnimation {
             toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
         }
@@ -321,67 +322,246 @@ struct PhoneSummary {
     let reward: (badge: Badge, dogName: String)?
 }
 
+/// The end of a walk, jog or play: big and easy to read. What you did, any reward, a quick
+/// "any pee or poop?" if none was logged, and how the dog seems afterwards.
 struct PhoneSummaryView: View {
     let summary: PhoneSummary
     let metric: Bool
     var onDone: () -> Void
     @State private var note = ""
 
+    @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popped = false
     @State private var shine = false
+    @State private var pees = 0
+    @State private var poops = 0
+    @State private var pottyAnswered = false
+    @State private var mood: DogMood?
 
-    private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
+    private var record: ActivityRecord { summary.record }
+    private var tint: Color { summary.reward?.badge.color ?? record.kind.color }
+    private var walkDogs: [Dog] { dogs.filter { record.dogIDs.contains($0.id) } }
+    private var names: String { walkDogs.isEmpty ? "your dog" : walkDogs.map(\.name).joined(separator: " & ") }
 
     var body: some View {
         ZStack {
             GlowBackground(colors: [tint, tint.opacity(0.4), .clear], strength: 1.2)
-            VStack(spacing: 14) {
-                Spacer()
-                if let reward = summary.reward {
-                    badge(reward.badge)
-                    Text("NEW REWARD").font(.caption.weight(.bold)).tracking(2).foregroundStyle(.secondary)
-                    Text(reward.badge.title).font(.largeTitle.weight(.heavy)).foregroundStyle(reward.badge.color)
-                    Text(reward.badge.line).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    Text("Earned by \(reward.dogName)").font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundStyle(tint)
-                        .frame(width: 110, height: 110)
-                        .background(tint.opacity(0.16), in: Circle())
-                        .scaleEffect(popped ? 1 : 0.5)
-                    Text("\(summary.record.kind.title) complete").font(.largeTitle.weight(.heavy))
-                    Text(Quips.done(summary.record.kind)).font(.body).foregroundStyle(.secondary)
-                }
-                if summary.record.kind == .play {
-                    TextField("What did you play? (optional)", text: $note)
-                        .padding(14)
-                        .glassCard(radius: 16)
-                        .padding(.top, 4)
-                }
-                HStack(spacing: 12) {
-                    stat(Format.minutes(summary.record.activeSeconds), "Time")
-                    if summary.record.kind.tracksDistance {
-                        stat(Format.distance(summary.record.distanceMeters, metric: metric), "Distance")
+            ScrollView {
+                VStack(spacing: 18) {
+                    header
+                    stats
+                    if record.kind != .play { pottyCard }
+                    if record.kind == .play {
+                        TextField("What did you play? (optional)", text: $note)
+                            .font(.title3)
+                            .padding(16)
+                            .glassCard(radius: 20)
                     }
+                    moodCard
                 }
-                .padding(.top, 8)
+                .padding(.horizontal, 20)
+                .padding(.top, 30)
+                .padding(.bottom, 110)
+                .opacity(popped ? 1 : 0)
+            }
+            VStack {
                 Spacer()
-                Button("Done") {
-                    if !note.isEmpty { DataController.shared.setNote(note, forRecordID: summary.record.id) }
+                Button {
+                    if !note.isEmpty { DataController.shared.setNote(note, forRecordID: record.id) }
                     onDone()
+                } label: {
+                    Text("Done").font(.title3.weight(.bold)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(TintedButtonStyle(tint: tint))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
             }
-            .padding(24)
-            .opacity(popped ? 1 : 0)
         }
         .onAppear {
+            PottyCheck.markHandled(record.id.uuidString)
+            countBathrooms()
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.8).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
         }
+        .sensoryFeedback(.success, trigger: pottyAnswered)
+        .sensoryFeedback(.selection, trigger: mood)
+    }
+
+    // MARK: Parts
+
+    @ViewBuilder
+    private var header: some View {
+        if let reward = summary.reward {
+            badge(reward.badge)
+            Text("NEW REWARD").font(.subheadline.weight(.bold)).tracking(2).foregroundStyle(.secondary)
+            Text(reward.badge.title).font(.system(size: 38, weight: .heavy, design: .rounded))
+                .foregroundStyle(reward.badge.color).multilineTextAlignment(.center)
+            Text(reward.badge.line).font(.title3).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Text("Earned by \(reward.dogName)").font(.headline).foregroundStyle(.secondary)
+        } else {
+            Image(systemName: record.kind.symbol)
+                .font(.system(size: 60, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 130, height: 130)
+                .background(tint.opacity(0.16), in: Circle())
+                .overlay(Circle().strokeBorder(tint.opacity(0.5), lineWidth: 2))
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 38))
+                        .foregroundStyle(Color.black, tint)
+                }
+                .scaleEffect(popped ? 1 : 0.5)
+                .accessibilityHidden(true)
+            Text("\(record.kind.title) complete").font(.system(size: 38, weight: .heavy, design: .rounded))
+                .multilineTextAlignment(.center)
+            Text("with \(names)").font(.title3.weight(.semibold)).foregroundStyle(tint)
+            Text(Quips.done(record.kind)).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+    }
+
+    private var stats: some View {
+        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        return LazyVGrid(columns: cols, spacing: 12) {
+            stat(Format.clock(record.activeSeconds), "Time", "timer")
+            if record.kind.tracksDistance {
+                stat(Format.distanceValue(record.distanceMeters, metric: metric), Format.distanceUnit(metric: metric) == "km" ? "Kilometers" : "Miles", "point.topleft.down.to.point.bottomright.curvepath.fill")
+                stat(pace, metric ? "Min per km" : "Min per mile", "speedometer")
+            }
+            stat(record.start.formatted(date: .omitted, time: .shortened), "Started", "clock")
+            if let dog = walkDogs.first {
+                let today = RewardEngine.minutes(on: .now, in: DataController.shared.records().filter { $0.dogIDs.contains(dog.id) })
+                stat("\(today) / \(dog.goalMinutes)", "\(dog.name)'s minutes today", "target")
+            }
+        }
+    }
+
+    private var pace: String {
+        let units = record.distanceMeters / (metric ? 1000 : 1609.344)
+        guard units > 0.05 else { return "--" }
+        let perUnit = record.activeSeconds / units
+        return String(format: "%d:%02d", Int(perUnit) / 60, Int(perUnit) % 60)
+    }
+
+    private var pottyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if pees + poops > 0 {
+                Label("Bathroom on this \(record.kind.title.lowercased())", systemImage: "checkmark.seal.fill")
+                    .font(.headline).foregroundStyle(Color.lokiLilac)
+                HStack(spacing: 18) {
+                    count(pees, "drop.fill", pees == 1 ? "pee" : "pees")
+                    count(poops, nil, poops == 1 ? "poop" : "poops")
+                }
+            } else if pottyAnswered {
+                Label("All set. Nothing logged.", systemImage: "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(Color.lokiMint)
+            } else {
+                Text("Any pee or poop?").font(.title2.weight(.heavy))
+                Text("Nothing was logged on this \(record.kind.title.lowercased()).").font(.body).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    pottyButton("Pee", symbol: "drop.fill") { log([.pee]) }
+                    pottyButton("Poop", symbol: nil) { log([.poop]) }
+                    pottyButton("Both", symbol: "checkmark.circle.fill") { log([.pee, .poop]) }
+                }
+                Button("Neither") { withAnimation { pottyAnswered = true } }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .glassCard(radius: 24)
+    }
+
+    private var moodCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(mood.map { "\(names) seems \($0.title.lowercased())" } ?? "How's \(names) after that?")
+                .font(.title3.weight(.heavy))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 12) {
+                ForEach(DogMood.allCases) { m in
+                    Button {
+                        guard mood == nil else { return }
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { mood = m }
+                        DataController.shared.logMood(m, dogIDs: record.dogIDs)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: m.symbol)
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(mood == m ? Color.black.opacity(0.8) : m.color)
+                                .frame(width: 56, height: 56)
+                                .background(Circle().fill(mood == m ? m.color : m.color.opacity(0.15)))
+                            Text(m.title).font(.subheadline.weight(.semibold))
+                        }
+                        .opacity(mood == nil || mood == m ? 1 : 0.35)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(m.title) mood")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .glassCard(radius: 24)
+    }
+
+    // MARK: Pieces
+
+    private func stat(_ value: String, _ label: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(tint)
+            Text(value)
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 22)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func count(_ n: Int, _ symbol: String?, _ word: String) -> some View {
+        HStack(spacing: 8) {
+            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(Color.lokiLilac) }
+            else { PoopShape().fill(Color.lokiLilac).frame(width: 26, height: 23) }
+            Text("\(n) \(word)").font(.title2.weight(.heavy))
+        }
+    }
+
+    private func pottyButton(_ title: String, symbol: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Group {
+                    if let symbol { Image(systemName: symbol).font(.system(size: 28, weight: .semibold)) }
+                    else { PoopShape().fill(Color.lokiLilac).frame(width: 30, height: 27) }
+                }
+                .foregroundStyle(Color.lokiLilac)
+                .frame(height: 32)
+                Text(title).font(.headline)
+            }
+            .frame(maxWidth: .infinity, minHeight: 92)
+            .background(Color.lokiLilac.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log \(title.lowercased())")
+    }
+
+    private func log(_ types: [BathroomType]) {
+        let at = record.end.addingTimeInterval(-60)
+        for type in types { DataController.shared.logBathroom(type, dogIDs: record.dogIDs, at: at) }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+            pottyAnswered = true
+            countBathrooms()
+        }
+    }
+
+    private func countBathrooms() {
+        let found = PottyCheck.bathrooms(during: record, in: DataController.shared.records())
+        pees = found.filter { $0.bathroom == .pee }.count
+        poops = found.filter { $0.bathroom == .poop }.count
     }
 
     private func badge(_ badge: Badge) -> some View {
@@ -399,15 +579,5 @@ struct PhoneSummaryView: View {
         .scaleEffect(popped ? 1 : 0.4)
         .rotationEffect(.degrees(popped ? 0 : -12))
         .accessibilityHidden(true)
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline)
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .glassCard(radius: 18)
     }
 }

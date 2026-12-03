@@ -9,6 +9,9 @@ struct LokiWalkAttributes: ActivityAttributes {
         var distanceText: String
         /// True while the walk is paused on the watch.
         var paused: Bool = false
+        /// Pees and poops logged on this walk, shown on the lock screen buttons.
+        var pees: Int = 0
+        var poops: Int = 0
     }
 
     var kindTitle: String

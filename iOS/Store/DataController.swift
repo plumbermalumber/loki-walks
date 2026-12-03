@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 
 /// Owns the on-device database. Everything stays on this iPhone (and the paired watch).
 @MainActor
@@ -54,6 +55,20 @@ final class DataController {
         if ((try? context.fetchCount(existing)) ?? 0) > 0 { return }
         context.insert(Activity(record: record))
         save()
+        afterInsert(record)
+    }
+
+    /// A pee or poop clears any pending "any pee or poop?" question. A walk or jog that ends
+    /// with none logged, while LOKI isn't on screen, asks with a notification.
+    private func afterInsert(_ record: ActivityRecord) {
+        if record.kind == .bathroom {
+            Reminders.cancelPottyQuestions()
+            return
+        }
+        guard UIApplication.shared.applicationState != .active,
+              PottyCheck.needsAsking(record, in: records()) else { return }
+        let names = dogs().filter { record.dogIDs.contains($0.id) }.map(\.name).joined(separator: " & ")
+        Reminders.askAboutPotty(after: record, names: names.isEmpty ? "your dog" : names)
     }
 
     /// Saves a record and returns the first badge it unlocked, if any.
@@ -76,13 +91,33 @@ final class DataController {
         return reward
     }
 
-    /// The dog the iPhone is showing, or the first dog.
     /// Logs a mood for each dog, now.
     func logMood(_ mood: DogMood, dogIDs: [UUID], note: String = "", date: Date = .now) {
         for id in dogIDs { context.insert(MoodEntry(dogID: id, mood: mood, date: date, note: note)) }
         try? context.save()
+        Reminders.reschedule()
     }
 
+    func moods() -> [MoodEntry] {
+        (try? context.fetch(FetchDescriptor<MoodEntry>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+    }
+
+    /// Logs a pee or poop at a given time, for example during a walk that just ended.
+    func logBathroom(_ type: BathroomType, dogIDs: [UUID], at date: Date) {
+        let name = UserDefaults.standard.string(forKey: "walkerName") ?? ""
+        _ = finish(ActivityRecord(dogIDs: dogIDs, kind: .bathroom, start: date, end: date, activeSeconds: 0,
+                                  bathroom: type, source: .phone, walker: name.isEmpty ? nil : name))
+    }
+
+    /// Logs a weight for a dog, keeping the profile weight in step.
+    func logWeight(_ pounds: Double, dogID: UUID, date: Date = .now) {
+        guard pounds > 0 else { return }
+        context.insert(WeightEntry(dogID: dogID, pounds: pounds, date: date))
+        if let dog = dogs().first(where: { $0.id == dogID }) { dog.weightLb = pounds }
+        try? context.save()
+    }
+
+    /// The dog the iPhone is showing, or the first dog.
     func defaultDogIDs() -> [UUID] {
         let all = dogs()
         let selected = UserDefaults.standard.string(forKey: Selection.key) ?? ""

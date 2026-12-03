@@ -5,7 +5,7 @@ import Foundation
 /// Nothing is ever sent before 8 AM or after 9 PM.
 enum Reminders {
     enum Kind: String, CaseIterable, Identifiable {
-        case daily, goal, streak, idle, weekly, bathroom, vaccines, birthdays
+        case daily, goal, streak, idle, weekly, bathroom, mood, vaccines, birthdays
 
         var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum Reminders {
             case .idle: return "Long gap"
             case .weekly: return "Weekly recap"
             case .bathroom: return "Potty pattern"
+            case .mood: return "Mood check-in"
             case .vaccines: return "Vaccine reminders"
             case .birthdays: return "Birthdays"
             }
@@ -30,6 +31,7 @@ enum Reminders {
             case .idle: return "When it's been a while since the last outing."
             case .weekly: return "Sunday evening: how the week went."
             case .bathroom: return "When it's been longer than usual since the last pee or poop, based on the last two weeks you logged."
+            case .mood: return "\"How's Biscuit feeling?\" Answer right from the notification. Skipped if you already logged one."
             case .vaccines: return "A week before a vaccine is due."
             case .birthdays: return "The morning of your dog's birthday."
             }
@@ -40,6 +42,63 @@ enum Reminders {
     }
 
     static let hoursKey = "reminderHours"
+    /// How many mood check-ins a day: 1, 2 or 3.
+    static let moodTimesKey = "notify.moodTimes"
+    static let moodCategory = "LOKI_MOOD"
+    static let pottyCategory = "LOKI_WALKPOTTY"
+
+    static var moodTimes: Int {
+        let saved = UserDefaults.standard.integer(forKey: moodTimesKey)
+        return saved == 0 ? 2 : min(3, saved)
+    }
+
+    /// Minutes after midnight for each mood check-in.
+    static var moodSlots: [Int] {
+        switch moodTimes {
+        case 1: return [19 * 60]
+        case 3: return [9 * 60 + 30, 14 * 60, 19 * 60 + 30]
+        default: return [12 * 60 + 30, 19 * 60]
+        }
+    }
+
+    /// The four quick answers on a mood notification. Tapping the notification itself opens all seven.
+    static let quickMoods: [DogMood] = [.happy, .calm, .tired, .unwell]
+
+    /// Registers the buttons that appear on mood and after-walk notifications.
+    static func registerCategories() {
+        let moodActions = quickMoods.map { UNNotificationAction(identifier: "mood.\($0.rawValue)", title: $0.title, options: []) }
+        let mood = UNNotificationCategory(identifier: moodCategory, actions: moodActions, intentIdentifiers: [], options: [])
+        let potty = UNNotificationCategory(identifier: pottyCategory, actions: [
+            UNNotificationAction(identifier: "potty.pee", title: "Pee", options: []),
+            UNNotificationAction(identifier: "potty.poop", title: "Poop", options: []),
+            UNNotificationAction(identifier: "potty.both", title: "Both", options: []),
+            UNNotificationAction(identifier: "potty.none", title: "Neither", options: [])
+        ], intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([mood, potty])
+    }
+
+    /// Right after a walk or jog with no pee or poop logged, while LOKI isn't open:
+    /// a notification with Pee, Poop, Both and Neither buttons.
+    static func askAboutPotty(after record: ActivityRecord, names: String) {
+        guard record.kind == .walk || record.kind == .jog else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Any pee or poop on that \(record.kind.title.lowercased())?"
+        content.body = "\(record.minutes) min with \(names), ended \(record.end.formatted(date: .omitted, time: .shortened)). Press and hold to log it."
+        content.sound = .default
+        content.categoryIdentifier = pottyCategory
+        content.userInfo = ["dogIDs": record.dogIDs.map(\.uuidString), "at": record.end.addingTimeInterval(-60).timeIntervalSince1970,
+                            "record": record.id.uuidString]
+        let request = UNNotificationRequest(identifier: "potty.\(record.id.uuidString)", content: content,
+                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 90, repeats: false))
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    static func cancelPottyQuestions() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("potty.") })
+        }
+    }
     /// Minutes after midnight for the daily check-in.
     static let dailyTimeKey = "notify.dailyMinutes"
     private static let askedKey = "notify.asked"
@@ -82,12 +141,14 @@ enum Reminders {
         let dogs = DataController.shared.dogs()
         var planned: [UNNotificationRequest] = []
 
-        func add(_ id: String, at date: Date, _ title: String, _ body: String) {
+        func add(_ id: String, at date: Date, _ title: String, _ body: String, category: String? = nil, info: [String: Any] = [:]) {
             guard date > now else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
             content.sound = .default
+            if let category { content.categoryIdentifier = category }
+            content.userInfo = info
             let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             planned.append(UNNotificationRequest(identifier: id, content: content,
                                                  trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
@@ -167,6 +228,28 @@ enum Reminders {
                     add("loki.bathroom.\(type == .pee ? "pee" : "poop").\(dog.id.uuidString)", at: fire,
                         "Potty break for \(dog.name)?",
                         "\(dog.name) usually needs to \(word) about every \(BathroomPattern.hours(pattern.typical)). It's been a bit longer than that.")
+                }
+            }
+        }
+
+        // Mood check-ins, for the next three days. A slot is skipped once a mood is logged since the one before.
+        if isOn(.mood), let dog = dogs.first(where: { DataController.shared.defaultDogIDs().contains($0.id) }) ?? dogs.first {
+            let moods = DataController.shared.moods().filter { $0.dogID == dog.id }
+            let slots = moodSlots
+            let asks = ["How's \(dog.name) feeling?", "Mood check: how's \(dog.name)?", "Quick one: how's \(dog.name) doing?"]
+            let lines = ["One tap is plenty. Press and hold to answer.",
+                         "Happy, calm, tired? Press and hold to answer.",
+                         "Over time this becomes \(dog.name)'s mood chart."]
+            for offset in 0..<3 {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+                for (index, minutes) in slots.enumerated() {
+                    let time = at(day, minutes / 60, minutes % 60)
+                    let windowStart = index == 0 ? calendar.startOfDay(for: day) : at(day, slots[index - 1] / 60, slots[index - 1] % 60)
+                    if moods.contains(where: { $0.date >= windowStart && $0.date <= time }) { continue }
+                    let stamp = calendar.dateComponents([.year, .month, .day], from: day)
+                    add("loki.mood.\(stamp.year ?? 0)-\(stamp.month ?? 0)-\(stamp.day ?? 0).\(index)", at: time,
+                        asks[(offset + index) % asks.count], lines[(offset + index) % lines.count],
+                        category: moodCategory, info: ["dogID": dog.id.uuidString])
                 }
             }
         }

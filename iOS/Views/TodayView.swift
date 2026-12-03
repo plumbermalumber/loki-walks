@@ -27,6 +27,14 @@ struct TodayView: View {
     @State private var showingSettings = false
     @State private var sitterCardDog: Dog?
     @State private var showingMood = false
+    @State private var pottyRecord: ActivityRecord?
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// After a walk or jog with no pee or poop logged (on the watch, by Siri, or ended from the lock screen).
+    private func checkPotty() {
+        guard !showingTracking, sitterCardDog == nil, pottyRecord == nil else { return }
+        pottyRecord = PottyCheck.next(in: activities.map(\.record))
+    }
 
     private func checkSitterCard() {
         // Any dog that just arrived for a stay, not only the one showing.
@@ -101,6 +109,7 @@ struct TodayView: View {
                                     case .log: logCard
                                     case .rewards: rewardsCard(dog)
                                     case .mood: MoodCard(dog: dog) { showingMood = true }
+                                    case .weight: WeightCard(dog: dog)
                                     }
                                 }
                                 // Cards drift in one after another.
@@ -120,6 +129,13 @@ struct TodayView: View {
             .sheet(item: $historyFocus) { focus in
                 if let dog { NavigationStack { DogHistoryView(dog: dog, metric: focus, showsDone: true) } }
             }
+            .sheet(item: $pottyRecord) { record in PottyCheckView(record: record) }
+            .task(id: activities.first?.id) {
+                try? await Task.sleep(for: .seconds(1.5))
+                checkPotty()
+            }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { checkPotty() } }
+            .onChange(of: showingTracking) { _, on in if !on { checkPotty() } }
             .sheet(isPresented: $showingMood) {
                 if let dog { NavigationStack { MoodHistoryView(dog: dog, showsDone: true) } }
             }
@@ -673,7 +689,7 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, progress, bathroom, rewards, week, log, mood
+    case start, progress, bathroom, rewards, week, log, mood, weight
 
     static let storageKey = "todayOrder"
     static let defaultOrder = "start,progress,bathroom,week,log"
@@ -689,6 +705,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .log: return "Today's log"
         case .rewards: return "Streak and badges"
         case .mood: return "Mood"
+        case .weight: return "Weight"
         }
     }
 
@@ -701,6 +718,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .log: return "list.bullet"
         case .rewards: return "medal.fill"
         case .mood: return "heart.fill"
+        case .weight: return "scalemass.fill"
         }
     }
 
@@ -712,6 +730,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
             if card == .bathroom, let i = cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)
             } else if card == .mood, let i = cards.firstIndex(of: .bathroom) ?? cards.firstIndex(of: .progress) {
+                cards.insert(card, at: i + 1)
+            } else if card == .weight, let i = cards.firstIndex(of: .mood) {
                 cards.insert(card, at: i + 1)
             } else if card == .rewards, let i = cards.firstIndex(of: .bathroom) ?? cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)

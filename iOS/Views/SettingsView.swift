@@ -22,8 +22,8 @@ struct SettingsView: View {
                     }
                     .tint(.lokiLilac)
                     Text(aiEnabled
-                         ? "On. \(LocalAI.statusText) It runs only on this iPhone, nothing is uploaded, and nothing it suggests is saved until you check it."
-                         : "Off. LOKI never uses AI unless you turn this on. While it's off, every AI button is hidden.")
+                         ? "On. \(LocalAI.statusText) The LOKI tab lets you ask about your dog's data. It runs only on this iPhone, nothing is uploaded, and nothing it suggests is saved until you check it."
+                         : "Off. LOKI never uses AI unless you turn this on. While it's off, the LOKI tab and every AI button are hidden.")
                         .font(.caption).foregroundStyle(.secondary)
                     NavigationLink { PromiseView(focusAI: true) } label: {
                         linkRow("How AI works in LOKI", "info.circle")
@@ -147,6 +147,7 @@ struct NotificationSettingsView: View {
     @State private var toggles: [Reminders.Kind: Bool] = [:]
     @State private var dailyTime = Date()
     @AppStorage(Reminders.hoursKey) private var idleHours = 5
+    @AppStorage(Reminders.moodTimesKey) private var moodTimes = 2
     @State private var blocked = false
 
     var body: some View {
@@ -176,7 +177,12 @@ struct NotificationSettingsView: View {
             }
             .glassRows()
             Section {
-                ForEach([Reminders.Kind.bathroom, .vaccines, .birthdays]) { kind in toggle(kind) }
+                ForEach([Reminders.Kind.bathroom, .mood, .vaccines, .birthdays]) { kind in
+                    toggle(kind)
+                    if kind == .mood, toggles[.mood] == true {
+                        Stepper(moodTimes == 1 ? "Once a day" : "\(moodTimes) times a day", value: $moodTimes, in: 1...3)
+                    }
+                }
             } header: {
                 Text("Health and special days")
             } footer: {
@@ -201,6 +207,7 @@ struct NotificationSettingsView: View {
             Reminders.reschedule()
         }
         .onChange(of: idleHours) { _, _ in Reminders.reschedule() }
+        .onChange(of: moodTimes) { _, _ in Reminders.reschedule() }
     }
 
     private func toggle(_ kind: Reminders.Kind) -> some View {

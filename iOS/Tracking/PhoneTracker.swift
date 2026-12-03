@@ -28,6 +28,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private var lastLiveUpdate = Date.distantPast
     private var metric: Bool { UserDefaults.standard.bool(forKey: Units.key) }
     private var dogNames = ""
+    private(set) var pees = 0
+    private(set) var poops = 0
 
     override init() {
         super.init()
@@ -48,6 +50,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         self.dogIDs = dogIDs
         startDate = .now
         distanceMeters = 0
+        pees = 0
+        poops = 0
         accumulated = 0
         resumedAt = .now
         isPaused = false
@@ -102,10 +106,12 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     }
 
     private func updateLiveActivity(force: Bool = false) {
-        guard let liveActivity, kind?.tracksDistance == true else { return }
+        guard let liveActivity, force || kind?.tracksDistance == true else { return }
         guard force || Date().timeIntervalSince(lastLiveUpdate) > 15 else { return }
         lastLiveUpdate = Date()
-        let state = LokiWalkAttributes.ContentState(distanceText: Format.distance(distanceMeters, metric: metric))
+        let state = LokiWalkAttributes.ContentState(
+            distanceText: kind?.tracksDistance == true ? Format.distance(distanceMeters, metric: metric) : "",
+            paused: isPaused, pees: pees, poops: poops)
         Task { await liveActivity.update(.init(state: state, staleDate: nil)) }
     }
 
@@ -113,6 +119,12 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         guard let activity = liveActivity else { return }
         liveActivity = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// Counts a pee or poop for the lock screen buttons.
+    func noteBathroom(_ type: BathroomType) {
+        if type == .pee { pees += 1 } else { poops += 1 }
+        updateLiveActivity(force: true)
     }
 
     func togglePause() {
@@ -149,6 +161,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         endLiveActivity()
         cancelChimes()
         dogNames = ""
+        pees = 0
+        poops = 0
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         kind = nil

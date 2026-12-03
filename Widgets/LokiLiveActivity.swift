@@ -1,6 +1,7 @@
 import ActivityKit
 import SwiftUI
 import WidgetKit
+import AppIntents
 
 @main
 struct LokiWidgets: WidgetBundle {
@@ -33,11 +34,14 @@ struct LokiLiveActivity: Widget {
                         .frame(maxWidth: 90)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(context.attributes.dogName).font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text(context.state.paused ? "Paused" : context.state.distanceText)
-                            .font(.subheadline.weight(.bold)).monospacedDigit()
+                    VStack(spacing: 8) {
+                        HStack {
+                            Text(context.attributes.dogName).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text(context.state.paused ? "Paused" : context.state.distanceText)
+                                .font(.subheadline.weight(.bold)).monospacedDigit()
+                        }
+                        PottyButtons(state: context.state)
                     }
                 }
             } compactLeading: {
@@ -68,6 +72,7 @@ private struct LockScreenView: View {
 
     var body: some View {
         let tint = LokiLiveActivity.tint(context.attributes.kind)
+        VStack(spacing: 12) {
         HStack(spacing: 14) {
             Image(systemName: context.attributes.symbol)
                 .font(.title2.weight(.semibold))
@@ -95,6 +100,35 @@ private struct LockScreenView: View {
                     .foregroundStyle(.white)
             }
         }
+        PottyButtons(state: context.state)
+        }
         .padding(16)
+    }
+}
+
+/// Two buttons that log a pee or poop without unlocking the phone. Shows how many so far.
+private struct PottyButtons: View {
+    let state: LokiWalkAttributes.ContentState
+    private let lilac = Color(red: 0.82, green: 0.74, blue: 1)
+
+    var body: some View {
+        HStack(spacing: 10) {
+            button("pee", "Pee", "drop.fill", state.pees)
+            button("poop", "Poop", "circle.fill", state.poops)
+        }
+    }
+
+    private func button(_ type: String, _ title: String, _ symbol: String, _ count: Int) -> some View {
+        Button(intent: LiveBathroomIntent(type: type)) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.subheadline.weight(.bold))
+                Text(count > 0 ? "\(title) · \(count)" : title).font(.subheadline.weight(.bold))
+            }
+            .foregroundStyle(lilac)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(lilac.opacity(0.18), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
