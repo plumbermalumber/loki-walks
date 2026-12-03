@@ -1,7 +1,7 @@
 import UIKit
 import UserNotifications
 
-/// Lets the walk timer chime show while LOKI is open on screen, with a light tap, and handles the
+/// Lets the activity timer chime show while LOKI is open on screen, with a light tap, and handles the
 /// quick-answer buttons on mood and after-walk notifications.
 /// Every other LOKI notification behaves exactly as before (hidden while the app is open).
 final class ChimeNotifier: NSObject, UNUserNotificationCenterDelegate {

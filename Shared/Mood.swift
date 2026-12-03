@@ -9,6 +9,19 @@ enum DogMood: String, Codable, CaseIterable, Identifiable, AppEnum {
 
     var title: String { rawValue.capitalized }
 
+    /// The face people recognize at a glance.
+    var emoji: String {
+        switch self {
+        case .happy: return "😄"
+        case .playful: return "🤪"
+        case .calm: return "😌"
+        case .tired: return "😴"
+        case .anxious: return "😟"
+        case .grumpy: return "😠"
+        case .unwell: return "🤒"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .happy: return "sun.max.fill"

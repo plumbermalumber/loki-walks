@@ -362,14 +362,22 @@ struct DogEditView: View {
 
                     fold("about", "About", "pawprint.fill", tint: .lokiGold, summary: aboutSummary,
                          footer: "On their birthday LOKI says happy birthday, and any walk earns the Birthday Zoomies badge. An adoption day works too.") {
-                        field("Name", text: $name)
-                        field("Breed (optional)", text: $breed)
-                        choiceRow("Size") {
-                            Picker("Size", selection: $size) {
-                                ForEach(DogSize.allCases) { s in Text("\(s.title) (\(s.weightHint))").tag(s) }
+                        labeledField("Name", text: $name, hint: "Loki")
+                        labeledField("Breed (optional)", text: $breed, hint: "Labrador, beagle mix...")
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Size")
+                                Text(size.weightHint).font(.caption).foregroundStyle(.secondary)
                             }
+                            Spacer()
+                            Picker("Size", selection: $size) {
+                                ForEach(DogSize.allCases) { s in Text(s.title).tag(s) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .fixedSize()
                         }
-                        field("Color (optional)", text: $color)
+                        labeledField("Coat color (optional)", text: $color, hint: "Black and tan, brindle...")
                         choiceRow("Sex") {
                             Picker("Sex", selection: $sex) {
                                 Text("Not set").tag("")
@@ -390,7 +398,7 @@ struct DogEditView: View {
 
                     fold("health", "Health", "heart.text.square.fill", tint: .lokiCoral, summary: healthSummary,
                          footer: "All optional. Goes on the vet report and the sitter's care sheet.") {
-                        field("Microchip number", text: $microchip)
+                        labeledField("Microchip number", text: $microchip, hint: "Usually 15 digits, on the vet paper")
                             .keyboardType(.numbersAndPunctuation)
                         longField("Conditions or illnesses", text: $conditions, hint: "Hip dysplasia, diabetes...")
                         longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
@@ -699,6 +707,14 @@ struct DogEditView: View {
             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// A small label above a text box, so every box says what it's for.
+    private func labeledField(_ title: String, text: Binding<String>, hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            field(hint, text: text)
+        }
+    }
+
     private func longField(_ title: String, text: Binding<String>, hint: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -920,7 +936,7 @@ struct DogEditView: View {
 
     @ViewBuilder
     private var feedingCard: some View {
-        field("Food, like Pro Plan Lamb and Rice", text: $foodName)
+        labeledField("Food", text: $foodName, hint: "Pro Plan Lamb and Rice")
         Stepper(value: Binding(get: { mealsPerDay }, set: { meals in
             withAnimation(.snappy) { mealsPerDay = meals; fitTimes(to: meals) }
         }), in: 0...6) {

@@ -53,7 +53,7 @@ struct ChatAction: Equatable {
 @available(iOS 26.0, *)
 @Generable
 struct ChatTurn {
-    @Guide(description: "Your answer to the owner. Warm, plain and short: one to four sentences. Use only the facts given.")
+    @Guide(description: "Your answer to the owner, using only the facts given. For a question: warm, plain and short, one to four sentences. For a report, summary or note to send someone: write it in full with short labeled sections.")
     var reply: String
     @Guide(description: "Something to save, only when the owner clearly asks to log, add or record it. Otherwise none.",
            .anyOf(["none", "weight", "mood", "pee", "poop", "walk", "allergy", "medication", "condition"]))
@@ -131,11 +131,53 @@ enum LokiChatBrain {
             }.joined(separator: "; ") + ".")
         }
 
-        // Vet records, titles only.
+        // Vet records, with the start of their notes.
         let visits = ((try? data.context.fetch(FetchDescriptor<VetRecord>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? [])
             .filter { $0.dogID == dog.id }.prefix(3)
-        if !visits.isEmpty {
-            lines.append("Vet records: " + visits.map { "\($0.title) on \($0.date.formatted(date: .abbreviated, time: .omitted))" }.joined(separator: "; ") + ".")
+        for visit in visits {
+            let notes = visit.notes.replacingOccurrences(of: "\n", with: " ").prefix(220)
+            lines.append("Vet record: \(visit.title) on \(visit.date.formatted(date: .abbreviated, time: .omitted))" + (notes.isEmpty ? "." : ". Notes: \(notes)"))
+        }
+
+        // Streak, badges and goals.
+        let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
+        let badges = RewardEngine.earned(in: records, goal: dog.goalMinutes, birthday: dog.birthday).count
+        lines.append("Goal streak: \(streak) days. Badges earned: \(badges) of \(Badge.allCases.count).")
+        let goals = [("walk", dog.walkGoalMinutes), ("jog", dog.jogGoalMinutes), ("play", dog.playGoalMinutes)].filter { $0.1 > 0 }
+        if !goals.isEmpty { lines.append("Per-activity goals: " + goals.map { "\($0.0) \($0.1) min" }.joined(separator: ", ") + ".") }
+        if dog.peeGoal > 0 || dog.poopGoal > 0 { lines.append("Daily bathroom goals: \(dog.peeGoal) pees, \(dog.poopGoal) poops.") }
+
+        // Recent outings, one per line.
+        for outing in timed.prefix(8) {
+            lines.append("Outing: \(outing.end.formatted(.dateTime.month(.abbreviated).day().hour().minute())) \(outing.kind.title.lowercased()) \(outing.minutes) min"
+                         + (outing.distanceMeters > 0 ? ", \(Format.distance(outing.distanceMeters, metric: metric))" : "")
+                         + (outing.walker.map { ", with \($0)" } ?? "") + ".")
+        }
+
+        // Bathroom pattern and 2-week averages.
+        let twoWeeks = cal.date(byAdding: .day, value: -14, to: .now) ?? .now
+        for type in [BathroomType.pee, .poop] {
+            let times = potty.filter { $0.bathroom == type }.map(\.end)
+            let recent = times.filter { $0 >= twoWeeks }.count
+            if recent > 0 { lines.append("\(type.title)s in the last 2 weeks: \(recent), about \(String(format: "%.1f", Double(recent) / 14)) a day.") }
+            if let pattern = BathroomPattern.make(times, type: type) {
+                lines.append("Usual time between \(type.title.lowercased())s: \(BathroomPattern.hours(pattern.typical)).")
+            }
+        }
+
+        // Mood mix, last 30 days.
+        let monthMoods = data.moods().filter { $0.dogID == dog.id && $0.date >= monthAgo }
+        if !monthMoods.isEmpty {
+            let mix = Dictionary(grouping: monthMoods, by: \.mood).mapValues(\.count).sorted { $0.value > $1.value }
+            lines.append("Mood mix, last 30 days: " + mix.map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", ") + ".")
+        }
+
+        // Contacts and stays.
+        if !dog.emergencyVetName.isEmpty { lines.append("Emergency vet: \(dog.emergencyVetName) \(dog.emergencyVetPhone)") }
+        if !dog.backupName.isEmpty { lines.append("Backup contact: \(dog.backupName) \(dog.backupPhone)") }
+        if !dog.microchip.isEmpty { lines.append("Microchip: \(dog.microchip)") }
+        if let until = dog.visitingUntil {
+            lines.append("Staying with the owner as a sitter until \(until.formatted(date: .abbreviated, time: .omitted)), from \(dog.visitingFrom).")
         }
         return lines.joined(separator: "\n")
     }
@@ -155,16 +197,24 @@ enum LokiChatBrain {
                 You are LOKI, a friendly helper inside a dog activity app. You talk with the owner about their own dog, \(dogName).
                 Use only the facts below. If the answer isn't in the facts, say you don't have that logged yet.
                 Never invent numbers or dates. Never diagnose or give medical advice; for health worries, suggest asking their vet.
-                Keep it short and kind, with a little warmth. Units: \(metric ? "kilograms and kilometers" : "pounds and miles").
+                Keep answers short and kind, with a little warmth. When asked for a report, summary or note for a vet,
+                sitter or family member, write it in full with short labeled sections, ready to send. Units: \(metric ? "kilograms and kilometers" : "pounds and miles").
                 Today is \(Date.now.formatted(date: .complete, time: .shortened)).
                 Only set an action when the owner clearly asks you to log, add or save something.
 
                 Facts:
                 \(facts)
                 """)
-            let recent = history.suffix(6).map { ($0.fromOwner ? "Owner: " : "LOKI: ") + $0.text }.joined(separator: "\n")
+            // Earlier messages are trimmed so a long report never crowds out the facts.
+            let recent = history.suffix(6).map { ($0.fromOwner ? "Owner: " : "LOKI: ") + String($0.text.prefix(300)) }.joined(separator: "\n")
             let prompt = recent.isEmpty ? "Owner: \(question)" : "Conversation so far:\n\(recent)\n\nOwner: \(question)"
-            let turn = try await session.respond(to: prompt, generating: ChatTurn.self).content
+            let turn: ChatTurn
+            do {
+                turn = try await session.respond(to: prompt, generating: ChatTurn.self).content
+            } catch where !history.isEmpty {
+                // Too much to read at once: try again with just the question.
+                return try await ask(question, history: [], facts: facts, dogID: dogID, dogName: dogName, metric: metric)
+            }
             return Answer(reply: turn.reply, action: action(from: turn, dogID: dogID, dogName: dogName))
         }
         #endif
@@ -223,7 +273,8 @@ struct LokiChatView: View {
                 "Is \(name) due for any vaccines?",
                 "How has \(name)'s mood been?",
                 "Log \(name)'s weight as 62 lb",
-                "Write a short note for a sitter"]
+                "Write a health report for the vet",
+                "Write a care note for a sitter"]
     }
 
     var body: some View {
@@ -232,7 +283,23 @@ struct LokiChatView: View {
                 GlowBackground(colors: [.lokiLilac, .lokiSky, .lokiMint])
                 VStack(spacing: 0) {
                     PageTopBar(subtitle: "On-device AI, private") {
-                        PageTitle(text: "Ask LOKI")
+                        if dogs.count > 1 {
+                            Menu {
+                                ForEach(dogs) { d in
+                                    Button { selectedID = d.id.uuidString } label: {
+                                        if d.id == dog?.id { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    PageTitle(text: "Ask about \(dog?.name ?? "")")
+                                    Image(systemName: "chevron.down").font(.headline.weight(.bold)).foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            PageTitle(text: "Ask LOKI")
+                        }
                     } trailing: {
                         if !messages.isEmpty {
                             Button { withAnimation { messages = [] } } label: {
@@ -315,6 +382,10 @@ struct LokiChatView: View {
                 Label("LOKI · on-device AI", systemImage: "sparkles").font(.caption.weight(.bold)).foregroundStyle(Color.lokiLilac)
                 Text(m.text).font(.body).textSelection(.enabled)
                 if let action = m.action { actionCard(action, state: message.actionState) }
+                ShareLink(item: m.text) {
+                    Label("Share", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold))
+                }
+                .tint(Color.lokiLilac)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,6 +437,16 @@ struct LokiChatView: View {
                 .onSubmit { send(input) }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .glassCard(radius: 22)
+            if typing {
+                Button { typing = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down").font(.headline)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .glassOrb()
+                .accessibilityLabel("Hide keyboard")
+                .transition(.scale.combined(with: .opacity))
+            }
             Button { send(input) } label: {
                 Image(systemName: "arrow.up").font(.headline.weight(.bold))
                     .foregroundStyle(Color.black.opacity(0.85))
@@ -379,6 +460,7 @@ struct LokiChatView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .animation(.snappy, value: typing)
     }
 
     private func send(_ raw: String) {

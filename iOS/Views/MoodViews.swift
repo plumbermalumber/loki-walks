@@ -40,11 +40,9 @@ struct MoodCard: View {
 
             HStack(alignment: .center, spacing: 12) {
                 if let today = latestToday {
-                    Image(systemName: today.mood.symbol)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(today.mood.color)
-                        .symbolEffect(.bounce, value: justLogged)
-                        .frame(width: 34)
+                    Text(today.mood.emoji)
+                        .font(.system(size: 30))
+                        .frame(width: 38)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(today.mood.title).font(.title3.weight(.heavy))
                         Text(today.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
@@ -60,11 +58,12 @@ struct MoodCard: View {
                 ForEach(DogMood.allCases) { mood in
                     Button { log(mood) } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: mood.symbol)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(latestToday?.mood == mood ? Color.black.opacity(0.8) : mood.color)
-                                .frame(width: 40, height: 40)
-                                .background(Circle().fill(latestToday?.mood == mood ? mood.color : mood.color.opacity(0.14)))
+                            Text(mood.emoji)
+                                .font(.system(size: 22))
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(latestToday?.mood == mood ? mood.color.opacity(0.85) : mood.color.opacity(0.14)))
+                                .scaleEffect(justLogged == mood ? 1.12 : 1)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: justLogged)
                             Text(mood.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
@@ -257,7 +256,7 @@ struct MoodHistoryView: View {
                 ForEach(DogMood.allCases.filter { counts[$0] != nil }) { mood in
                     let n = counts[mood] ?? 0
                     HStack(spacing: 10) {
-                        Image(systemName: mood.symbol).foregroundStyle(mood.color).frame(width: 22)
+                        Text(mood.emoji).frame(width: 24)
                         Text(mood.title).font(.subheadline.weight(.semibold)).frame(width: 74, alignment: .leading)
                         GeometryReader { geo in
                             Capsule().fill(mood.color.opacity(0.85))
@@ -286,7 +285,7 @@ struct MoodHistoryView: View {
                     try? context.save()
                 } content: {
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: entry.mood.symbol).foregroundStyle(entry.mood.color).frame(width: 24)
+                        Text(entry.mood.emoji).font(.title3).frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.mood.title).font(.subheadline.weight(.bold))
                             if !entry.note.isEmpty { Text(entry.note).font(.caption).foregroundStyle(.secondary) }
@@ -320,10 +319,9 @@ struct MoodAddView: View {
                     ForEach(DogMood.allCases) { m in
                         Button { mood = m } label: {
                             VStack(spacing: 4) {
-                                Image(systemName: m.symbol).font(.title3.weight(.semibold))
-                                    .foregroundStyle(mood == m ? Color.black.opacity(0.8) : m.color)
-                                    .frame(width: 48, height: 48)
-                                    .background(Circle().fill(mood == m ? m.color : m.color.opacity(0.14)))
+                                Text(m.emoji).font(.system(size: 26))
+                                    .frame(width: 52, height: 52)
+                                    .background(Circle().fill(mood == m ? m.color.opacity(0.85) : m.color.opacity(0.14)))
                                 Text(m.title).font(.caption.weight(.semibold))
                             }
                         }

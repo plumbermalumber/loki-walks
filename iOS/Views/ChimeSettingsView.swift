@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// Settings for the walk timer chime: when, how often, and how it sounds.
+/// Settings for the activity timer chime: when, how often, and how it sounds.
 struct ChimeSettingsView: View {
     @State private var settings = ChimeSettings.load()
     @State private var custom = false
@@ -12,8 +12,8 @@ struct ChimeSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("A gentle nudge").font(.title2.weight(.heavy))
-                    Text("A soft chime and tap during a walk, jog or play time, so you know when it's been long enough. Works on iPhone and Apple Watch.")
+                    Text("Activity timer").font(.title2.weight(.heavy))
+                    Text("A soft chime and tap during walks, jogs or play time, so you know when it's been long enough. Works on iPhone and Apple Watch.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,10 +42,16 @@ struct ChimeSettingsView: View {
                 }
 
                 if settings.minutes > 0 {
-                    card("For", "pawprint.fill", tint: .lokiPeach) {
-                        Toggle("Walks", isOn: $settings.walks)
-                        Toggle("Jogs", isOn: $settings.jogs)
-                        Toggle("Play time", isOn: $settings.play)
+                    card("Use it for", "pawprint.fill", tint: .lokiPeach) {
+                        HStack(spacing: 8) {
+                            kindChip("Walks", "figure.walk", $settings.walks)
+                            kindChip("Jogs", "figure.run", $settings.jogs)
+                            kindChip("Play", "tennisball.fill", $settings.play)
+                        }
+                        Text(!settings.walks && !settings.jogs && !settings.play
+                             ? "Pick at least one, or the timer stays quiet."
+                             : "Pick one, two or all three.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
 
                     card("How it feels", "bell.fill", tint: .lokiLilac) {
@@ -83,7 +89,7 @@ struct ChimeSettingsView: View {
             .animation(.snappy, value: custom)
         }
         .background(GlowBackground(colors: [.lokiMint, .lokiLilac, .lokiSky]))
-        .navigationTitle("Walk timer chime")
+        .navigationTitle("Activity timer")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .onAppear { custom = settings.minutes > 0 && !ChimeSettings.presets.prefix(6).contains(settings.minutes) }
@@ -113,6 +119,23 @@ struct ChimeSettingsView: View {
         testSent = true
         try? await Task.sleep(for: .seconds(6))
         testSent = false
+    }
+
+    private func kindChip(_ title: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
+        Button { withAnimation(.snappy) { on.wrappedValue.toggle() } } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.title3.weight(.semibold))
+                Text(title).font(.subheadline.weight(.bold))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .foregroundStyle(on.wrappedValue ? Color.black.opacity(0.8) : Color.primary)
+            .background(on.wrappedValue ? Color.lokiPeach : Color.white.opacity(0.07),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

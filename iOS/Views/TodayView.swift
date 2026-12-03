@@ -43,6 +43,7 @@ struct TodayView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
+    @AppStorage(TodayCard.hiddenKey) private var hiddenRaw = ""
     @AppStorage(Units.key) private var metric = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
@@ -97,7 +98,7 @@ struct TodayView: View {
                             }
                             if let card = birthdayCard(dog) { card }
                             // The rest is in the order the person chose.
-                            ForEach(Array(TodayCard.order(from: orderRaw).enumerated()), id: \.element) { index, card in
+                            ForEach(Array(TodayCard.visible(order: orderRaw, hidden: hiddenRaw).enumerated()), id: \.element) { index, card in
                                 Group {
                                     switch card {
                                     case .start:
@@ -158,8 +159,8 @@ struct TodayView: View {
                 if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
             }
             .sheet(isPresented: $showingReorder) {
-                NavigationStack { ReorderTodayView(orderRaw: $orderRaw) }
-                    .presentationDetents([.medium])
+                NavigationStack { ReorderTodayView(orderRaw: $orderRaw, hiddenRaw: $hiddenRaw) }
+                    .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showingAdd) {
                 NavigationStack { AddActivityView(preselected: dog) }
@@ -184,7 +185,7 @@ struct TodayView: View {
 
     /// Tap the photo and these spring out to its left: add by hand, Settings, then rearrange.
     private var fanItems: [FanItem] {
-        [FanItem(id: "reorder", symbol: "arrow.up.arrow.down", label: "Rearrange this page") { showingReorder = true },
+        [FanItem(id: "reorder", symbol: "square.grid.2x2", label: "Customize Today") { showingReorder = true },
          FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true },
          FanItem(id: "add", symbol: "plus", label: "Add an activity by hand") { showingAdd = true }]
     }
@@ -692,6 +693,17 @@ enum TodayCard: String, CaseIterable, Identifiable {
     case start, progress, bathroom, rewards, week, log, mood, weight
 
     static let storageKey = "todayOrder"
+    /// Cards taken off Today, still there to add back.
+    static let hiddenKey = "todayHidden"
+
+    static func hiddenSet(_ raw: String) -> Set<TodayCard> {
+        Set(raw.split(separator: ",").compactMap { TodayCard(rawValue: String($0)) })
+    }
+
+    static func visible(order raw: String, hidden: String) -> [TodayCard] {
+        let off = hiddenSet(hidden)
+        return order(from: raw).filter { !off.contains($0) }
+    }
     static let defaultOrder = "start,progress,bathroom,week,log"
 
     var id: String { rawValue }
@@ -745,35 +757,84 @@ enum TodayCard: String, CaseIterable, Identifiable {
 
 struct ReorderTodayView: View {
     @Binding var orderRaw: String
+    @Binding var hiddenRaw: String
     @Environment(\.dismiss) private var dismiss
-    @State private var cards: [TodayCard] = []
+    @State private var shown: [TodayCard] = []
+    @State private var hidden: [TodayCard] = []
 
     var body: some View {
         List {
             Section {
-                ForEach(cards) { card in
+                ForEach(shown) { card in
                     Label(card.title, systemImage: card.symbol)
                 }
-                .onMove { from, to in cards.move(fromOffsets: from, toOffset: to) }
+                .onMove { from, to in shown.move(fromOffsets: from, toOffset: to) }
+                .onDelete { offsets in
+                    withAnimation {
+                        hidden.append(contentsOf: offsets.map { shown[$0] })
+                        shown.remove(atOffsets: offsets)
+                    }
+                }
+            } header: {
+                Text("On Today")
             } footer: {
-                Text("Drag the handles to put what matters most at the top.")
+                Text("Drag the handles to reorder. Tap the red button to take a card off Today.")
+            }
+            .glassRows()
+
+            if !hidden.isEmpty {
+                Section {
+                    ForEach(hidden) { card in
+                        Button {
+                            withAnimation {
+                                hidden.removeAll { $0 == card }
+                                shown.append(card)
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: "plus.circle.fill").foregroundStyle(Color.lokiMint).font(.title3)
+                                Label(card.title, systemImage: card.symbol).foregroundStyle(.primary)
+                            }
+                        }
+                        .accessibilityLabel("Add \(card.title)")
+                    }
+                } header: {
+                    Text("More cards")
+                } footer: {
+                    Text("Tap to add back to Today. Nothing is deleted, only hidden.")
+                }
+                .glassRows()
             }
         }
         .environment(\.editMode, .constant(.active))
-        .navigationTitle("Arrange Today")
+        .scrollContentBackground(.hidden)
+        .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
+        .navigationTitle("Customize Today")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Reset") { cards = TodayCard.order(from: TodayCard.defaultOrder) }
+                Button("Reset") {
+                    withAnimation {
+                        shown = TodayCard.order(from: TodayCard.defaultOrder)
+                        hidden = []
+                    }
+                }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
-                    orderRaw = cards.map(\.rawValue).joined(separator: ",")
+                    orderRaw = (shown + hidden).map(\.rawValue).joined(separator: ",")
+                    hiddenRaw = hidden.map(\.rawValue).joined(separator: ",")
                     dismiss()
                 }
+                .fontWeight(.bold)
             }
         }
-        .onAppear { cards = TodayCard.order(from: orderRaw) }
+        .onAppear {
+            let off = TodayCard.hiddenSet(hiddenRaw)
+            let all = TodayCard.order(from: orderRaw)
+            shown = all.filter { !off.contains($0) }
+            hidden = all.filter { off.contains($0) }
+        }
     }
 }
 

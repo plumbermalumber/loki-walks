@@ -67,12 +67,12 @@ struct MoodPage: View {
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { picked = mood }
                     } label: {
-                        Image(systemName: mood.symbol)
-                            .font(.system(size: orb * 0.45, weight: .semibold))
-                            .foregroundStyle(picked == mood ? Color.black.opacity(0.8) : mood.color)
+                        Text(mood.emoji)
+                            .font(.system(size: orb * 0.58))
                             .frame(width: orb, height: orb)
-                            .background(Circle().fill(picked == mood ? mood.color : mood.color.opacity(0.18)))
-                            .scaleEffect(picked == mood ? 1.12 : 1)
+                            .background(Circle().fill(picked == mood ? mood.color.opacity(0.9) : mood.color.opacity(0.2)))
+                            .overlay(Circle().strokeBorder(picked == mood ? Color.white.opacity(0.8) : .clear, lineWidth: 1.5))
+                            .scaleEffect(picked == mood ? 1.15 : 1)
                     }
                     .buttonStyle(.plain)
                     .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
@@ -85,9 +85,8 @@ struct MoodPage: View {
                     logged += 1
                 } label: {
                     VStack(spacing: 1) {
-                        Image(systemName: picked.symbol)
-                            .font(.system(size: size * 0.14, weight: .bold))
-                            .symbolEffect(.bounce, value: logged)
+                        Text(picked.emoji)
+                            .font(.system(size: size * 0.15))
                         Text(picked.title)
                             .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
                             .lineLimit(1).minimumScaleFactor(0.6)

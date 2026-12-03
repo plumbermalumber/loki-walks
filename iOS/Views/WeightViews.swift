@@ -18,7 +18,7 @@ struct WeightCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "scalemass.fill").accessibilityHidden(true)
                 Text("Weight").font(.subheadline.weight(.bold))
@@ -34,19 +34,22 @@ struct WeightCard: View {
             .foregroundStyle(Color.lokiGold)
 
             if let latest = entries.first {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(show(latest.pounds)).font(.system(size: 34, weight: .heavy, design: .rounded))
-                    if let previous = entries.dropFirst().first {
-                        let diff = latest.pounds - previous.pounds
-                        Label(abs(diff) < 0.05 ? "Steady" : "\(diff > 0 ? "+" : "−")\(show(abs(diff)))",
-                              systemImage: abs(diff) < 0.05 ? "equal" : (diff > 0 ? "arrow.up.right" : "arrow.down.right"))
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.secondary)
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(show(latest.pounds)).font(.title3.weight(.heavy))
+                        if let previous = entries.dropFirst().first {
+                            let diff = latest.pounds - previous.pounds
+                            Label(abs(diff) < 0.05 ? "Steady" : "\(diff > 0 ? "+" : "−")\(show(abs(diff)))",
+                                  systemImage: abs(diff) < 0.05 ? "equal" : (diff > 0 ? "arrow.up.right" : "arrow.down.right"))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(latest.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    Spacer(minLength: 0)
-                    Text(latest.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    if entries.count > 1 { chart.frame(width: 150) }
                 }
-                if entries.count > 1 { chart }
             } else {
                 Text("No weigh-ins yet. Tap + to add \(dog.name)'s weight.").font(.subheadline).foregroundStyle(.secondary)
             }
@@ -56,7 +59,7 @@ struct WeightCard: View {
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showingAll.toggle() }
                 } label: {
                     HStack {
-                        Text(showingAll ? "Hide weigh-ins" : "All \(entries.count) weigh-ins").font(.subheadline.weight(.semibold))
+                        Text(showingAll ? "Hide weigh-ins" : "All \(entries.count) weigh-ins").font(.caption.weight(.semibold))
                         Spacer()
                         Image(systemName: "chevron.down").rotationEffect(.degrees(showingAll ? 180 : 0))
                     }
@@ -115,16 +118,12 @@ struct WeightCard: View {
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
             PointMark(x: .value("Date", entry.date), y: .value("Weight", entry.pounds))
                 .foregroundStyle(Color.lokiGold)
-                .symbolSize(28)
+                .symbolSize(14)
         }
         .chartYScale(domain: low...high)
         .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-            }
-        }
-        .frame(height: 90)
+        .chartXAxis(.hidden)
+        .frame(height: 44)
         .accessibilityLabel("Weight over time")
         .accessibilityValue(points.map { "\($0.date.formatted(date: .abbreviated, time: .omitted)) \(show($0.pounds))" }.joined(separator: ", "))
     }

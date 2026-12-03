@@ -116,7 +116,7 @@ struct StartTrackingView: View {
                 .foregroundStyle(chime.applies(to: kind) ? kind.color : Color.secondary)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Timer chime").font(.subheadline.weight(.bold))
+                Text("Activity timer").font(.subheadline.weight(.bold))
                 Text(chime.applies(to: kind) ? chime.summary : (chime.isOn ? "Off for \(kind.title.lowercased())s" : "Off"))
                     .font(.caption).foregroundStyle(.secondary)
                     .contentTransition(.opacity)
@@ -487,11 +487,11 @@ struct PhoneSummaryView: View {
                         DataController.shared.logMood(m, dogIDs: record.dogIDs)
                     } label: {
                         VStack(spacing: 6) {
-                            Image(systemName: m.symbol)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(mood == m ? Color.black.opacity(0.8) : m.color)
+                            Text(m.emoji)
+                                .font(.system(size: 30))
                                 .frame(width: 56, height: 56)
-                                .background(Circle().fill(mood == m ? m.color : m.color.opacity(0.15)))
+                                .background(Circle().fill(mood == m ? m.color.opacity(0.85) : m.color.opacity(0.15)))
+                                .scaleEffect(mood == m ? 1.1 : 1)
                             Text(m.title).font(.subheadline.weight(.semibold))
                         }
                         .opacity(mood == nil || mood == m ? 1 : 0.35)
