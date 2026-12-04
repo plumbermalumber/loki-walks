@@ -143,6 +143,7 @@ struct SettingsView: View {
 enum CloudCheck {
     enum Status { case checking, on, signedOut, restricted, off }
 
+    @MainActor
     static func status() async -> Status {
         guard DataController.shared.iCloudSync else { return .off }
         let container = CKContainer(identifier: "iCloud.com.plumbermalumber.lokiwalks")
