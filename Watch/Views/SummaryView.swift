@@ -9,76 +9,63 @@ struct SummaryView: View {
     @State private var popped = false
     @State private var shine = false
     @State private var opened = Date()
-    /// One of ten little scenes, different each time.
-    @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
-    /// The paw trail around the edge shows up now and then, not every time.
-    @State private var showTrail = Int.random(in: 0..<3) == 0
+    /// One of the 8-bit shows, different each time.
+    @State private var romp = ScreenRomp.Style.allCases.randomElement() ?? .squirrelChase
 
     private static let seconds = 10.0
     private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
 
     var body: some View {
-        GeometryReader { geo in
-            let h = geo.size.height
-            ZStack {
-                if showTrail || summary.reward != nil {
-                    PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
-                }
-
-                VStack(spacing: h * 0.025) {
-                    if let reward = summary.reward {
-                        rewardBadge(reward.badge, size: h * 0.36)
-                        Text(reward.badge.title)
-                            .font(.system(size: h * 0.11, weight: .heavy))
-                            .foregroundStyle(reward.badge.color)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                        Text(reward.badge.line)
-                            .font(.footnote)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                    } else {
-                        // The little scene gets its own strip up top. Only things like laser beams fly past its edges.
-                        SummaryScene(style: scene, tint: kind.color,
-                                     width: geo.size.width * 0.8, height: h * 0.14,
-                                     animating: popped && !reduceMotion)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                        progressRing(size: h * 0.33)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(summary.todayMinutes) of \(summary.goal) minutes today")
-                        Text("\(kind.title) done")
-                            .font(.system(size: h * 0.105, weight: .heavy))
-                            .foregroundStyle(kind.color)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text(statLine)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    // Same capsule as the Start button, a touch shorter so everything fits.
-                    Button { close() } label: {
-                        Text("Done")
-                            .font(.headline)
-                            .foregroundStyle(tint)
-                            .frame(maxWidth: .infinity, minHeight: max(32, h * 0.16))
-                            .background(tint.opacity(0.16), in: Capsule())
-                            .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 8)
-                .opacity(popped ? 1 : 0)
+        ZStack {
+            if summary.reward != nil {
+                PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
             }
+            if summary.reward == nil {
+                // 8-bit fun across the whole screen. Characters wrap from one edge to the other.
+                ScreenRomp(style: romp, tint: kind.color, animating: popped && !reduceMotion)
+            }
+
+            // Built exactly like the Walk page: the same circle, title, line and Start-size button.
+            VStack(spacing: 6) {
+                if let reward = summary.reward {
+                    rewardBadge(reward.badge, size: 62)
+                    Text(reward.badge.title)
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(reward.badge.color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(reward.badge.line)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                } else {
+                    progressRing
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(summary.todayMinutes) of \(summary.goal) minutes today")
+                    Text("\(kind.title) done")
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(kind.color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(statLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Button("Done") { close() }
+                    .buttonStyle(TintedButtonStyle(tint: tint))
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scaleEffect(popped ? 1 : 0.9)
+            .opacity(popped ? 1 : 0)
         }
         .background(GlowBackground(colors: [tint, tint.opacity(0.5), .clear], strength: 1.1))
-        .contentShape(Rectangle())
         .onTapGesture { close() }
         .accessibilityAction(named: "Close") { close() }
         .task {
@@ -119,40 +106,33 @@ struct SummaryView: View {
 
     private var kind: ActivityKind { summary.record.kind }
 
-    /// "12 min · 0.84 mi"
+    /// This walk: "12 min · 0.84 mi". The circle shows today's total.
     private var statLine: String {
         var parts = [Format.minutes(summary.record.activeSeconds)]
         if kind.tracksDistance { parts.append(Format.distance(summary.record.distanceMeters, metric: model.metric)) }
         return parts.joined(separator: " · ")
     }
 
-    /// Same look as the Walk page's circle: frosted glass with a glowing edge, here filled toward today's goal.
-    private func progressRing(size: CGFloat) -> some View {
+    /// The Walk page's 62 point glass circle. Its edge fills toward today's goal, with the minutes inside.
+    private var progressRing: some View {
         let progress = min(1, Double(summary.todayMinutes) / Double(max(1, summary.goal)))
-        let line = size * 0.075
         return ZStack {
             Circle().fill(.ultraThinMaterial)
-            Circle().stroke(kind.color.opacity(0.22), lineWidth: line)
+            Circle().strokeBorder(kind.color.opacity(0.35), lineWidth: 1)
             Circle()
+                .inset(by: 1.5)
                 .trim(from: 0, to: popped ? max(0.01, progress) : 0)
-                .stroke(AngularGradient(colors: [kind.color.opacity(0.6), kind.color], center: .center),
-                        style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .stroke(kind.color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .shadow(color: kind.color.opacity(0.6), radius: 4)
+                .shadow(color: kind.color.opacity(0.7), radius: 3)
                 .animation(.easeOut(duration: 1).delay(0.2), value: popped)
-            VStack(spacing: -2) {
-                Text("\(summary.todayMinutes)")
-                    .font(.system(size: size * 0.34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(kind.color)
-                    .minimumScaleFactor(0.6)
-                Text("of \(summary.goal) min")
-                    .font(.system(size: size * 0.13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(line)
+            Text("\(summary.todayMinutes)")
+                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                .foregroundStyle(kind.color)
+                .minimumScaleFactor(0.6)
+                .padding(8)
         }
-        .frame(width: size, height: size)
+        .frame(width: 62, height: 62)
     }
 }
 
