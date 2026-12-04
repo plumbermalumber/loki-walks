@@ -458,6 +458,22 @@ enum Quips {
         type == .pee ? "Pee logged. Hydrant secured." : "Poop logged. Good dog."
     }
 
+    /// Said out loud when a pee or poop is logged. Short, for a quick laugh.
+    static func spoken(_ type: BathroomType) -> String {
+        if type == .pee {
+            return ["Pee logged. Hydrant secured.",
+                    "Pee logged. Message delivered.",
+                    "Pee logged. That tree has been notified.",
+                    "Pee logged. Territory claimed.",
+                    "Pee logged. Splash zone cleared."].randomElement()!
+        }
+        return ["Poop logged. Grab a bag.",
+                "Poop logged. Good dog, bad smell.",
+                "Poop logged. Bag it like you mean it.",
+                "Poop logged. Mission accomplished.",
+                "Poop logged. Nature called, and answered."].randomElement()!
+    }
+
     static func progress(minutes: Int, goal: Int) -> String {
         if minutes >= goal { return "Goal crushed. Nap earned." }
         if minutes == 0 { return "Fresh day. Leash is by the door." }

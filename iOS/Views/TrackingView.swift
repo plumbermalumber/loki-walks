@@ -235,6 +235,10 @@ struct TrackingFlowView: View {
     @State private var toast: String?
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
+    @Query(sort: \Dog.createdAt) private var dogs: [Dog]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var baseMinutes = 0
+    @State private var pulse = false
 
     var body: some View {
         Group {
@@ -251,65 +255,210 @@ struct TrackingFlowView: View {
         .animation(.easeInOut(duration: 0.35), value: summary == nil)
     }
 
+    private var walkDogs: [Dog] { dogs.filter { tracker.dogIDs.contains($0.id) } }
+
     private func live(_ kind: ActivityKind) -> some View {
-        ZStack {
-            GlowBackground(colors: [kind.color, kind.color.opacity(0.4), .clear], strength: 1.2)
-            VStack(spacing: 18) {
-                Text(kind.title)
-                    .font(.headline)
-                    .foregroundStyle(kind.color)
-                    .padding(.horizontal, 16).padding(.vertical, 8)
-                    .background(kind.color.opacity(0.14), in: Capsule())
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(Format.clock(tracker.elapsed(at: context.date)))
-                        .font(.system(size: 80, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.lokiButter)
-                        .contentTransition(.numericText())
-                        .animation(.snappy, value: Int(tracker.elapsed(at: context.date)))
-                }
-                if kind.tracksDistance {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(Format.distanceValue(tracker.distanceMeters, metric: metric))
-                            .font(.system(size: 44, weight: .bold)).monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(.snappy, value: Int(tracker.distanceMeters / 10))
-                        Text(Format.distanceUnit(metric: metric).uppercased())
-                            .font(.headline).foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    if tracker.locationDenied {
+        let lead = walkDogs.first
+        return ZStack {
+            GlowBackground(colors: [kind.color, kind.color.opacity(0.4), .lokiLilac.opacity(0.5)], strength: 1.2)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let elapsed = tracker.elapsed(at: context.date)
+                VStack(spacing: 16) {
+                    liveHeader(kind, lead: lead)
+                    Spacer(minLength: 0)
+                    timerRing(kind, elapsed: elapsed, goal: lead?.goalMinutes ?? 60, dogName: lead?.name)
+                    Spacer(minLength: 0)
+                    liveStats(kind, elapsed: elapsed)
+                    if tracker.locationDenied && kind.tracksDistance {
                         Text("Location is off for LOKI, so distance can't be measured. Turn it on in Settings, Privacy & Security, Location Services.")
-                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
+                    liveButtons(kind)
                 }
-                Spacer()
-                if let toast {
-                    Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(Color.lokiLilac)
-                        .multilineTextAlignment(.center)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-                // Same three big round buttons as the watch: pee, poop, end.
-                HStack(spacing: 28) {
-                    RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 80, floater: "drop.fill") { logBathroom(.pee) }
-                    RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 80, poop: true, floater: "poop") { logBathroom(.poop) }
-                    RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: 80) {
-                        let name = walkerName.trimmingCharacters(in: .whitespaces)
-                        guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }
-                        let reward = DataController.shared.finish(record)
-                        summary = PhoneSummary(record: record, reward: reward)
-                    }
-                }
-                .padding(.bottom, 12)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
             }
-            .padding(24)
+            .overlay(alignment: .bottom) {
+                if let toast {
+                    Text(toast)
+                        .font(.subheadline.weight(.bold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.lokiLilac.opacity(0.5)))
+                        .padding(.bottom, 130)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+            }
         }
+        .onAppear { baseMinutes = todayMinutes(for: lead) }
+    }
+
+    /// Who's out and what's happening, with a live dot and pause.
+    private func liveHeader(_ kind: ActivityKind, lead: Dog?) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: -12) {
+                ForEach(walkDogs.prefix(3)) { dog in
+                    DogAvatar(dog: dog, size: 46)
+                        .overlay(Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 2))
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Circle().fill(tracker.isPaused ? Color.lokiButter : Color.lokiCoral)
+                        .frame(width: 8, height: 8)
+                        .opacity(pulse || tracker.isPaused ? 1 : 0.3)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(), value: pulse)
+                    Text(tracker.isPaused ? "PAUSED" : "LIVE")
+                        .font(.caption.weight(.heavy)).tracking(1.5)
+                        .foregroundStyle(tracker.isPaused ? Color.lokiButter : Color.lokiCoral)
+                }
+                Text(walkDogs.isEmpty ? kind.title : "\(kind.title) with \(walkDogs.map(\.name).joined(separator: " & "))")
+                    .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+            Button {
+                withAnimation(.snappy) { tracker.togglePause() }
+            } label: {
+                Image(systemName: tracker.isPaused ? "play.fill" : "pause.fill")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(kind.color)
+                    .frame(width: 48, height: 48)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(kind.color.opacity(0.4)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tracker.isPaused ? "Resume" : "Pause")
+        }
+        .onAppear { pulse = true }
+    }
+
+    /// The big timer inside a ring that fills toward today's goal.
+    private func timerRing(_ kind: ActivityKind, elapsed: TimeInterval, goal: Int, dogName: String?) -> some View {
+        let total = baseMinutes + Int(elapsed / 60)
+        let progress = min(1, Double(baseMinutes) / Double(max(1, goal)) + elapsed / 60 / Double(max(1, goal)))
+        return ZStack {
+            // A soft breathing halo while moving.
+            Circle()
+                .fill(kind.color.opacity(0.18))
+                .blur(radius: 30)
+                .scaleEffect(pulse && !tracker.isPaused ? 1.06 : 0.94)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 2.2).repeatForever(), value: pulse)
+            Circle()
+                .stroke(Color.white.opacity(0.08), lineWidth: 18)
+            Circle()
+                .trim(from: 0, to: max(0.004, progress))
+                .stroke(AngularGradient(colors: [kind.color.opacity(0.6), kind.color, .lokiButter], center: .center),
+                        style: StrokeStyle(lineWidth: 18, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.8), value: progress)
+            // A little paw rides the tip of the ring.
+            Image(systemName: progress >= 1 ? "star.fill" : "pawprint.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.black.opacity(0.75))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(Color.lokiButter))
+                .offset(y: -1 * ringRadius)
+                .rotationEffect(.degrees(360 * max(0.004, progress)))
+                .animation(.easeOut(duration: 0.8), value: progress)
+                .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Image(systemName: kind.symbol)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(kind.color)
+                    .symbolEffect(.pulse, isActive: !tracker.isPaused && !reduceMotion)
+                Text(Format.clock(elapsed))
+                    .font(.system(size: 62, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.lokiButter)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: Int(elapsed))
+                    .opacity(tracker.isPaused ? 0.5 : 1)
+                Text(progress >= 1 ? "Goal done today" : "\(total) of \(goal) min today")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 30)
+        }
+        .frame(width: ringRadius * 2, height: ringRadius * 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(Format.clock(elapsed)) so far. \(total) of \(goal) minutes today\(dogName.map { " for \($0)" } ?? "").")
+    }
+
+    private let ringRadius: CGFloat = 130
+
+    /// Glass tiles: distance and pace (when it counts distance), plus pees and poops so far.
+    private func liveStats(_ kind: ActivityKind, elapsed: TimeInterval) -> some View {
+        HStack(spacing: 8) {
+            if kind.tracksDistance {
+                liveTile(Format.distanceValue(tracker.distanceMeters, metric: metric),
+                         Format.distanceUnit(metric: metric).uppercased(), symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: kind.color)
+                liveTile(livePace(elapsed), metric ? "MIN/KM" : "MIN/MI", symbol: "speedometer", tint: kind.color)
+            }
+            liveTile("\(tracker.pees)", tracker.pees == 1 ? "PEE" : "PEES", symbol: "drop.fill", tint: .lokiLilac)
+            liveTile("\(tracker.poops)", tracker.poops == 1 ? "POOP" : "POOPS", symbol: nil, tint: .lokiLilac)
+        }
+    }
+
+    private func liveTile(_ value: String, _ label: String, symbol: String?, tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Group {
+                if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
+                else { PoopShape().fill(tint).frame(width: 16, height: 14) }
+            }
+            .foregroundStyle(tint)
+            .frame(height: 18)
+            Text(value)
+                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: value)
+            Text(label).font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .glassCard(radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func livePace(_ elapsed: TimeInterval) -> String {
+        let units = tracker.distanceMeters / (metric ? 1000 : 1609.344)
+        guard units > 0.05 else { return "--" }
+        let perUnit = elapsed / units
+        return String(format: "%d:%02d", Int(perUnit) / 60, Int(perUnit) % 60)
+    }
+
+    /// Pee, poop and end, in one glass tray.
+    private func liveButtons(_ kind: ActivityKind) -> some View {
+        HStack(spacing: 24) {
+            RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 76, floater: "drop.fill") { logBathroom(.pee) }
+            RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 76, poop: true, floater: "poop") { logBathroom(.poop) }
+            RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: 76) {
+                let name = walkerName.trimmingCharacters(in: .whitespaces)
+                guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }
+                let reward = DataController.shared.finish(record)
+                summary = PhoneSummary(record: record, reward: reward)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .glassCard(radius: 32)
+    }
+
+    /// Minutes the lead dog already had today, before this walk.
+    private func todayMinutes(for dog: Dog?) -> Int {
+        guard let dog else { return 0 }
+        return RewardEngine.minutes(on: .now, in: DataController.shared.records().filter { $0.dogIDs.contains(dog.id) })
     }
 
     private func logBathroom(_ type: BathroomType) {
         let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
         tracker.noteBathroom(type)
+        Voice.say(Quips.spoken(type), enabled: ChimeSettings.load().speaks)
         withAnimation {
             toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
         }
@@ -348,35 +497,12 @@ struct PhoneSummaryView: View {
     var body: some View {
         ZStack {
             GlowBackground(colors: [tint, tint.opacity(0.4), .clear], strength: 1.2)
-            ScrollView {
-                VStack(spacing: 18) {
-                    header
-                    stats
-                    if record.kind != .play { pottyCard }
-                    if record.kind == .play {
-                        TextField("What did you play? (optional)", text: $note)
-                            .font(.title3)
-                            .padding(16)
-                            .glassCard(radius: 20)
-                    }
-                    moodCard
+            GeometryReader { geo in
+                // Everything on one page, sized to the screen. Only very large text sizes scroll.
+                ViewThatFits(in: .vertical) {
+                    page(height: geo.size.height)
+                    ScrollView { page(height: max(geo.size.height, 760)) }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 30)
-                .padding(.bottom, 110)
-                .opacity(popped ? 1 : 0)
-            }
-            VStack {
-                Spacer()
-                Button {
-                    if !note.isEmpty { DataController.shared.setNote(note, forRecordID: record.id) }
-                    onDone()
-                } label: {
-                    Text("Done").font(.title3.weight(.bold)).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(TintedButtonStyle(tint: tint))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
             }
         }
         .onAppear {
@@ -390,46 +516,113 @@ struct PhoneSummaryView: View {
         .sensoryFeedback(.selection, trigger: mood)
     }
 
+    private func page(height: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            header(height: height)
+            stats
+            if record.kind != .play { pottyCard }
+            if record.kind == .play {
+                TextField("What did you play? (optional)", text: $note)
+                    .font(.body)
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .glassCard(radius: 18)
+            }
+            moodCard
+            Spacer(minLength: 0)
+            Button {
+                if !note.isEmpty { DataController.shared.setNote(note, forRecordID: record.id) }
+                onDone()
+            } label: {
+                Text("Done").font(.title3.weight(.bold)).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(TintedButtonStyle(tint: tint))
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .opacity(popped ? 1 : 0)
+    }
+
     // MARK: Parts
 
     @ViewBuilder
-    private var header: some View {
+    private func header(height: CGFloat) -> some View {
+        let art = min(150, max(96, height * 0.17))
         if let reward = summary.reward {
-            badge(reward.badge)
-            Text("NEW REWARD").font(.subheadline.weight(.bold)).tracking(2).foregroundStyle(.secondary)
-            Text(reward.badge.title).font(.system(size: 38, weight: .heavy, design: .rounded))
-                .foregroundStyle(reward.badge.color).multilineTextAlignment(.center)
-            Text(reward.badge.line).font(.title3).multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Text("Earned by \(reward.dogName)").font(.headline).foregroundStyle(.secondary)
+            badge(reward.badge, size: art)
+            VStack(spacing: 2) {
+                Text("NEW REWARD · \(reward.dogName.uppercased())").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.secondary)
+                Text(reward.badge.title).font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .foregroundStyle(reward.badge.color).multilineTextAlignment(.center)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(reward.badge.line).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
         } else {
             // One of sixteen little scenes, different each time.
-            SummaryScene(style: scene, tint: tint, width: 320, height: 150, animating: popped && !reduceMotion)
+            SummaryScene(style: scene, tint: tint, width: 320, height: art, animating: popped && !reduceMotion)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .glassCard(radius: 28)
+                .padding(.vertical, 4)
+                .glassCard(radius: 24)
                 .scaleEffect(popped ? 1 : 0.6)
                 .accessibilityLabel(scene.name)
-            Text("\(record.kind.title) complete").font(.system(size: 38, weight: .heavy, design: .rounded))
-                .multilineTextAlignment(.center)
-            Text("with \(names)").font(.title2.weight(.bold)).foregroundStyle(tint)
-            Text(Quips.done(record.kind)).font(.title2.weight(.medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 2) {
+                Text("\(record.kind.title) complete")
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("with \(names)").font(.headline).foregroundStyle(tint).lineLimit(1)
+                Text(Quips.done(record.kind)).font(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
     }
 
+    /// One glass card: the numbers in a row, then today's progress toward the goal.
     private var stats: some View {
-        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-        return LazyVGrid(columns: cols, spacing: 12) {
-            stat(Format.clock(record.activeSeconds), "Time", "timer")
-            if record.kind.tracksDistance {
-                stat(Format.distanceValue(record.distanceMeters, metric: metric), Format.distanceUnit(metric: metric) == "km" ? "Kilometers" : "Miles", "point.topleft.down.to.point.bottomright.curvepath.fill")
-                stat(pace, metric ? "Min per km" : "Min per mile", "speedometer")
+        VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                stat(Format.clock(record.activeSeconds), "Time", "timer")
+                if record.kind.tracksDistance {
+                    divider
+                    stat(Format.distanceValue(record.distanceMeters, metric: metric), metric ? "Km" : "Miles",
+                         "point.topleft.down.to.point.bottomright.curvepath.fill")
+                    divider
+                    stat(pace, metric ? "Min/km" : "Min/mi", "speedometer")
+                } else {
+                    divider
+                    stat(record.start.formatted(date: .omitted, time: .shortened), "Started", "clock")
+                }
             }
-            stat(record.start.formatted(date: .omitted, time: .shortened), "Started", "clock")
             if let dog = walkDogs.first {
                 let today = RewardEngine.minutes(on: .now, in: DataController.shared.records().filter { $0.dogIDs.contains(dog.id) })
-                stat("\(today) / \(dog.goalMinutes)", "\(dog.name)'s minutes today", "target")
+                let goal = max(1, dog.goalMinutes)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Label("\(dog.name) today", systemImage: "target").font(.caption.weight(.bold))
+                        Spacer()
+                        Text("\(today) / \(goal) min").font(.caption.weight(.heavy)).monospacedDigit()
+                    }
+                    .foregroundStyle(.secondary)
+                    GeometryReader { bar in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.1))
+                            Capsule().fill(tint)
+                                .frame(width: bar.size.width * min(1, CGFloat(today) / CGFloat(goal)) * (popped ? 1 : 0))
+                                .animation(.spring(response: 0.9, dampingFraction: 0.8).delay(0.3), value: popped)
+                        }
+                    }
+                    .frame(height: 8)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(dog.name) today: \(today) of \(goal) minutes")
             }
         }
+        .padding(14)
+        .glassCard(radius: 22)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 44)
     }
 
     private var pace: String {
@@ -440,11 +633,12 @@ struct PhoneSummaryView: View {
     }
 
     private var pottyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             if pees + poops > 0 {
-                Label("Bathroom on this \(record.kind.title.lowercased())", systemImage: "checkmark.seal.fill")
-                    .font(.headline).foregroundStyle(Color.lokiLilac)
-                HStack(spacing: 18) {
+                HStack(spacing: 16) {
+                    Label("Bathroom", systemImage: "checkmark.seal.fill")
+                        .font(.headline).foregroundStyle(Color.lokiLilac)
+                    Spacer()
                     count(pees, "drop.fill", pees == 1 ? "pee" : "pees")
                     count(poops, nil, poops == 1 ? "poop" : "poops")
                 }
@@ -452,43 +646,41 @@ struct PhoneSummaryView: View {
                 Label("All set. Nothing logged.", systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(Color.lokiMint)
             } else {
-                Text("Any pee or poop?").font(.title2.weight(.heavy))
-                Text("Nothing was logged on this \(record.kind.title.lowercased()).").font(.body).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
+                Text("Any pee or poop?").font(.headline)
+                HStack(spacing: 8) {
                     pottyButton("Pee", symbol: "drop.fill") { log([.pee]) }
                     pottyButton("Poop", symbol: nil) { log([.poop]) }
                     pottyButton("Both", symbol: "checkmark.circle.fill") { log([.pee, .poop]) }
+                    pottyButton("Neither", symbol: "xmark") { withAnimation { pottyAnswered = true } }
                 }
-                Button("Neither") { withAnimation { pottyAnswered = true } }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .glassCard(radius: 24)
+        .padding(14)
+        .glassCard(radius: 22)
     }
 
     private var moodCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(mood.map { "\(names) seems \($0.title.lowercased())" } ?? "How's \(names) after that?")
-                .font(.title3.weight(.heavy))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 12) {
+                .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 4) {
                 ForEach(DogMood.allCases) { m in
                     Button {
                         guard mood == nil else { return }
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { mood = m }
                         DataController.shared.logMood(m, dogIDs: record.dogIDs)
                     } label: {
-                        VStack(spacing: 6) {
+                        VStack(spacing: 4) {
                             Text(m.emoji)
-                                .font(.system(size: 30))
-                                .frame(width: 56, height: 56)
+                                .font(.system(size: 24))
+                                .frame(width: 42, height: 42)
                                 .background(Circle().fill(mood == m ? m.color.opacity(0.85) : m.color.opacity(0.15)))
-                                .scaleEffect(mood == m ? 1.1 : 1)
-                            Text(m.title).font(.subheadline.weight(.semibold))
+                                .scaleEffect(mood == m ? 1.12 : 1)
+                            Text(m.title).font(.caption2.weight(.semibold))
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
+                        .frame(maxWidth: .infinity)
                         .opacity(mood == nil || mood == m ? 1 : 0.35)
                     }
                     .buttonStyle(.plain)
@@ -497,51 +689,49 @@ struct PhoneSummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .glassCard(radius: 24)
+        .padding(14)
+        .glassCard(radius: 22)
     }
 
     // MARK: Pieces
 
     private func stat(_ value: String, _ label: String, _ symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(tint)
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
             Text(value)
-                .font(.system(size: 38, weight: .heavy, design: .rounded))
+                .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.headline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .glassCard(radius: 22)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 
     private func count(_ n: Int, _ symbol: String?, _ word: String) -> some View {
-        HStack(spacing: 8) {
-            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(Color.lokiLilac) }
-            else { PoopShape().fill(Color.lokiLilac).frame(width: 26, height: 23) }
-            Text("\(n) \(word)").font(.title2.weight(.heavy))
+        HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol).font(.headline).foregroundStyle(Color.lokiLilac) }
+            else { PoopShape().fill(Color.lokiLilac).frame(width: 20, height: 18) }
+            Text("\(n) \(word)").font(.headline.weight(.heavy))
         }
     }
 
     private func pottyButton(_ title: String, symbol: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: 5) {
                 Group {
-                    if let symbol { Image(systemName: symbol).font(.system(size: 28, weight: .semibold)) }
-                    else { PoopShape().fill(Color.lokiLilac).frame(width: 30, height: 27) }
+                    if let symbol { Image(systemName: symbol).font(.system(size: 20, weight: .semibold)) }
+                    else { PoopShape().fill(Color.lokiLilac).frame(width: 22, height: 20) }
                 }
-                .foregroundStyle(Color.lokiLilac)
-                .frame(height: 32)
-                Text(title).font(.headline)
+                .foregroundStyle(title == "Neither" ? Color.secondary : Color.lokiLilac)
+                .frame(height: 22)
+                Text(title).font(.subheadline.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 92)
-            .background(Color.lokiLilac.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(Color.lokiLilac.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Log \(title.lowercased())")
+        .accessibilityLabel(title == "Neither" ? "No pee or poop" : "Log \(title.lowercased())")
     }
 
     private func log(_ types: [BathroomType]) {
@@ -559,18 +749,18 @@ struct PhoneSummaryView: View {
         poops = found.filter { $0.bathroom == .poop }.count
     }
 
-    private func badge(_ badge: Badge) -> some View {
+    private func badge(_ badge: Badge, size: CGFloat) -> some View {
         ZStack {
             Circle().fill(.ultraThinMaterial)
             Circle().strokeBorder(badge.color.opacity(0.6), lineWidth: 2)
-            BadgeIcon(badge: badge, earned: true, size: 130)
-            Rectangle().fill(.white.opacity(0.25)).frame(width: 28).blur(radius: 8)
-                .rotationEffect(.degrees(20)).offset(x: shine ? 120 : -120)
-                .frame(width: 150, height: 150)
+            BadgeIcon(badge: badge, earned: true, size: size * 0.86)
+            Rectangle().fill(.white.opacity(0.25)).frame(width: 24).blur(radius: 8)
+                .rotationEffect(.degrees(20)).offset(x: shine ? size * 0.8 : -size * 0.8)
+                .frame(width: size, height: size)
                 .clipShape(Circle())
         }
-        .frame(width: 150, height: 150)
-        .shadow(color: badge.color.opacity(0.45), radius: 24)
+        .frame(width: size, height: size)
+        .shadow(color: badge.color.opacity(0.45), radius: 20)
         .scaleEffect(popped ? 1 : 0.4)
         .rotationEffect(.degrees(popped ? 0 : -12))
         .accessibilityHidden(true)

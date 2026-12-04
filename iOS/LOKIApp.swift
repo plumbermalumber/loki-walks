@@ -21,6 +21,7 @@ struct LOKIApp: App {
             WatchMirror.shared.noteBathroom(type)
             // A banner, a buzz on the watch, and a check mark on the lock screen, so you know it worked.
             LiveFeedback.confirm(type)
+            Voice.say(Quips.spoken(type), enabled: ChimeSettings.load().speaks)
         }
         // Mood buttons on the Home Screen widget.
         WidgetMoodIntent.handler = { raw in

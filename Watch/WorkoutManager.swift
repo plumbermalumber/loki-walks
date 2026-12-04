@@ -129,6 +129,7 @@ final class WorkoutManager: NSObject {
             WKInterfaceDevice.current().play(.directionUp)
         }
         chimeText = ChimeSettings.line(minutes: minutes, kind: kind, dog: dogLabel)
+        Voice.say(ChimeSettings.spoken(minutes: minutes, kind: kind, dog: dogLabel), enabled: chime.speaks)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.chimeText = nil }
     }
 

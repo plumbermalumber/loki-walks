@@ -94,6 +94,11 @@ struct StartActivityIntent: AppIntent {
     static var title: LocalizedStringResource = "Start a walk"
     static var description = IntentDescription("Starts tracking a walk, jog or play session for your dog.")
     static var openAppWhenRun: Bool = true
+    /// Brings LOKI to the front before the walk starts (watchOS 26 and iOS 26), so Siri opens the
+    /// app's walk screen instead of only the Live Activity. Like Workout, raising your wrist later
+    /// goes back to the walk.
+    @available(iOS 26.0, watchOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "Activity", default: .walk)
     var activity: ActivityChoice
@@ -129,6 +134,11 @@ struct StartActivityIntent: AppIntent {
 struct StartJogIntent: AppIntent {
     static var title: LocalizedStringResource = "Start a jog with a dog"
     static var openAppWhenRun: Bool = true
+    /// Brings LOKI to the front before the walk starts (watchOS 26 and iOS 26), so Siri opens the
+    /// app's walk screen instead of only the Live Activity. Like Workout, raising your wrist later
+    /// goes back to the walk.
+    @available(iOS 26.0, watchOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "Dog")
     var dog: DogEntity?
@@ -146,6 +156,11 @@ struct StartJogIntent: AppIntent {
 struct StartPlayIntent: AppIntent {
     static var title: LocalizedStringResource = "Start play time with a dog"
     static var openAppWhenRun: Bool = true
+    /// Brings LOKI to the front before the walk starts (watchOS 26 and iOS 26), so Siri opens the
+    /// app's walk screen instead of only the Live Activity. Like Workout, raising your wrist later
+    /// goes back to the walk.
+    @available(iOS 26.0, watchOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "Dog")
     var dog: DogEntity?
@@ -339,6 +354,11 @@ struct EndActivityIntent: AppIntent {
     static var title: LocalizedStringResource = "End the walk"
     static var description = IntentDescription("Ends the walk, jog or play session you're tracking and saves it.")
     static var openAppWhenRun: Bool = true
+    /// Brings LOKI to the front before the walk starts (watchOS 26 and iOS 26), so Siri opens the
+    /// app's walk screen instead of only the Live Activity. Like Workout, raising your wrist later
+    /// goes back to the walk.
+    @available(iOS 26.0, watchOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {

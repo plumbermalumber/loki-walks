@@ -25,10 +25,8 @@ final class WatchModel: NSObject {
     /// A walk or jog that ended with no pee or poop logged. Asked about right after the summary.
     var pottyAsk: ActivityRecord?
     /// Pee or poop picked up by a wrist flick, waiting a moment so it can be cancelled.
-    var pendingFlick: BathroomType?
     /// What was logged during the walk that's running now.
     private(set) var sessionBathrooms: Set<BathroomType> = []
-    private var flickTask: Task<Void, Never>?
     let flicks = FlickDetector()
 
     let workout = WorkoutManager()
@@ -103,7 +101,6 @@ final class WatchModel: NSObject {
 
     func finish() async {
         flicks.stop()
-        cancelFlick()
         guard let result = await workout.end(saveToHealth: saveToHealth) else { return }
         let dogs = selectedDogs
         let record = ActivityRecord(
@@ -134,6 +131,9 @@ final class WatchModel: NSObject {
         }
     }
 
+    /// Spoken lines ("Pee logged...", "10 minutes of play"), set on the iPhone in Activity timer.
+    var voiceOn: Bool { snapshot.chime?.speaks ?? true }
+
     // MARK: Wrist flick
 
     var flickEnabled: Bool {
@@ -151,33 +151,11 @@ final class WatchModel: NSObject {
         }
     }
 
-    /// Two quick flicks log a poop. A single flick does nothing, since arms swing a lot on a walk.
-    /// (A pee is Double Tap.) Waits 3 seconds first, so a stray one can be cancelled.
+    /// Two quick flicks log a poop right away, with the small popup and a buzz.
+    /// A single flick does nothing, since arms swing a lot on a walk. (A pee is Double Tap.)
     private func flicked(_ count: Int) {
-        guard workout.isActive, pendingFlick == nil, count >= 2 else { return }
-        let type: BathroomType = .poop
-        pendingFlick = type
-        WKInterfaceDevice.current().play(.directionDown)
-        flickTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard let self, !Task.isCancelled, self.pendingFlick == type else { return }
-            self.pendingFlick = nil
-            self.logBathroom(type)
-        }
-    }
-
-    func cancelFlick() {
-        flickTask?.cancel()
-        flickTask = nil
-        if pendingFlick != nil { WKInterfaceDevice.current().play(.retry) }
-        pendingFlick = nil
-    }
-
-    func confirmFlick() {
-        guard let type = pendingFlick else { return }
-        flickTask?.cancel()
-        pendingFlick = nil
-        logBathroom(type)
+        guard workout.isActive, count >= 2 else { return }
+        logBathroom(.poop)
     }
 
     func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil, at now: Date = Date()) {
@@ -194,6 +172,7 @@ final class WatchModel: NSObject {
         } else {
             toast = Quips.bathroom(type)
         }
+        Voice.say(Quips.spoken(type), enabled: voiceOn)
     }
 
     /// Sends a mood to the iPhone, where it's saved with the rest.

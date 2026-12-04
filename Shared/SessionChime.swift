@@ -13,11 +13,16 @@ struct ChimeSettings: Codable, Equatable {
     var walks: Bool = true
     var jogs: Bool = true
     var play: Bool = true
+    /// Say logs and timer reminders out loud. Optional so settings saved by older builds still load.
+    var voice: Bool?
+
+    /// On unless turned off.
+    var speaks: Bool { voice ?? true }
 
     static let key = "chime.settings"
     static let presets = [5, 10, 15, 20, 30, 45, 60]
 
-    var isOn: Bool { minutes > 0 && (sound || vibrate) }
+    var isOn: Bool { minutes > 0 && (sound || vibrate || speaks) }
 
     func applies(to kind: ActivityKind) -> Bool {
         guard isOn else { return false }
@@ -50,6 +55,24 @@ struct ChimeSettings: Codable, Equatable {
 
     func save() {
         if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+
+    /// What gets said out loud at a timer mark: short, so it fits between steps.
+    static func spoken(minutes: Int, kind: ActivityKind, dog: String) -> String {
+        let who = dog.isEmpty ? "your dog" : dog
+        switch kind {
+        case .play:
+            return ["\(minutes) minutes of play. Water break for \(who)?",
+                    "\(minutes) minutes of play. The ball needs a rest too.",
+                    "\(minutes) minutes of play. Zoomies level: high."].randomElement()!
+        case .jog:
+            return ["\(minutes) minute jog. Check on \(who).",
+                    "\(minutes) minutes jogging. Tongue status: out."].randomElement()!
+        default:
+            return ["\(minutes) minute walk. Turn for home when \(who) agrees.",
+                    "\(minutes) minutes out. Every tree has been informed.",
+                    "\(minutes) minute walk warning. Snack negotiations begin."].randomElement()!
+        }
     }
 
     /// What the chime says, kept light.

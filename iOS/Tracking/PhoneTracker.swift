@@ -30,6 +30,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private var dogNames = ""
     private(set) var pees = 0
     private(set) var poops = 0
+    private var voiceTimer: Timer?
+    private var nextVoice = 0
 
     override init() {
         super.init()
@@ -87,11 +89,30 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: mark - done, repeats: false)
             center.add(UNNotificationRequest(identifier: Self.chimeIDs[index], content: content, trigger: trigger))
         }
+        startVoice(settings, kind: kind)
+    }
+
+    /// Says the reminder out loud ("10 minutes of play") while LOKI is running, screen on or off.
+    private func startVoice(_ settings: ChimeSettings, kind: ActivityKind) {
+        voiceTimer?.invalidate()
+        voiceTimer = nil
+        guard settings.speaks else { return }
+        let marks = settings.marks()
+        nextVoice = marks.firstIndex { $0 > elapsed() } ?? marks.count
+        voiceTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, !self.isPaused, self.nextVoice < marks.count,
+                  self.elapsed() >= marks[self.nextVoice] else { return }
+            let minutes = Int(marks[self.nextVoice] / 60)
+            self.nextVoice += 1
+            Voice.say(ChimeSettings.spoken(minutes: minutes, kind: kind, dog: self.dogNames))
+        }
     }
 
     private func cancelChimes() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: Self.chimeIDs)
+        voiceTimer?.invalidate()
+        voiceTimer = nil
     }
 
     // MARK: Lock screen

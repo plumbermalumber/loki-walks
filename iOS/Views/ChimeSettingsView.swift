@@ -41,6 +41,21 @@ struct ChimeSettingsView: View {
                     }
                 }
 
+                card("Say it out loud", "speaker.wave.2.fill", tint: .lokiSky) {
+                    Toggle("Voice", isOn: Binding(get: { settings.speaks }, set: { settings.voice = $0 }))
+                    Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" Through AirPods when they're in, otherwise the speaker. On iPhone the silent switch keeps it quiet.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if settings.speaks {
+                        Button {
+                            Voice.say(Bool.random() ? Quips.spoken(.pee) : Quips.spoken(.poop))
+                        } label: {
+                            Label("Hear one", systemImage: "play.circle.fill").font(.subheadline.weight(.bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.lokiSky)
+                    }
+                }
+
                 if settings.minutes > 0 {
                     card("Use it for", "pawprint.fill", tint: .lokiPeach) {
                         HStack(spacing: 8) {
