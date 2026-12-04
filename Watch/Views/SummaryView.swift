@@ -11,6 +11,10 @@ struct SummaryView: View {
     @State private var opened = Date()
     /// One of ten little scenes, different each time.
     @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
+    /// The paw trail around the edge shows up now and then, not every time.
+    @State private var showTrail = Int.random(in: 0..<3) == 0
+    /// The scene plays over the top or the bottom of the numbers, for variety.
+    @State private var sceneOnTop = Bool.random()
 
     private static let seconds = 10.0
     private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
@@ -19,7 +23,9 @@ struct SummaryView: View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack {
-                PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
+                if showTrail || summary.reward != nil {
+                    PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
+                }
 
                 VStack(spacing: h * 0.03) {
                     if let reward = summary.reward {
@@ -36,12 +42,9 @@ struct SummaryView: View {
                             .lineLimit(3)
                             .minimumScaleFactor(0.8)
                     } else {
-                        // No words here. Words are saved for badges.
-                        SummaryScene(style: scene, tint: summary.record.kind.color,
-                                     width: geo.size.width * 0.8, height: h * 0.26,
-                                     animating: popped && !reduceMotion)
-                            .accessibilityLabel("\(summary.record.kind.title) complete. \(scene.name)")
-                        progressRing(size: h * 0.36)
+                        // No words here. Words are saved for badges. The scene plays over this (see below).
+                        progressRing(size: h * 0.54)
+                            .accessibilityLabel("\(summary.record.kind.title) complete. \(summary.todayMinutes) of \(summary.goal) minutes today")
                     }
                     HStack(spacing: 5) {
                         stat(Format.minutes(summary.record.activeSeconds), size: h)
@@ -53,6 +56,17 @@ struct SummaryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 8)
                 .opacity(popped ? 1 : 0)
+
+                // The fun part runs right over the numbers, top or bottom, and never blocks a tap.
+                if summary.reward == nil {
+                    SummaryScene(style: scene, tint: summary.record.kind.color,
+                                 width: geo.size.width, height: h * 0.34,
+                                 animating: popped && !reduceMotion)
+                        .frame(maxHeight: .infinity, alignment: sceneOnTop ? .top : .bottom)
+                        .offset(y: sceneOnTop ? h * 0.02 : -h * 0.04)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .background(GlowBackground(colors: [tint, .clear, .clear], strength: 1.1))

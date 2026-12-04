@@ -10,13 +10,15 @@ final class FlickDetector {
     private var handler: ((Int) -> Void)?
     private var threshold = 10.0
     private var count = 0
+    /// Which way the first flick twisted. A flick snaps back the other way, and that snap-back isn't a second flick.
+    private var direction: Double = 0
     private var lastFlick = Date.distantPast
     private var report: DispatchWorkItem?
 
     /// How long to wait for a second flick.
-    private let window = 0.7
+    private let window = 0.9
     /// A flick swings back, so ignore the bounce right after one.
-    private let refractory = 0.28
+    private let refractory = 0.4
 
     var isRunning: Bool { motion.isDeviceMotionActive }
 
@@ -38,6 +40,7 @@ final class FlickDetector {
         report?.cancel()
         report = nil
         count = 0
+        direction = 0
     }
 
     private func check(_ rate: CMRotationRate) {
@@ -47,6 +50,13 @@ final class FlickDetector {
         guard twist > threshold, twist > other * 1.6 else { return }
         let now = Date()
         guard now.timeIntervalSince(lastFlick) > refractory else { return }
+        let sign: Double = rate.x > 0 ? 1 : -1
+        if count == 0 {
+            direction = sign
+        } else if sign != direction {
+            // The wrist coming back after the first flick. Not a second flick, so ignore it.
+            return
+        }
         lastFlick = now
         count += 1
         report?.cancel()
@@ -54,6 +64,7 @@ final class FlickDetector {
             guard let self else { return }
             let flicks = min(self.count, 2)
             self.count = 0
+            self.direction = 0
             self.handler?(flicks)
         }
         report = item

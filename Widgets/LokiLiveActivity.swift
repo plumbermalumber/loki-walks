@@ -9,6 +9,7 @@ struct LokiWidgets: WidgetBundle {
         LokiLiveActivity()
         PottyWidget()
         MoodWidget()
+        AllInOneWidget()
     }
 }
 

@@ -198,3 +198,100 @@ private struct MoodWidgetView: View {
         .accessibilityLabel("Log \(face.title.lowercased())")
     }
 }
+
+// MARK: All in one
+
+/// Pee, poop and mood together: when your dog last went, plus buttons for all of it.
+struct AllInOneWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "loki.all", provider: LokiProvider()) { entry in
+            AllInOneView(entry: entry)
+                .containerBackground(for: .widget) { Palette.night }
+        }
+        .configurationDisplayName("Pee, poop and mood")
+        .description("Everything in one: last pee and poop, and one-tap buttons for pee, poop and mood.")
+        .supportedFamilies([.systemMedium, .systemLarge])
+    }
+}
+
+private struct AllInOneView: View {
+    let entry: LokiEntry
+    @Environment(\.widgetFamily) private var family
+
+    private var snap: WidgetSnapshot { entry.snapshot }
+    private var large: Bool { family == .systemLarge }
+    private var loggedToday: Bool { snap.moodAt.map { Calendar.current.isDateInToday($0) } ?? false }
+
+    var body: some View {
+        if snap.dogName.isEmpty {
+            Text("Add a dog in LOKI").font(.headline).foregroundStyle(.white)
+        } else {
+            VStack(alignment: .leading, spacing: large ? 14 : 8) {
+                HStack(spacing: 6) {
+                    Text(snap.dogName).font(large ? .title3.weight(.heavy) : .headline).foregroundStyle(Palette.lilac)
+                    Spacer(minLength: 0)
+                    if loggedToday {
+                        Text("\(snap.moodEmoji) \(snap.moodTitle)").font(.caption.weight(.bold)).foregroundStyle(Palette.coral)
+                    }
+                }
+                HStack(spacing: 8) {
+                    potty("pee", "drop.fill", "Pee", snap.lastPee, snap.peesToday)
+                    potty("poop", "circle.fill", "Poop", snap.lastPoop, snap.poopsToday)
+                }
+                if large {
+                    Text(loggedToday ? "Mood today" : "How's the mood?")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                        .padding(.top, 4)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    ForEach(WidgetMoods.all, id: \.raw) { face($0) }
+                }
+            }
+            .foregroundStyle(.white)
+        }
+    }
+
+    /// One button per type that also shows how long ago it was. Tap it to log another.
+    private func potty(_ type: String, _ symbol: String, _ title: String, _ last: Date?, _ today: Int) -> some View {
+        Button(intent: LiveBathroomIntent(type: type)) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: symbol)
+                    Text(title)
+                    Spacer(minLength: 0)
+                    Image(systemName: "plus.circle.fill")
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Palette.lilac)
+                Group {
+                    if let last { Text("\(Text(last, style: .relative)) ago") } else { Text("Not yet") }
+                }
+                .font(large ? .headline.weight(.heavy) : .subheadline.weight(.heavy))
+                .lineLimit(1).minimumScaleFactor(0.6)
+                if large {
+                    Text("\(today) today").font(.caption).foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, large ? 12 : 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.lilac.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log a \(type)")
+    }
+
+    private func face(_ face: WidgetMoods.Face) -> some View {
+        let picked = loggedToday && snap.moodRaw == face.raw
+        return Button(intent: WidgetMoodIntent(mood: face.raw)) {
+            Text(face.emoji)
+                .font(.system(size: large ? 28 : 22))
+                .frame(maxWidth: .infinity)
+                .frame(height: large ? 52 : 36)
+                .background((picked ? Palette.coral.opacity(0.45) : Color.white.opacity(0.1)),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log \(face.title.lowercased())")
+    }
+}

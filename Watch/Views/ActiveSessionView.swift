@@ -117,7 +117,8 @@ struct FlickConfirmView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.65).ignoresSafeArea()
+            // A solid card over a dark screen, so nothing behind shows through.
+            Color.black.opacity(0.88).ignoresSafeArea()
             VStack(spacing: 8) {
                 ZStack {
                     Circle().stroke(Color.lokiLilac.opacity(0.25), lineWidth: 5)
@@ -140,9 +141,16 @@ struct FlickConfirmView: View {
                     Button("Log") { model.confirmFlick() }
                         .buttonStyle(TintedButtonStyle(tint: .lokiMint))
                 }
+                Text("Logs by itself in 3 seconds")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 8)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
+            .padding(4)
         }
+        .ignoresSafeArea()
         .onAppear { withAnimation(.linear(duration: 3)) { drain = true } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(type == .poop ? "Wrist flick: log a poop?" : "Wrist flick: log a pee?")
