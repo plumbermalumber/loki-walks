@@ -122,13 +122,3 @@ struct SummaryView: View {
             .glassCard(radius: 14)
     }
 }
-
-/// The Apple Watch display has rounded corners. Apps can't read the exact radius,
-/// so this estimates it from the screen size (about a quarter of the width on current models).
-enum ScreenShape {
-    static func cornerRadius(for size: CGSize) -> CGFloat {
-        let width = min(size.width, size.height)
-        guard width > 0 else { return 40 }
-        return width * 0.25
-    }
-}
