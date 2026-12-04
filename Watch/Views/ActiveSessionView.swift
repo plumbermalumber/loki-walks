@@ -14,7 +14,9 @@ struct ActiveSessionView: View {
             let gap: CGFloat = 8
             let button = min((geo.size.width - gap * 2) / 3, h * 0.3)
 
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
+            // Only the numbers redraw each second. The buttons stay put, so Double Tap always finds the Pee button.
+            VStack(spacing: 0) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(spacing: 0) {
                     Text("\(kind.title) · \(model.dogLabel)")
                         .font(.system(size: h * 0.075, weight: .bold))
@@ -61,6 +63,8 @@ struct ActiveSessionView: View {
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                }
+                }
 
                     Spacer(minLength: 4)
 
@@ -84,7 +88,6 @@ struct ActiveSessionView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
         }
         .overlay(alignment: .top) {
             if let text = model.workout.chimeText {

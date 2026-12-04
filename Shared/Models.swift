@@ -182,6 +182,8 @@ enum SyncKeys {
     static let activity = "activity"
     static let snapshot = "snapshot"
     static let mood = "mood"
+    /// A line for the iPhone to say through its AirPods.
+    static let speak = "speak"
 }
 
 enum JSONCoding {

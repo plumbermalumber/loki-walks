@@ -35,6 +35,14 @@ final class PhoneSync: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
+    /// The watch asks: are AirPods (or other headphones) playing on this iPhone? If so, say it here.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        guard let text = message[SyncKeys.speak] as? String else { replyHandler([:]); return }
+        let spoke = Voice.headphonesConnected
+        if spoke { Voice.say(text) }
+        replyHandler(["spoke": spoke])
+    }
+
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let data = userInfo[SyncKeys.mood] as? Data,
            let mood = try? JSONCoding.decoder.decode(MoodPayload.self, from: data) {

@@ -172,7 +172,7 @@ final class WatchModel: NSObject {
         } else {
             toast = Quips.bathroom(type)
         }
-        Voice.say(Quips.spoken(type), enabled: voiceOn)
+        Announcer.say(Quips.spoken(type), enabled: voiceOn)
     }
 
     /// Sends a mood to the iPhone, where it's saved with the rest.

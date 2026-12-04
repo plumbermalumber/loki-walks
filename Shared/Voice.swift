@@ -35,14 +35,44 @@ enum Voice {
         synth.delegate = delegate
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }
         let line = AVSpeechUtterance(string: text)
-        line.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        line.pitchMultiplier = 1.1
-        line.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        // Natural pace and pitch. Speeding up or raising the pitch is what makes it sound robotic.
+        line.rate = AVSpeechUtteranceDefaultSpeechRate
+        line.pitchMultiplier = 1.0
+        line.preUtteranceDelay = 0.05
+        line.voice = bestVoice
         synth.speak(line)
     }
 
+    /// The voice picked in Settings, or else the most natural one on this device:
+    /// Premium first, then Enhanced, skipping the novelty voices.
+    static var bestVoice: AVSpeechSynthesisVoice? {
+        if let id = UserDefaults.standard.string(forKey: chosenKey), let voice = AVSpeechSynthesisVoice(identifier: id) {
+            return voice
+        }
+        return naturalVoices().first ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+    }
+
+    static let chosenKey = "voice.id"
+
+    /// Voices in this language, best sounding first.
+    static func naturalVoices() -> [AVSpeechSynthesisVoice] {
+        let lang = AVSpeechSynthesisVoice.currentLanguageCode()
+        let family = String(lang.prefix(2))
+        let liked = ["Ava", "Zoe", "Evan", "Nathan", "Joelle", "Noelle", "Samantha", "Tom"]
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix(family) && !$0.voiceTraits.contains(.isNoveltyVoice) && $0.quality != .default }
+            .sorted { a, b in
+                if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
+                if (a.language == lang) != (b.language == lang) { return a.language == lang }
+                let ia = liked.firstIndex { a.name.hasPrefix($0) } ?? 99
+                let ib = liked.firstIndex { b.name.hasPrefix($0) } ?? 99
+                return ia < ib
+            }
+    }
+
     #if !os(watchOS)
-    private static var headphonesConnected: Bool {
+    /// True when AirPods, headphones, a car or a speaker are what's playing on this iPhone.
+    static var headphonesConnected: Bool {
         let wired: [AVAudioSession.Port] = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay, .carAudio, .usbAudio]
         return AVAudioSession.sharedInstance().currentRoute.outputs.contains { wired.contains($0.portType) }
     }

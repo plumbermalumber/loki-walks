@@ -462,16 +462,26 @@ enum Quips {
     static func spoken(_ type: BathroomType) -> String {
         if type == .pee {
             return ["Pee logged. Hydrant secured.",
-                    "Pee logged. Message delivered.",
+                    "Pee logged. Message delivered to the neighborhood.",
                     "Pee logged. That tree has been notified.",
-                    "Pee logged. Territory claimed.",
-                    "Pee logged. Splash zone cleared."].randomElement()!
+                    "Pee logged. Territory claimed. Again.",
+                    "Pee logged. Splash zone cleared.",
+                    "Pee logged. The mailbox will never be the same.",
+                    "Pee logged. Leaving a five star review on that bush.",
+                    "Pee logged. Dog email, sent.",
+                    "Pee logged. Somebody was holding that in.",
+                    "Pee logged. Hydration is working."].randomElement()!
         }
         return ["Poop logged. Grab a bag.",
                 "Poop logged. Good dog, bad smell.",
                 "Poop logged. Bag it like you mean it.",
                 "Poop logged. Mission accomplished.",
-                "Poop logged. Nature called, and answered."].randomElement()!
+                "Poop logged. Nature called, and they picked up.",
+                "Poop logged. A fine performance. No encore, please.",
+                "Poop logged. Lighter by one.",
+                "Poop logged. You know what to do. Sorry.",
+                "Poop logged. Ten out of ten. Would not touch.",
+                "Poop logged. Butt, meet breeze."].randomElement()!
     }
 
     static func progress(minutes: Int, goal: Int) -> String {

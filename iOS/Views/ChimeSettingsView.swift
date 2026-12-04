@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import UserNotifications
 
 /// Settings for the activity timer chime: when, how often, and how it sounds.
@@ -43,9 +44,10 @@ struct ChimeSettingsView: View {
 
                 card("Say it out loud", "speaker.wave.2.fill", tint: .lokiSky) {
                     Toggle("Voice", isOn: Binding(get: { settings.speaks }, set: { settings.voice = $0 }))
-                    Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" Through AirPods when they're in, otherwise the speaker. On iPhone the silent switch keeps it quiet.")
+                    Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" When AirPods are in, it comes through them, even for walks on your watch. Otherwise the speaker, and the silent switch keeps it quiet.")
                         .font(.caption).foregroundStyle(.secondary)
                     if settings.speaks {
+                        VoicePicker()
                         Button {
                             Voice.say(Bool.random() ? Quips.spoken(.pee) : Quips.spoken(.poop))
                         } label: {
@@ -178,5 +180,49 @@ struct ChimeSettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .glassCard(radius: 22)
+    }
+}
+
+/// Pick who's talking. Premium voices sound the most human.
+private struct VoicePicker: View {
+    @AppStorage(Voice.chosenKey) private var chosen = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Sounds like").font(.subheadline.weight(.semibold))
+                Spacer()
+                Menu {
+                    Button { chosen = ""; preview() } label: { Text("Best available") }
+                    ForEach(voices, id: \.identifier) { voice in
+                        Button { chosen = voice.identifier; preview() } label: {
+                            Text("\(voice.name) (\(quality(voice)))")
+                        }
+                    }
+                } label: {
+                    Text(Voice.bestVoice.map { "\($0.name) (\(quality($0)))" } ?? "Default")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color.lokiSky)
+                }
+            }
+            if !voices.contains(where: { $0.quality == .premium }) {
+                Text("For a voice that sounds like a real person, download a free Premium voice (Ava or Zoe are great): Settings app, Accessibility, Spoken Content, Voices, English. Then come back and pick it here.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { voices = Voice.naturalVoices() }
+    }
+
+    private func quality(_ voice: AVSpeechSynthesisVoice) -> String {
+        switch voice.quality {
+        case .premium: return "Premium"
+        case .enhanced: return "Enhanced"
+        default: return "Basic"
+        }
+    }
+
+    private func preview() {
+        Voice.say(Quips.spoken(Bool.random() ? .pee : .poop))
     }
 }
