@@ -215,6 +215,8 @@ struct VetView: View {
         if includeHealth { addPage(healthPage(dog)) }
         addPage(report(dog))
         pdf.closePDF()
+        // Health details: locked whenever the iPhone is locked.
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         pdfURL = url
     }
 }

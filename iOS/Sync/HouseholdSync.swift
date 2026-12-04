@@ -25,7 +25,8 @@ final class HouseholdSync {
 
     struct Member: Decodable, Identifiable {
         let user_id: UUID
-        let display_name: String
+        /// Encrypted on the server. Opened with the household key after it's fetched.
+        var display_name: String
         var id: UUID { user_id }
     }
 
@@ -111,9 +112,10 @@ final class HouseholdSync {
         do {
             try await signIn()
             struct Created: Decodable { let id: UUID; let join_code: String }
-            let rows: [Created] = try await client.rpc("create_household", params: ["display_name": name]).execute().value
-            guard let created = rows.first else { throw SyncError.server }
             let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            let rows: [Created] = try await client.rpc("create_household",
+                params: ["display_name": Self.sealName(name, key)]).execute().value
+            guard let created = rows.first else { throw SyncError.server }
             remember(Membership(householdID: created.id, joinCode: created.join_code, key: key))
             await syncNow()
         } catch {
@@ -135,7 +137,7 @@ final class HouseholdSync {
         }
         do {
             try await signIn()
-            guard try await joinOnServer(h, code: c, name: name) else {
+            guard try await joinOnServer(h, code: c, name: Self.sealName(name, key)) else {
                 problem = "That invite isn't valid anymore. Ask for a new one."
                 return false
             }
@@ -217,8 +219,15 @@ final class HouseholdSync {
             let key = SymmetricKey(data: membership.key)
             try await pull(client, membership, key)
             try await push(client, membership, key)
-            members = (try? await client.from("household_members").select("user_id, display_name")
-                .eq("household_id", value: membership.householdID.uuidString).execute().value) ?? members
+            let fetched: [Member]? = try? await client.from("household_members").select("user_id, display_name")
+                .eq("household_id", value: membership.householdID.uuidString).execute().value
+            if let fetched {
+                members = fetched.map { member in
+                    var open = member
+                    open.display_name = Self.openName(member.display_name, membership.key)
+                    return open
+                }
+            }
             lastSynced = .now
             problem = nil
         } catch {
@@ -352,6 +361,20 @@ final class HouseholdSync {
     static func seal(_ data: Data, _ key: SymmetricKey) throws -> String {
         guard let combined = try AES.GCM.seal(data, using: key).combined else { throw SyncError.server }
         return combined.base64EncodedString()
+    }
+
+    /// Names are encrypted with the household key too, so the server only ever sees scrambled text.
+    static func sealName(_ name: String, _ key: Data) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let sealed = try? seal(Data(trimmed.utf8), SymmetricKey(data: key)) else { return "" }
+        return "enc:" + sealed
+    }
+
+    /// Opens a name from the server. Names saved by older versions weren't encrypted and are shown as they are.
+    static func openName(_ text: String, _ key: Data) -> String {
+        guard text.hasPrefix("enc:") else { return text }
+        guard let data = try? open(String(text.dropFirst(4)), SymmetricKey(data: key)) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func open(_ text: String, _ key: SymmetricKey) throws -> Data {

@@ -3,27 +3,19 @@ import Observation
 
 /// Choices for the tab bar, in Settings, Appearance.
 enum TabBarPrefs {
-    /// "apple" (the system tab bar) or "loki" (LOKI's own floating glass bar).
+    /// "apple" (Apple's tab bar, tucks to the left) or "loki" (the same idea, tucking to the right).
     static let styleKey = "tabbar.style"
-    /// "left" or "right": where the LOKI bar tucks itself while you scroll.
-    static let sideKey = "tabbar.side"
-    /// "sideways" or "upward": how the tucked bar opens when you tap it.
-    static let unfoldKey = "tabbar.unfold"
 }
 
-/// Whether the LOKI bar is tucked into one round button. Scrolling down tucks it, scrolling up brings it back.
+/// Whether the right-side bar is tucked into one button. Scrolling down tucks it, scrolling up brings it back.
 @Observable
 final class TabBarState {
     static let shared = TabBarState()
     var collapsed = false
-    var fanned = false
 
     func scrolled(down: Bool) {
-        guard collapsed != down || fanned else { return }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
-            collapsed = down
-            fanned = false
-        }
+        guard collapsed != down else { return }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { collapsed = down }
     }
 }
 
@@ -34,120 +26,63 @@ struct TabItemInfo: Identifiable {
     var id: Int { tag }
 }
 
-/// LOKI's own tab bar: a floating glass bar that tucks into one glass button on the left or right
-/// while you scroll. Tap the button to open it sideways again, or upward as a column of buttons.
-/// On iOS 26 the pieces are real Liquid Glass and melt into each other as they move.
+/// A mirror of Apple's tab bar for people who want it on the right: one glass bar that,
+/// while you scroll down, shrinks into a small button of the current tab at the right edge.
+/// Same glass, same spring. Tap the button (or scroll up) to bring the bar back.
 struct LokiTabBar: View {
     @Binding var selection: Int
     let items: [TabItemInfo]
     @State private var state = TabBarState.shared
-    @AppStorage(TabBarPrefs.sideKey) private var side = "left"
-    @AppStorage(TabBarPrefs.unfoldKey) private var unfold = "sideways"
     @Namespace private var glass
-
-    private var onRight: Bool { side == "right" }
-    private var current: TabItemInfo { items.first { $0.tag == selection } ?? items[0] }
 
     var body: some View {
         GlassGroup {
-            if state.collapsed {
-                tucked
-            } else {
-                fullBar
+            HStack(spacing: 2) {
+                ForEach(items) { item in
+                    if !state.collapsed || item.tag == selection {
+                        tab(item)
+                            .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
+                    }
+                }
             }
+            .padding(state.collapsed ? 4 : 5)
+            .modifier(BarGlass(shape: Capsule(), id: "bar", space: glass))
         }
-        .frame(maxWidth: .infinity, alignment: state.collapsed ? (onRight ? .trailing : .leading) : .center)
+        .frame(maxWidth: .infinity, alignment: state.collapsed ? .trailing : .center)
         .padding(.horizontal, 18)
         .padding(.bottom, 4)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: state.collapsed)
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: state.fanned)
-        .sensoryFeedback(.impact(weight: .light), trigger: state.fanned)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: state.collapsed)
     }
 
-    // MARK: The full bar
-
-    private var fullBar: some View {
-        HStack(spacing: 2) {
-            ForEach(items) { item in
-                Button { pick(item.tag) } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.symbol).font(.system(size: 19, weight: .semibold))
-                        Text(item.title).font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(item.tag == selection ? Color.lokiMint : Color.primary)
-                    .frame(width: 72, height: 54)
-                    .background {
-                        if item.tag == selection {
-                            Capsule().fill(Color.white.opacity(0.12))
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(item.tag == selection ? [.isSelected] : [])
+    private func tab(_ item: TabItemInfo) -> some View {
+        let small = state.collapsed
+        return Button {
+            if small {
+                state.scrolled(down: false)
+            } else {
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) { selection = item.tag }
             }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: item.symbol).font(.system(size: small ? 20 : 19, weight: .semibold))
+                if !small {
+                    Text(item.title).font(.caption2.weight(.semibold))
+                }
+            }
+            .foregroundStyle(item.tag == selection ? Color.lokiMint : Color.primary)
+            .frame(width: small ? 48 : 72, height: small ? 48 : 54)
+            .background {
+                if item.tag == selection && !small {
+                    Capsule().fill(Color.white.opacity(0.12))
+                }
+            }
+            .contentShape(Capsule())
         }
-        .padding(5)
-        .modifier(BarGlass(shape: Capsule(), id: "bar", space: glass))
-    }
-
-    // MARK: Tucked
-
-    private var tucked: some View {
-        VStack(alignment: onRight ? .trailing : .leading, spacing: 12) {
-            if state.fanned {
-                // The other tabs, stacked upward above the button.
-                ForEach(Array(items.filter { $0.tag != selection }.reversed())) { item in
-                    Button { pick(item.tag) } label: {
-                        HStack(spacing: 10) {
-                            if onRight { label(item.title) }
-                            orb(item.symbol, tint: .primary)
-                                .modifier(BarGlass(shape: Circle(), id: "tab\(item.tag)", space: glass))
-                            if !onRight { label(item.title) }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                }
-            }
-            Button {
-                if unfold == "upward" {
-                    state.fanned.toggle()
-                } else {
-                    state.collapsed = false
-                }
-            } label: {
-                orb(state.fanned ? "xmark" : current.symbol, tint: .lokiMint)
-                    .modifier(BarGlass(shape: Circle(), id: "bar", space: glass))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(state.fanned ? "Close tabs" : "\(current.title). Show all tabs")
-        }
-    }
-
-    private func orb(_ symbol: String, tint: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 21, weight: .semibold))
-            .foregroundStyle(tint)
-            .contentTransition(.symbolEffect(.replace))
-            .frame(width: 58, height: 58)
-            .contentShape(Circle())
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline.weight(.bold))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(.ultraThinMaterial, in: Capsule())
-            .transition(.opacity.combined(with: .scale(scale: 0.8)))
-    }
-
-    private func pick(_ tag: Int) {
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { selection = tag }
-        if state.fanned { state.fanned = false }
+        .buttonStyle(.plain)
+        .accessibilityLabel(small ? "\(item.title). Show all tabs" : item.title)
+        .accessibilityAddTraits(item.tag == selection ? [.isSelected] : [])
     }
 }
 
@@ -186,25 +121,13 @@ private struct GlassGroup<Content: View>: View {
 /// The Tab bar card in Settings, Appearance.
 struct TabBarSettingsCard: View {
     @AppStorage(TabBarPrefs.styleKey) private var style = "apple"
-    @AppStorage(TabBarPrefs.sideKey) private var side = "left"
-    @AppStorage(TabBarPrefs.unfoldKey) private var unfold = "sideways"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Tab bar").font(.headline)
+            Text("Tab bar tucks to the").font(.headline)
             GlassSegmented(options: ["apple", "loki"], selection: $style.animation(),
-                           title: { $0 == "apple" ? "Apple" : "LOKI glass" })
-            if style == "loki" {
-                Text("Tucks away to").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                GlassSegmented(options: ["left", "right"], selection: $side,
-                               title: { $0 == "left" ? "Left" : "Right" })
-                Text("Tap it to open").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                GlassSegmented(options: ["sideways", "upward"], selection: $unfold,
-                               title: { $0 == "sideways" ? "Sideways" : "Upward" })
-            }
-            Text(style == "apple"
-                 ? "Apple's tab bar. It shrinks to the left while you scroll."
-                 : "LOKI's floating glass bar. Scroll down and it tucks into one button. Tap the button to open it again. Upward stacks the tabs in a column above your thumb.")
+                           title: { $0 == "apple" ? "Left" : "Right" })
+            Text("While you scroll down, the tab bar shrinks to one button on this side. Scroll up or tap it to bring it back.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(16)

@@ -111,12 +111,12 @@ struct PromiseView: View {
                     card("Where your data lives", "internaldrive.fill", [
                         "On your iPhone and Apple Watch.",
                         "In your own private iCloud, if iCloud is on, so a new iPhone gets it back. Apple encrypts it, and we can't open it.",
-                        "If you share with your household or a sitter, it's locked on your phone first. The server only ever holds scrambled data it can't read. The key travels only in your invite link."
+                        "If you share with your household or a sitter, it's locked on your phone first, names included. The server only ever holds scrambled data it can't read, under a random ID with no name or email. The key travels only in your invite link."
                     ])
                     card("What we never do", "hand.raised.fill", [
                         "We don't collect your data. We don't have a copy of it.",
                         "We don't sell anything. Not your data, not ads, not your attention.",
-                        "No accounts, no tracking, no analytics, no ads.",
+                        "No sign-up, no tracking, no analytics, no ads, and no third-party code that reports on you.",
                         "Your location is used only during a walk, to measure distance, and it never leaves your devices."
                     ])
                     card("AI, only if you want it", "sparkles", [
@@ -124,9 +124,17 @@ struct PromiseView: View {
                         "It runs on this iPhone using Apple Intelligence. Your notes and photos are read on the phone and are never uploaded, not to us and not to anyone else.",
                         "It only reads and sorts what you give it. It fills fields for you to check, and nothing is saved until you tap Add.",
                         "It's labeled with a sparkle everywhere it appears, so it's never hidden.",
-                        "It isn't a vet. It can make mistakes, and it never gives medical advice."
+                        "It isn't a vet. It describes what's in your logs and papers, and never diagnoses or gives medical advice. It can make mistakes."
                     ])
                     .id("ai")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Link(destination: Legal.privacyURL) { Label("Full privacy policy", systemImage: "doc.text") }
+                        NavigationLink { TermsView() } label: { Label("Terms of use", systemImage: "checkmark.shield") }
+                    }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .glassCard(radius: 22)
                     card("You're in charge", "person.fill.checkmark", [
                         "Delete a dog and their history goes with it.",
                         "Delete LOKI to remove everything from this iPhone. To remove the iCloud copy too, use Settings, your name, iCloud, Manage Storage, LOKI.",
@@ -274,5 +282,43 @@ struct MailComposer: UIViewControllerRepresentable {
         func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
             dismiss()
         }
+    }
+}
+
+/// Where the policies live on the web (the App Store needs the privacy link too).
+enum Legal {
+    static let privacyURL = URL(string: "https://plumbermalumber.github.io/loki-walks/privacy.html")!
+    static let termsURL = URL(string: "https://plumbermalumber.github.io/loki-walks/terms.html")!
+}
+
+/// Short, plain terms. The full text is on the web too.
+struct TermsView: View {
+    private let points: [(String, String)] = [
+        ("Not veterinary advice", "LOKI is a log and a helper. Nothing in it, including goals, reminders, forecasts and anything the optional AI writes, is veterinary advice, a diagnosis or a treatment plan. If you're worried about your dog's health, call your vet. In an emergency, call an emergency vet right away."),
+        ("AI can be wrong", "The optional AI runs on your iPhone. It only describes what you logged or what a paper says, and it can still make mistakes. Check anything important before you rely on it or share it."),
+        ("Estimates are estimates", "Distances, times, pee and poop forecasts and goals are approximate. Don't rely on them for anything safety critical."),
+        ("Your data, your call", "Your data stays on your devices and in your own iCloud. If you share it with a household or sitter, you choose who, and you can stop any time."),
+        ("Share kindly", "Only share invites and passes with people you trust, and don't use LOKI to track a person without their knowledge."),
+        ("As is", "LOKI is provided as is, without warranties. To the extent the law allows, we're not liable for losses from using it. Keep important records, like vaccine papers, somewhere safe too.")
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(points, id: \.0) { point in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(point.0).font(.headline)
+                        Text(point.1).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .glassCard(radius: 22)
+                }
+                Link("Read the full terms", destination: Legal.termsURL).font(.subheadline.weight(.semibold))
+            }
+            .padding(20)
+        }
+        .background(GlowBackground(colors: [.lokiSky, .lokiLilac, .lokiMint]))
+        .navigationTitle("Terms of use")
     }
 }

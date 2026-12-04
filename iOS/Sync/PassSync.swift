@@ -63,10 +63,11 @@ final class PassSync {
             try await sync.signIn()
             struct Params: Encodable { let display_name: String; let ends: Date }
             struct Created: Decodable { let id: UUID; let join_code: String }
-            let rows: [Created] = try await client.rpc("create_pass", params: Params(
-                display_name: UserDefaults.standard.string(forKey: "walkerName") ?? "", ends: until)).execute().value
-            guard let created = rows.first else { throw HouseholdSync.SyncError.server }
             let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            let rows: [Created] = try await client.rpc("create_pass", params: Params(
+                display_name: HouseholdSync.sealName(UserDefaults.standard.string(forKey: "walkerName") ?? "", key),
+                ends: until)).execute().value
+            guard let created = rows.first else { throw HouseholdSync.SyncError.server }
             let pass = Pass(householdID: created.id, joinCode: created.join_code, key: key, dogID: dog.id,
                             dogName: dog.name, endsAt: until, role: .owner)
             passes.removeAll { $0.role == .owner && $0.dogID == dog.id }
@@ -137,7 +138,7 @@ final class PassSync {
         }
         do {
             try await sync.signIn()
-            guard try await sync.joinOnServer(h, code: c, name: UserDefaults.standard.string(forKey: "walkerName") ?? "") else {
+            guard try await sync.joinOnServer(h, code: c, name: HouseholdSync.sealName(UserDefaults.standard.string(forKey: "walkerName") ?? "", key)) else {
                 problem = "That pass has ended or isn't valid anymore."
                 return false
             }

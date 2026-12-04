@@ -1,4 +1,5 @@
 import SwiftUI
+import CloudKit
 import PhotosUI
 import UserNotifications
 
@@ -12,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
     @AppStorage(Breeder.key) private var breeder = false
     @State private var watchStatus: WatchLauncher.Status?
+    @State private var cloud: CloudCheck.Status = .checking
 
     var body: some View {
         ScrollView {
@@ -84,8 +86,9 @@ struct SettingsView: View {
 
                 card("Your data", "lock.shield.fill", tint: .lokiMint) {
                     point("Stored on this iPhone, your Apple Watch, and your own private iCloud. Never on our servers.", "internaldrive.fill")
-                    point(DataController.shared.iCloudSync ? "iCloud sync is on. A new iPhone gets everything back." : "iCloud sync is off. Sign in to iCloud in the Settings app to back up LOKI.", "icloud.fill")
-                    point("We never collect, see or sell your data. No accounts, no ads, no tracking.", "hand.raised.fill")
+                    point(cloud.text, cloud == .on ? "checkmark.icloud.fill" : "exclamationmark.icloud.fill")
+                        .foregroundStyle(cloud == .on || cloud == .checking ? Color.primary : Color.lokiCoral)
+                    point("We never collect, see or sell your data. No sign-up, no ads, no tracking, no analytics.", "hand.raised.fill")
                     point("Location is only used during a walk, to measure distance.", "location.fill")
                 }
 
@@ -98,6 +101,7 @@ struct SettingsView: View {
             .padding(.bottom, 30)
         }
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
+        .task { cloud = await CloudCheck.status() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -132,6 +136,34 @@ struct SettingsView: View {
 
     private func point(_ text: String, _ symbol: String) -> some View {
         Label(text, systemImage: symbol).font(.subheadline)
+    }
+}
+
+/// Whether LOKI's data is really being backed up to the person's iCloud.
+enum CloudCheck {
+    enum Status { case checking, on, signedOut, restricted, off }
+
+    static func status() async -> Status {
+        guard DataController.shared.iCloudSync else { return .off }
+        let container = CKContainer(identifier: "iCloud.com.plumbermalumber.lokiwalks")
+        switch try? await container.accountStatus() {
+        case .available: return .on
+        case .noAccount: return .signedOut
+        case .restricted: return .restricted
+        default: return .off
+        }
+    }
+}
+
+extension CloudCheck.Status {
+    var text: String {
+        switch self {
+        case .checking: return "Checking iCloud backup..."
+        case .on: return "Backed up to your iCloud. If this iPhone is lost or LOKI is deleted, sign in on a new iPhone and everything comes back."
+        case .signedOut: return "Not backed up. Sign in to iCloud in the Settings app, or a lost phone means lost history."
+        case .restricted: return "iCloud is limited on this iPhone (Screen Time or a work profile), so LOKI can't back up."
+        case .off: return "Not backed up to iCloud right now. In the Settings app, tap your name, iCloud, and make sure iCloud Drive is on."
+        }
     }
 }
 
