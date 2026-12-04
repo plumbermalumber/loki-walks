@@ -130,12 +130,15 @@ struct SplashView: View {
             finish()
             return
         }
-        // Pad, pad, pad, pad. Quicker steps, so the line shows up sooner and stays longer.
+        // Let the iPhone's launch screen hand over first, or the first steps happen out of sight.
+        try? await Task.sleep(for: .seconds(0.25))
+        // Pad, pad, pad, pad. Each print gets a beat on screen so you actually see the walk.
         for index in 1...trail.count {
-            try? await Task.sleep(for: .seconds(0.15))
             withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { steps = index }
+            try? await Task.sleep(for: .seconds(0.28))
         }
-        try? await Task.sleep(for: .seconds(0.1))
+        // The trail rests a moment, then LOKI rises in its place.
+        try? await Task.sleep(for: .seconds(0.35))
         withAnimation(.easeOut(duration: 0.55)) { wordmark = true }
         try? await Task.sleep(for: .seconds(0.3))
         withAnimation(.easeOut(duration: 0.4)) { line = true }
