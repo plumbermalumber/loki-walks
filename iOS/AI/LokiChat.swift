@@ -267,6 +267,7 @@ struct LokiChatView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @AppStorage(Selection.key) private var selectedID = ""
     @AppStorage(Units.key) private var metric = false
+    @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
     @State private var thinking = false
@@ -353,6 +354,9 @@ struct LokiChatView: View {
                     }
 
                     inputBar
+                        // With the right-side tab bar, keep the box above it so Send is never covered.
+                        // While typing, the bar is behind the keyboard, so no extra room is needed.
+                        .padding(.bottom, barStyle == "loki" && !typing ? 62 : 0)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
