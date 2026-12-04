@@ -136,7 +136,7 @@ struct PromiseView: View {
                     .padding(16)
                     .glassCard(radius: 22)
                     card("You're in charge", "person.fill.checkmark", [
-                        "Delete a dog and their history goes with it.",
+                        "Delete a dog to remove their profile from LOKI.",
                         "Delete LOKI to remove everything from this iPhone. To remove the iCloud copy too, use Settings, your name, iCloud, Manage Storage, LOKI.",
                         "Stop household sharing any time, and remove anyone who shouldn't have access."
                     ])
