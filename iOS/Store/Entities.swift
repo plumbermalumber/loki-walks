@@ -53,6 +53,14 @@ final class Dog {
     /// Meal times as minutes after midnight, like "420,1080" for 7 AM and 6 PM.
     var mealTimes: String = ""
 
+    /// Breeder mode: this dog's mom and dad (other dogs in the app), as comma separated ids. Empty for most dogs.
+    var parentIDsRaw: String = ""
+
+    var parentIDs: [UUID] {
+        get { parentIDsRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) } }
+        set { parentIDsRaw = newValue.map(\.uuidString).joined(separator: ",") }
+    }
+
     /// "2 meals a day, 1 cup each, at 7:00 AM and 6:00 PM. Food: Pro Plan Lamb." Empty if not set.
     var feedingPlan: String {
         Feeding.plan(meals: mealsPerDay, amount: mealAmount, unit: mealUnit, food: foodName, times: mealTimes)

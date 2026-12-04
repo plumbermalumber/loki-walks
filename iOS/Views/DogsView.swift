@@ -14,8 +14,22 @@ struct DogsView: View {
     @State private var profileDog: Dog?
     @AppStorage(DogOrder.key) private var orderRaw = ""
     @AppStorage(Selection.key) private var selectedID = ""
+    @AppStorage(Breeder.key) private var breeder = false
+    /// Parents whose puppies are showing.
+    @State private var openLitters: Set<UUID> = []
 
     private var ordered: [Dog] { DogOrder.sorted(dogs, raw: orderRaw) }
+
+    /// With breeder mode on, puppies are tucked under a parent instead of listed on their own.
+    private var topLevel: [Dog] {
+        guard breeder else { return ordered }
+        return ordered.filter { Breeder.home(of: $0, in: ordered) == nil }
+    }
+
+    private func litter(_ dog: Dog) -> [Dog] {
+        guard breeder else { return [] }
+        return ordered.filter { Breeder.home(of: $0, in: ordered)?.id == dog.id }
+    }
     private var mainDog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
     var body: some View {
@@ -33,9 +47,29 @@ struct DogsView: View {
                                 }
                             }
                         }
-                        ForEach(ordered) { dog in
+                        ForEach(topLevel) { dog in
                             NavigationLink { DogEditView(dog: dog) } label: { row(dog) }
                                 .buttonStyle(.plain)
+                            let pups = litter(dog)
+                            if !pups.isEmpty {
+                                let open = openLitters.contains(dog.id)
+                                VStack(spacing: 8) {
+                                    LitterToggle(count: pups.count, open: open) {
+                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                            if open { openLitters.remove(dog.id) } else { openLitters.insert(dog.id) }
+                                        }
+                                    }
+                                    if open {
+                                        ForEach(pups) { pup in
+                                            NavigationLink { DogEditView(dog: pup) } label: { PuppyRow(dog: pup) }
+                                                .buttonStyle(.plain)
+                                                .transition(.move(edge: .top).combined(with: .opacity))
+                                        }
+                                    }
+                                }
+                                .padding(.leading, 28)
+                                .padding(.top, -4)
+                            }
                         }
                     }
                     .padding(.horizontal, 20)
@@ -280,6 +314,8 @@ struct DogEditView: View {
     /// Paper items for a dog that isn't saved yet; added when Add is tapped.
     @State private var pendingPaper: ([DogDraft.VaccineDraft], DogDraft?, Data?)?
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(Breeder.key) private var breeder = false
+    @Query(sort: \Dog.createdAt) private var allDogs: [Dog]
 
     // Page layout
     /// Every card starts folded each time the profile opens.
@@ -422,6 +458,13 @@ struct DogEditView: View {
                         contactRow("Vet", name: $vetName, phone: $vetPhone, hint: "Clinic or vet")
                         contactRow("Emergency vet", name: $emergencyVetName, phone: $emergencyVetPhone, hint: "24-hour clinic")
                         contactRow("Backup person", name: $backupName, phone: $backupPhone, hint: "Neighbor, family")
+                    }
+
+                    if breeder, let dog {
+                        fold("family", "Family", "person.2.fill", tint: .lokiGold, summary: Breeder.summary(of: dog, in: allDogs),
+                             footer: "Breeder mode. Puppies show under their parents on the Dogs tab.") {
+                            FamilyCard(dog: dog)
+                        }
                     }
 
                     if let dog { vaccineSection(dog) }

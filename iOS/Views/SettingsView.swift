@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(Breeder.key) private var breeder = false
     @State private var watchStatus: WatchLauncher.Status?
 
     var body: some View {
@@ -42,6 +43,17 @@ struct SettingsView: View {
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Text("Shown on walks you log, so it's clear who took the dog out.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                card("Breeder mode", "person.2.fill", tint: .lokiPeach) {
+                    Toggle(isOn: $breeder.animation()) {
+                        Text("Breeder mode").font(.headline)
+                    }
+                    .tint(.lokiPeach)
+                    Text(breeder
+                         ? "On. Each dog's profile has a Family card: pick the mom and dad, and puppies fold out under their parents on the Dogs tab. Send a puppy's card to its new owner from there."
+                         : "For breeders: link puppies to their parents and send a puppy's card to its new owner. Off by default.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
