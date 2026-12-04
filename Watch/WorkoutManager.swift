@@ -203,6 +203,15 @@ final class WorkoutManager: NSObject {
     func end(saveToHealth: Bool) async -> Result? {
         guard let session else { return nil }
         self.saveToHealth = saveToHealth
+        // Tell the iPhone first, so its lock screen and Dynamic Island close right away.
+        if let kind, let startDate {
+            var last = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
+                                    distanceMeters: distanceMeters, metric: metric, paused: false)
+            last.ended = true
+            if let data = try? JSONCoding.encoder.encode(last) {
+                _ = try? await session.sendToRemoteWorkoutSession(data: data)
+            }
+        }
         return await withCheckedContinuation { continuation in
             self.endContinuation = continuation
             session.end()

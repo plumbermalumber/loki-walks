@@ -25,6 +25,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private var resumedAt: Date?
     private var lastLocation: CLLocation?
     private var liveActivity: ActivityKit.Activity<LokiWalkAttributes>?
+    /// So the watch mirror never closes the iPhone's own walk.
+    var liveActivityID: String? { liveActivity?.id }
     private var lastLiveUpdate = Date.distantPast
     private var metric: Bool { UserDefaults.standard.bool(forKey: Units.key) }
     private var dogNames = ""

@@ -47,7 +47,7 @@ struct ChimeSettingsView: View {
                     Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" When AirPods are in, it comes through them, even for walks on your watch. Otherwise the speaker, and the silent switch keeps it quiet.")
                         .font(.caption).foregroundStyle(.secondary)
                     if settings.speaks {
-                        VoicePicker()
+                        VoicePicker(name: $settings.voiceName)
                         Button {
                             Voice.say(Bool.random() ? Quips.spoken(.pee) : Quips.spoken(.poop))
                         } label: {
@@ -185,6 +185,7 @@ struct ChimeSettingsView: View {
 
 /// Pick who's talking. Premium voices sound the most human.
 private struct VoicePicker: View {
+    @Binding var name: String?
     @AppStorage(Voice.chosenKey) private var chosen = ""
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
@@ -194,9 +195,9 @@ private struct VoicePicker: View {
                 Text("Sounds like").font(.subheadline.weight(.semibold))
                 Spacer()
                 Menu {
-                    Button { chosen = ""; preview() } label: { Text("Best available") }
+                    Button { chosen = ""; name = nil; preview() } label: { Text("Best available") }
                     ForEach(voices, id: \.identifier) { voice in
-                        Button { chosen = voice.identifier; preview() } label: {
+                        Button { chosen = voice.identifier; name = voice.name; preview() } label: {
                             Text("\(voice.name) (\(quality(voice)))")
                         }
                     }
@@ -223,6 +224,7 @@ private struct VoicePicker: View {
     }
 
     private func preview() {
+        Voice.refresh()
         Voice.say(Quips.spoken(Bool.random() ? .pee : .poop))
     }
 }

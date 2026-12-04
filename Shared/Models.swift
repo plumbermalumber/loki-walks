@@ -176,6 +176,8 @@ struct MirrorUpdate: Codable {
     var distanceMeters: Double
     var metric: Bool
     var paused: Bool
+    /// The watch's last word: the walk is over. Optional so older builds still decode.
+    var ended: Bool?
 }
 
 enum SyncKeys {

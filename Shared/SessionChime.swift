@@ -16,6 +16,9 @@ struct ChimeSettings: Codable, Equatable {
     /// Say logs and timer reminders out loud. Optional so settings saved by older builds still load.
     var voice: Bool?
 
+    /// The voice picked on the iPhone, by name ("Ava"), so the watch can use the same one if it has it.
+    var voiceName: String?
+
     /// On unless turned off.
     var speaks: Bool { voice ?? true }
 

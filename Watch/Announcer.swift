@@ -18,7 +18,7 @@ enum Announcer {
             once { Voice.say(text) }
         })
         // If the iPhone is slow to answer, don't leave the moment silent.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { once { Voice.say(text) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once { Voice.say(text) } }
     }
 
     /// Makes sure the line is said only once, whichever answer comes first.

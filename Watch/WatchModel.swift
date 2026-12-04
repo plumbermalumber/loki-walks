@@ -231,6 +231,10 @@ final class WatchModel: NSObject {
         DispatchQueue.main.async {
             self.snapshot = incoming
             self.persist()
+            if UserDefaults.standard.string(forKey: Voice.nameKey) != incoming.chime?.voiceName {
+                UserDefaults.standard.set(incoming.chime?.voiceName, forKey: Voice.nameKey)
+                Voice.refresh()
+            }
             LokiShortcuts.updateAppShortcutParameters()
         }
     }

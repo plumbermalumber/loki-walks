@@ -11,13 +11,17 @@ struct PixelSprite: View {
 
     var body: some View {
         Canvas { context, _ in
+            // One path per color, so each frame is a handful of fills, not one per pixel.
+            var paths: [Character: Path] = [:]
             for (y, row) in rows.enumerated() {
                 for (x, char) in row.enumerated() where char != "." {
-                    guard let color = palette[char] else { continue }
                     let col = flipped ? columns - 1 - x : x
-                    let rect = CGRect(x: CGFloat(col) * pixel, y: CGFloat(y) * pixel, width: pixel + 0.3, height: pixel + 0.3)
-                    context.fill(Path(rect), with: .color(color))
+                    paths[char, default: Path()].addRect(
+                        CGRect(x: CGFloat(col) * pixel, y: CGFloat(y) * pixel, width: pixel + 0.3, height: pixel + 0.3))
                 }
+            }
+            for (char, path) in paths {
+                if let color = palette[char] { context.fill(path, with: .color(color)) }
             }
         }
         .frame(width: CGFloat(columns) * pixel, height: CGFloat(rows.count) * pixel)
@@ -126,7 +130,7 @@ enum Sprites {
 }
 
 /// A little 8-bit show across the whole watch screen after a walk. Characters run off one edge
-/// and pop back in on the other side. Moving things may cross the words; nothing stops on top of them.
+/// and pop back in on the opposite side, top and bottom too. They keep moving, so nothing parks on the words.
 struct ScreenRomp: View {
     enum Style: CaseIterable {
         case squirrelChase, ballChase, runBuddies, petHearts, laserTag, boneToss, frisbeeLeap, zoomieLoop
@@ -149,10 +153,15 @@ struct ScreenRomp: View {
     let tint: Color
     var animating = true
     @State private var start = Date()
+    /// Which way this show travels: a random diagonal each time, never straight up or across.
+    @State private var heading: Double = {
+        let base = [35.0, 145.0, 215.0, 325.0].randomElement()!
+        return (base + Double.random(in: -15...15)) * .pi / 180
+    }()
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1 / 24, paused: !animating)) { context in
+            TimelineView(.animation(minimumInterval: 1 / 20, paused: !animating)) { context in
                 let s = animating ? context.date.timeIntervalSince(start) : 0.5
                 ZStack(alignment: .topLeading) {
                     scene(s, geo.size)
@@ -197,8 +206,17 @@ struct ScreenRomp: View {
         PixelSprite(rows: rows, pixel: p, palette: palette, flipped: left)
     }
 
-    /// The strip along the top, beside the clock, where runners pass by.
-    private func lane(_ size: CGSize) -> CGFloat { size.height * 0.1 }
+    /// A path that wanders the whole screen in this show's direction, with a gentle weave.
+    /// Off any edge, back in on the opposite one. `delay` puts a chaser a little behind on the same path.
+    private func roam(_ s: Double, _ size: CGSize, speed: CGFloat = 0.32, delay: Double = 0) -> CGPoint {
+        let t = s - delay
+        let v = size.width * speed
+        let x = CGFloat(t) * CGFloat(cos(heading)) * v + size.width * 0.5 + CGFloat(sin(t * 1.3)) * size.width * 0.08
+        let y = CGFloat(t) * CGFloat(sin(heading)) * v + size.height * 0.35 + CGFloat(sin(t * 1.7)) * size.height * 0.08
+        return CGPoint(x: wrap(x, span: size.width), y: wrap(y, span: size.height))
+    }
+
+    private var goingLeft: Bool { cos(heading) < 0 }
 
     // MARK: Scenes
 
@@ -207,32 +225,34 @@ struct ScreenRomp: View {
         let p = pixel(size)
         switch style {
         case .squirrelChase:
-            // Running left: the squirrel first, the dog close behind. Off the left, back from the right.
-            let x = wrap(size.width - CGFloat(s) * size.width * 0.45, span: size.width)
-            let hop = -abs(sin(s * 7)) * p * 3
-            sprite(frame(s, 10) ? Sprites.squirrelA : Sprites.squirrelB, p, left: true)
-                .position(x: x, y: lane(size) + hop)
-            dog(s, p, left: true)
-                .position(x: wrap(x + p * 26, span: size.width), y: lane(size) - abs(sin(s * 6)) * p * 2)
+            // The squirrel leads, the dog right behind, all over the screen.
+            let squirrel = roam(s, size, speed: 0.38)
+            let dogAt = roam(s, size, speed: 0.38, delay: 0.5)
+            sprite(frame(s, 10) ? Sprites.squirrelA : Sprites.squirrelB, p, left: goingLeft)
+                .position(x: squirrel.x, y: squirrel.y - abs(sin(s * 7)) * p * 3)
+            dog(s, p, left: goingLeft)
+                .position(x: dogAt.x, y: dogAt.y - abs(sin(s * 6)) * p * 2)
 
         case .ballChase:
-            // A ball bounces to the right, the dog right behind it.
-            let x = wrap(CGFloat(s) * size.width * 0.4, span: size.width)
-            let bounceY = lane(size) - abs(sin(s * 4)) * size.height * 0.09 + size.height * 0.05
-            sprite(Sprites.ball, p).position(x: x, y: bounceY)
-            dog(s, p).position(x: wrap(x - p * 22, span: size.width), y: lane(size) + size.height * 0.04)
+            // A ball bounces along, the dog chasing it.
+            let ball = roam(s, size, speed: 0.4)
+            let dogAt = roam(s, size, speed: 0.4, delay: 0.55)
+            sprite(Sprites.ball, p).position(x: ball.x, y: ball.y - abs(sin(s * 5)) * p * 7)
+            dog(s, p, left: goingLeft).position(dogAt)
 
         case .runBuddies:
-            // A person and their dog jogging together, along the top.
-            let x = wrap(CGFloat(s) * size.width * 0.3, span: size.width)
-            person(s, p).position(x: x, y: lane(size) - p)
-            dog(s, p).position(x: wrap(x + p * 14, span: size.width), y: lane(size) + p * 1.5)
+            // A person and their dog jogging together, the dog a step ahead.
+            let runner = roam(s, size, speed: 0.26)
+            let dogAt = roam(s, size, speed: 0.26, delay: -0.35)
+            person(s, p, left: goingLeft).position(runner)
+            dog(s, p, left: goingLeft).position(x: dogAt.x, y: dogAt.y + p * 2)
 
         case .petHearts:
-            // Pets in the top corner. Hearts float up off the top and drift back in from the bottom.
-            let pat = CGFloat(sin(s * 6)) * p
-            sprite(Sprites.personB, p).position(x: size.width * 0.14, y: lane(size) - p)
-            sprite(Sprites.dogSit, p).position(x: size.width * 0.14 + p * 11, y: lane(size) + p + pat * 0.3)
+            // A slow stroll with pets along the way. Hearts float up off the top and back in from the bottom.
+            let walker = roam(s, size, speed: 0.12)
+            sprite(Sprites.personB, p, left: goingLeft).position(walker)
+            sprite(Sprites.dogSit, p, left: goingLeft)
+                .position(x: walker.x + (goingLeft ? -p * 11 : p * 11), y: walker.y + p * 2 + CGFloat(sin(s * 6)) * p * 0.4)
             ForEach(0..<5, id: \.self) { i in
                 let speed = size.height * (0.16 + 0.03 * CGFloat(i))
                 let y = wrap(size.height - CGFloat(s) * speed - CGFloat(i) * size.height * 0.22, span: size.height, margin: 14)
@@ -241,32 +261,28 @@ struct ScreenRomp: View {
             }
 
         case .laserTag:
-            // A laser dot zips around the whole screen, bouncing off the edges. The dog chases along the top.
-            let dx = bounceCoord(CGFloat(s) * size.width * 0.55, size.width - 10) + 5
-            let dy = bounceCoord(CGFloat(s) * size.height * 0.41, size.height - 10) + 5
+            // A laser dot zips around the screen, bouncing off the edges. The dog is always a moment behind it.
+            let dot = laserDot(s, size)
+            let chase = laserDot(s - 0.6, size)
             Circle().fill(Color.red).frame(width: p * 3, height: p * 3)
                 .shadow(color: .red, radius: 4)
-                .position(x: dx, y: dy)
-            let dogX = min(max(dx, p * 8), size.width - p * 8)
-            dog(s, p, left: sin(s * 0.55 * 2 * .pi / 2) < 0)
-                .position(x: dogX, y: lane(size) - abs(sin(s * 6)) * p * 2)
+                .position(dot)
+            dog(s, p, left: dot.x < chase.x).position(chase)
 
         case .boneToss:
-            // A bone spins up off the top and keeps going, coming back in from the bottom.
-            // The dog jumps for it each time it goes by.
-            let y = wrap(size.height - CGFloat(s) * size.height * 0.5, span: size.height, margin: 16)
-            sprite(Sprites.bone, p).rotationEffect(.degrees(s * 360)).position(x: size.width * 0.86, y: y)
-            let jump = y < size.height * 0.2 ? -p * 4 : 0
-            dog(s, p, left: true).position(x: size.width * 0.66, y: lane(size) + jump)
-                .animation(.easeOut(duration: 0.2), value: jump)
+            // A spinning bone flies across the screen and wraps around, the dog leaping after it.
+            let bone = roam(s, size, speed: 0.45)
+            let dogAt = roam(s, size, speed: 0.45, delay: 0.5)
+            sprite(Sprites.bone, p).rotationEffect(.degrees(s * 360)).position(bone)
+            dog(s, p, left: goingLeft).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 4)) * p * 5)
 
         case .frisbeeLeap:
-            // A frisbee sails left to right in waves, the dog leaping after it.
-            let x = wrap(CGFloat(s) * size.width * 0.5, span: size.width)
-            let fy = lane(size) + CGFloat(sin(s * 3)) * size.height * 0.04
-            sprite(Sprites.frisbee, p).rotationEffect(.degrees(sin(s * 3) * 15)).position(x: x, y: fy)
-            dog(s, p).position(x: wrap(x - p * 20, span: size.width),
-                               y: lane(size) + size.height * 0.05 - abs(sin(s * 3)) * size.height * 0.06)
+            // A frisbee sails in waves, the dog leaping after it.
+            let disc = roam(s, size, speed: 0.42)
+            let dogAt = roam(s, size, speed: 0.42, delay: 0.5)
+            sprite(Sprites.frisbee, p).rotationEffect(.degrees(sin(s * 3) * 15))
+                .position(x: disc.x, y: disc.y + CGFloat(sin(s * 3)) * p * 5)
+            dog(s, p, left: goingLeft).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 3)) * p * 6)
 
         case .zoomieLoop:
             // Full zoomies: round and round the edge of the screen.
@@ -275,6 +291,11 @@ struct ScreenRomp: View {
                 .rotationEffect(.degrees(point.angle))
                 .position(x: point.x, y: point.y)
         }
+    }
+
+    private func laserDot(_ s: Double, _ size: CGSize) -> CGPoint {
+        CGPoint(x: bounceCoord(CGFloat(max(0, s)) * size.width * 0.55, size.width - 10) + 5,
+                y: bounceCoord(CGFloat(max(0, s)) * size.height * 0.41 + size.height * 0.3, size.height - 10) + 5)
     }
 
     /// Bounces back and forth between 0 and `limit`.

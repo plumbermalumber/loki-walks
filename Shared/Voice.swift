@@ -46,13 +46,34 @@ enum Voice {
     /// The voice picked in Settings, or else the most natural one on this device:
     /// Premium first, then Enhanced, skipping the novelty voices.
     static var bestVoice: AVSpeechSynthesisVoice? {
-        if let id = UserDefaults.standard.string(forKey: chosenKey), let voice = AVSpeechSynthesisVoice(identifier: id) {
+        if let cached, cached.at > Date().addingTimeInterval(-60) { return cached.voice }
+        let voice = pickVoice()
+        cached = (voice, Date())
+        return voice
+    }
+
+    /// Looked up at most once a minute: the voice list is slow to read.
+    private static var cached: (voice: AVSpeechSynthesisVoice?, at: Date)?
+
+    /// Forget the cached voice, after a new one is picked.
+    static func refresh() { cached = nil }
+
+    private static func pickVoice() -> AVSpeechSynthesisVoice? {
+        let defaults = UserDefaults.standard
+        if let id = defaults.string(forKey: chosenKey), let voice = AVSpeechSynthesisVoice(identifier: id) {
             return voice
         }
-        return naturalVoices().first ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        let natural = naturalVoices()
+        // The watch can't use the iPhone's voices, but it may have the same one by name.
+        if let name = defaults.string(forKey: nameKey),
+           let match = (natural + AVSpeechSynthesisVoice.speechVoices()).first(where: { $0.name == name }) {
+            return match
+        }
+        return natural.first ?? AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
     }
 
     static let chosenKey = "voice.id"
+    static let nameKey = "voice.name"
 
     /// Voices in this language, best sounding first.
     static func naturalVoices() -> [AVSpeechSynthesisVoice] {

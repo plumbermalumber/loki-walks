@@ -28,6 +28,23 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     /// Called when LOKI comes to the front.
     func appBecameActive() {
         if waitingToShow { show() }
+        if session == nil { endStray() }
+    }
+
+    /// The watch's finished walk arrived, so whatever is on the lock screen for it is done.
+    /// Skips it when a different, newer watch walk is the one running now.
+    func watchWalkArrived(start: Date) {
+        if let latest, abs(latest.start.timeIntervalSince(start)) > 5 { return }
+        finish()
+    }
+
+    /// Closes any walk Live Activity that isn't the iPhone's own running walk. This catches
+    /// one left behind if LOKI was closed or lost track of it while the watch walk ended.
+    private func endStray() {
+        let keep = PhoneTracker.shared.liveActivityID
+        for activity in ActivityKit.Activity<LokiWalkAttributes>.activities where activity.id != keep {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
     private func attach(_ mirrored: HKWorkoutSession) {
@@ -85,9 +102,8 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         session = nil
         latest = nil
         waitingToShow = false
-        guard let activity = liveActivity else { return }
         liveActivity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        endStray()
     }
 
     // MARK: HKWorkoutSessionDelegate
@@ -112,6 +128,7 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
         guard let last = data.last, let update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: last) else { return }
         DispatchQueue.main.async {
+            if update.ended == true { self.finish(); return }
             let first = self.latest?.dogName.isEmpty ?? true
             self.latest = update
             // The first message carries the dog's name, which is fixed once shown, so show it now.

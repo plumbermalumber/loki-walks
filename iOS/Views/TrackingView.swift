@@ -261,24 +261,26 @@ struct TrackingFlowView: View {
         let lead = walkDogs.first
         return ZStack {
             GlowBackground(colors: [kind.color, kind.color.opacity(0.4), .lokiLilac.opacity(0.5)], strength: 1.2)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let elapsed = tracker.elapsed(at: context.date)
-                VStack(spacing: 16) {
+            // Only the ring and the numbers redraw each second. The header and buttons stay put.
+            VStack(spacing: 16) {
                     liveHeader(kind, lead: lead)
-                    Spacer(minLength: 0)
-                    timerRing(kind, elapsed: elapsed, goal: lead?.goalMinutes ?? 60, dogName: lead?.name)
-                    Spacer(minLength: 0)
-                    liveStats(kind, elapsed: elapsed)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let elapsed = tracker.elapsed(at: context.date)
+                        VStack(spacing: 16) {
+                            timerRing(kind, elapsed: elapsed, goal: lead?.goalMinutes ?? 60, dogName: lead?.name)
+                                .frame(maxHeight: .infinity)
+                            liveStats(kind, elapsed: elapsed)
+                        }
+                    }
                     if tracker.locationDenied && kind.tracksDistance {
                         Text("Location is off for LOKI, so distance can't be measured. Turn it on in Settings, Privacy & Security, Location Services.")
                             .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     liveButtons(kind)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
             .overlay(alignment: .bottom) {
                 if let toast {
                     Text(toast)
@@ -488,6 +490,7 @@ struct PhoneSummaryView: View {
     @State private var pottyAnswered = false
     @State private var mood: DogMood?
     @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
+    @State private var todayMinutes = 0
 
     private var record: ActivityRecord { summary.record }
     private var tint: Color { summary.reward?.badge.color ?? record.kind.color }
@@ -507,6 +510,9 @@ struct PhoneSummaryView: View {
         }
         .onAppear {
             PottyCheck.markHandled(record.id.uuidString)
+            if let dog = walkDogs.first {
+                todayMinutes = RewardEngine.minutes(on: .now, in: DataController.shared.records().filter { $0.dogIDs.contains(dog.id) })
+            }
             countBathrooms()
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
             guard !reduceMotion else { return }
@@ -594,7 +600,7 @@ struct PhoneSummaryView: View {
                 }
             }
             if let dog = walkDogs.first {
-                let today = RewardEngine.minutes(on: .now, in: DataController.shared.records().filter { $0.dogIDs.contains(dog.id) })
+                let today = todayMinutes
                 let goal = max(1, dog.goalMinutes)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
