@@ -36,7 +36,7 @@ enum Voice {
         } catch {
             return
         }
-        synth.delegate = delegate
+        if synth.delegate == nil { synth.delegate = delegate }
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }
         let line = AVSpeechUtterance(string: text)
         // Natural pace and pitch. Speeding up or raising the pitch is what makes it sound robotic.
@@ -117,8 +117,10 @@ enum Voice {
     /// Lets other audio come back up once the line is said.
     private final class Finisher: NSObject, AVSpeechSynthesizerDelegate {
         func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-            guard !synthesizer.isSpeaking else { return }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            Voice.queue.async {
+                guard !synthesizer.isSpeaking else { return }
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
     }
 }

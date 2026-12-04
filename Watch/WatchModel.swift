@@ -24,7 +24,6 @@ final class WatchModel: NSObject {
     var toast: String?
     /// A walk or jog that ended with no pee or poop logged. Asked about right after the summary.
     var pottyAsk: ActivityRecord?
-    /// Pee or poop picked up by a wrist flick, waiting a moment so it can be cancelled.
     /// What was logged during the walk that's running now.
     private(set) var sessionBathrooms: Set<BathroomType> = []
     let flicks = FlickDetector()
@@ -32,6 +31,8 @@ final class WatchModel: NSObject {
     let workout = WorkoutManager()
 
     private let snapshotKey = "watchSnapshot"
+    /// One at a time, in order, so an older save never lands after a newer one.
+    private let saveQueue = DispatchQueue(label: "loki.watch.save", qos: .utility)
     private let selectionKey = "watchSelectedDogs"
 
     var saveToHealth: Bool {
@@ -161,12 +162,13 @@ final class WatchModel: NSObject {
     func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil, at now: Date = Date()) {
         let dogs = dogIDs.map { ids in snapshot.dogs.filter { ids.contains($0.id) } } ?? selectedDogs
         guard !dogs.isEmpty else { return }
+        // The tap is felt first, before any bookkeeping, so the button feels instant.
+        WKInterfaceDevice.current().play(.success)
         if workout.isActive { sessionBathrooms.insert(type) }
         let record = ActivityRecord(dogIDs: dogs.map(\.id), kind: .bathroom, start: now, end: now,
                                     activeSeconds: 0, bathroom: type, source: .watch)
         let reward = apply(record, to: dogs, duringWalk: workout.isActive)
         send(record)
-        WKInterfaceDevice.current().play(.success)
         if let reward {
             toast = "New badge: \(reward.badge.title)! \(reward.badge.line)"
         } else {
@@ -219,9 +221,14 @@ final class WatchModel: NSObject {
         WCSession.default.transferUserInfo([SyncKeys.activity: data])
     }
 
+    /// Saved in the background, so taps never wait on the disk.
     private func persist() {
-        if let data = try? JSONCoding.encoder.encode(snapshot) {
-            UserDefaults.standard.set(data, forKey: snapshotKey)
+        let copy = snapshot
+        let key = snapshotKey
+        saveQueue.async {
+            if let data = try? JSONCoding.encoder.encode(copy) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
         }
     }
 

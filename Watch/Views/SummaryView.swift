@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// After a session: a reward if one was unlocked, otherwise a short summary.
-/// Closes itself after 10 seconds (a dog walks a trail of paw prints around the edge). Tap anywhere to close sooner.
+/// Closes itself after 10 seconds. Tap anywhere, or Done, to close sooner.
+/// A plain summary plays one of the 8-bit shows; a reward gets the paw trail countdown instead.
 struct SummaryView: View {
     let summary: WatchModel.Summary
     @Environment(WatchModel.self) private var model
@@ -19,8 +20,7 @@ struct SummaryView: View {
         ZStack {
             if summary.reward != nil {
                 PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
-            }
-            if summary.reward == nil {
+            } else {
                 // 8-bit fun across the whole screen. Characters wrap from one edge to the other.
                 ScreenRomp(style: romp, tint: kind.color, animating: popped && !reduceMotion)
             }

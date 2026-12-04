@@ -58,10 +58,18 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     }
 
     private func attach(_ mirrored: HKWorkoutSession) {
+        let start = mirrored.startDate ?? .now
+        // A timer left from an earlier walk: close it, this is a new one.
+        if let old = liveActivity, abs(old.attributes.start.timeIntervalSince(start)) > 5 {
+            liveActivity = nil
+            pees = 0
+            poops = 0
+            Task { await old.end(nil, dismissalPolicy: .immediate) }
+        }
         session = mirrored
         mirrored.delegate = self
         latest = MirrorUpdate(kind: WorkoutKind.kind(for: mirrored.workoutConfiguration.activityType),
-                              start: mirrored.startDate ?? .now, dogName: "", distanceMeters: 0,
+                              start: start, dogName: "", distanceMeters: 0,
                               metric: UserDefaults.standard.bool(forKey: Units.key), paused: false)
         // Give the watch a moment to send the dog's name, then show it either way.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -122,6 +130,7 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
                         from fromState: HKWorkoutSessionState, date: Date) {
         DispatchQueue.main.async {
+            guard self.session === workoutSession else { return }
             switch toState {
             case .ended, .stopped: self.finish()
             case .paused, .running:
@@ -132,13 +141,16 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         }
     }
 
+    /// A hiccup in the link to the watch isn't the end of the walk. Keep the lock screen timer
+    /// running; it closes when the finished walk arrives from the watch.
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
-        DispatchQueue.main.async { self.finish() }
+        DispatchQueue.main.async { self.drop(workoutSession) }
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
         guard let last = data.last, let update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: last) else { return }
         DispatchQueue.main.async {
+            guard self.session === workoutSession else { return }
             if update.ended == true { self.finish(); return }
             let first = self.latest?.dogName.isEmpty ?? true
             self.latest = update
@@ -148,7 +160,12 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didDisconnectFromRemoteDeviceWithError error: Error?) {
-        DispatchQueue.main.async { self.finish() }
+        DispatchQueue.main.async { self.drop(workoutSession) }
+    }
+
+    private func drop(_ workoutSession: HKWorkoutSession) {
+        guard session === workoutSession else { return }
+        session = nil
     }
 }
 

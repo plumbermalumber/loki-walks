@@ -239,6 +239,7 @@ struct TrackingFlowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var baseMinutes = 0
     @State private var pulse = false
+    @State private var toastTask: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -464,7 +465,13 @@ struct TrackingFlowView: View {
         withAnimation {
             toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { withAnimation { toast = nil } }
+        // A new toast restarts the clock, so a quick second log isn't cut short by the first one's timer.
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            guard !Task.isCancelled else { return }
+            withAnimation { toast = nil }
+        }
     }
 }
 

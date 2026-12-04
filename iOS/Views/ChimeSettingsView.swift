@@ -202,7 +202,7 @@ private struct VoicePicker: View {
                         }
                     }
                 } label: {
-                    Text(Voice.bestVoice.map { "\($0.name) (\(quality($0)))" } ?? "Default")
+                    Text(current.map { "\($0.name) (\(quality($0)))" } ?? "Default")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Color.lokiSky)
                 }
@@ -212,7 +212,16 @@ private struct VoicePicker: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .onAppear { voices = Voice.naturalVoices() }
+        // The voice list is slow to read, so it's read once, off the main thread.
+        .task {
+            let found = await Task.detached(priority: .userInitiated) { Voice.naturalVoices() }.value
+            voices = found
+        }
+    }
+
+    /// What's picked, or else the best one on this iPhone.
+    private var current: AVSpeechSynthesisVoice? {
+        voices.first { $0.identifier == chosen } ?? voices.first
     }
 
     private func quality(_ voice: AVSpeechSynthesisVoice) -> String {

@@ -215,23 +215,43 @@ final class WorkoutManager: NSObject {
         }
         return await withCheckedContinuation { continuation in
             self.endContinuation = continuation
-            session.end()
+            if session.state == .ended {
+                finish(at: Date())
+            } else {
+                session.end()
+            }
+            // Safety net: if HealthKit never confirms the end, finish anyway so End always works.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self, self.session === session, self.endContinuation != nil else { return }
+                self.complete(self.currentResult(end: Date()))
+            }
         }
+    }
+
+    private func currentResult(end: Date) -> Result? {
+        guard let kind, let startDate else { return nil }
+        return Result(kind: kind, start: startDate, end: end,
+                      activeSeconds: builder?.elapsedTime ?? end.timeIntervalSince(startDate),
+                      distanceMeters: distanceMeters)
+    }
+
+    /// Clears the session and hands the result to whoever pressed End (if anyone).
+    private func complete(_ result: Result?) {
+        reset()
+        let waiting = endContinuation
+        endContinuation = nil
+        waiting?.resume(returning: result)
     }
 
     private func finish(at endDate: Date) {
         location.stopUpdatingLocation()
-        guard let builder, let kind, let startDate else {
-            endContinuation?.resume(returning: nil)
-            endContinuation = nil
-            reset()
+        guard let builder, let session, let result = currentResult(end: endDate) else {
+            complete(nil)
             return
         }
-        let result = Result(kind: kind, start: startDate, end: endDate,
-                            activeSeconds: builder.elapsedTime, distanceMeters: distanceMeters)
         // Walks and jogs go to Apple Health (with heart rate, calories and the GPS route),
         // just like Apple's Workout app. Play sessions never do.
-        let keep = saveToHealth && kind.tracksDistance
+        let keep = saveToHealth && result.kind.tracksDistance
         let route = routeBuilder
         builder.endCollection(withEnd: endDate) { [weak self] _, _ in
             if keep {
@@ -243,9 +263,9 @@ final class WorkoutManager: NSObject {
                 route?.discard()
             }
             DispatchQueue.main.async {
-                self?.reset()
-                self?.endContinuation?.resume(returning: result)
-                self?.endContinuation = nil
+                // Only if this is still the same walk (the safety net may have finished it already).
+                guard let self, self.session === session else { return }
+                self.complete(result)
             }
         }
     }
@@ -275,15 +295,14 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
             self.isPaused = toState == .paused
             if toState == .paused { self.lastLocation = nil }
             if toState == .paused || toState == .running { self.sendToPhone(force: true) }
-            if toState == .ended { self.finish(at: date) }
+            if toState == .ended, self.session === workoutSession, self.builder != nil { self.finish(at: date) }
         }
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         DispatchQueue.main.async {
-            self.endContinuation?.resume(returning: nil)
-            self.endContinuation = nil
-            self.reset()
+            guard self.session === workoutSession else { return }
+            self.complete(nil)
         }
     }
 }

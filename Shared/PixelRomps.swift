@@ -152,7 +152,17 @@ struct ScreenRomp: View {
     let style: Style
     let tint: Color
     var animating = true
+    /// Built once, not on every frame.
+    private let palette: [Character: Color]
     @State private var start = Date()
+
+    init(style: Style, tint: Color, animating: Bool = true) {
+        self.style = style
+        self.tint = tint
+        self.animating = animating
+        palette = ["X": tint, "D": .black, "O": .orange, "B": Color(red: 0.55, green: 0.33, blue: 0.18),
+                   "S": .white, "Y": .lokiButter, "G": .white, "R": .lokiCoral, "W": .white, "P": .lokiLilac]
+    }
     /// Which way this show travels: a random diagonal each time, never straight up or across.
     @State private var heading: Double = {
         let base = [35.0, 145.0, 215.0, 325.0].randomElement()!
@@ -176,11 +186,6 @@ struct ScreenRomp: View {
     }
 
     // MARK: Helpers
-
-    private var palette: [Character: Color] {
-        ["X": tint, "D": .black, "O": .orange, "B": Color(red: 0.55, green: 0.33, blue: 0.18),
-         "S": .white, "Y": .lokiButter, "G": .white, "R": .lokiCoral, "W": .white, "P": .lokiLilac]
-    }
 
     private func pixel(_ size: CGSize) -> CGFloat { max(1.8, size.width / 95) }
 
