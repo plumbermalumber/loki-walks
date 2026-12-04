@@ -20,7 +20,7 @@ struct SummaryScene: View {
             case .wag: return "A happy dog wagging"
             case .leaves: return "A dog jumping into leaves"
             case .lasers: return "A dog with laser eyes zaps its person, who goes flying"
-            case .squirrel: return "A dog chases a squirrel up a tree"
+            case .squirrel: return "A dog chases a squirrel, and loses"
             case .frisbee: return "A dog leaps and catches a frisbee"
             case .tug: return "A tug of war, and the dog wins"
             case .bellyRub: return "A dog flips over for a belly rub"
@@ -334,23 +334,23 @@ struct SummaryScene: View {
             .position(x: eyeX, y: eyeY)
     }
 
-    /// A squirrel bolts up a tree. The dog bounces at the bottom, forever hopeful.
+    /// A squirrel zips past and away. The dog chases, skids, and stands there amazed.
     @ViewBuilder
     private func squirrel(_ t: Double) -> some View {
-        let run = phase(t, 0, 0.35)
-        let climb = phase(t, 0.3, 0.55)
-        symbol("tree.fill", h * 0.85).foregroundStyle(Color.lokiMint.opacity(0.6)).position(x: w * 0.82, y: h * 0.45)
+        let run = phase(t, 0, 0.45)
         Text("🐿️")
-            .font(.system(size: h * 0.18))
-            .position(x: lerp(w * 0.35, w * 0.8, run), y: lerp(ground, h * 0.12, climb))
+            .font(.system(size: h * 0.2))
+            .scaleEffect(x: -1, y: 1)
+            .offset(y: bounce(t, speed: 9, amount: 0.08))
+            .position(x: lerp(w * 0.3, w * 1.2, run), y: ground)
         dog(h * 0.4)
             .offset(y: t > 0.5 ? bounce(t, speed: 4, amount: 0.12) : bounce(t, speed: 7))
-            .position(x: lerp(w * 0.08, w * 0.62, phase(t, 0.05, 0.45)), y: ground)
+            .position(x: lerp(w * 0.0, w * 0.7, phase(t, 0.05, 0.5)), y: ground)
         if t > 0.55 {
             Text("!").font(.system(size: h * 0.2, weight: .heavy, design: .rounded))
                 .foregroundStyle(Color.lokiButter)
                 .opacity(sin(t * 30) > 0 ? 1 : 0.3)
-                .position(x: w * 0.62, y: h * 0.18)
+                .position(x: w * 0.7, y: h * 0.18)
         }
     }
 

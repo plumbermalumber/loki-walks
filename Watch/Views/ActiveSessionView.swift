@@ -116,39 +116,38 @@ struct FlickConfirmView: View {
     @State private var drain = false
 
     var body: some View {
-        ZStack {
-            // A solid card over a dark screen, so nothing behind shows through.
-            Color.black.opacity(0.88).ignoresSafeArea()
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle().stroke(Color.lokiLilac.opacity(0.25), lineWidth: 5)
-                    Circle()
-                        .trim(from: 0, to: drain ? 0 : 1)
-                        .stroke(Color.lokiLilac, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    if type == .poop {
-                        PoopShape().fill(Color.lokiLilac).frame(width: 26, height: 25)
-                    } else {
-                        Image(systemName: "drop.fill").font(.system(size: 26)).foregroundStyle(Color.lokiLilac)
+        GeometryReader { geo in
+            // The countdown runs around the screen's own rounded edge, corners included.
+            let edge = RoundedRectangle(cornerRadius: max(8, ScreenShape.cornerRadius(for: geo.size) - 3), style: .continuous)
+            ZStack {
+                edge.fill(Color(white: 0.08))
+                edge.inset(by: 3).stroke(Color.lokiLilac.opacity(0.2), lineWidth: 6)
+                edge.inset(by: 3)
+                    .trim(from: 0, to: drain ? 0 : 1)
+                    .stroke(Color.lokiLilac, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                VStack(spacing: 8) {
+                    Group {
+                        if type == .poop {
+                            PoopShape().fill(Color.lokiLilac).frame(width: 30, height: 28)
+                        } else {
+                            Image(systemName: "drop.fill").font(.system(size: 30)).foregroundStyle(Color.lokiLilac)
+                        }
                     }
+                    .frame(width: 60, height: 60)
+                    .background(Color.lokiLilac.opacity(0.18), in: Circle())
+                    Text(type == .poop ? "Poop?" : "Pee?")
+                        .font(.title3.weight(.heavy))
+                    HStack(spacing: 8) {
+                        Button("Undo") { model.cancelFlick() }
+                            .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
+                        Button("Log") { model.confirmFlick() }
+                            .buttonStyle(TintedButtonStyle(tint: .lokiMint))
+                    }
+                    Text("Logs by itself in 3 seconds")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                .frame(width: 64, height: 64)
-                Text(type == .poop ? "Poop?" : "Pee?")
-                    .font(.title3.weight(.heavy))
-                HStack(spacing: 8) {
-                    Button("Undo") { model.cancelFlick() }
-                        .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
-                    Button("Log") { model.confirmFlick() }
-                        .buttonStyle(TintedButtonStyle(tint: .lokiMint))
-                }
-                Text("Logs by itself in 3 seconds")
-                    .font(.caption2).foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
-            .padding(4)
         }
         .ignoresSafeArea()
         .onAppear { withAnimation(.linear(duration: 3)) { drain = true } }

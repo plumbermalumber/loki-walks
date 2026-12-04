@@ -151,12 +151,13 @@ final class WatchModel: NSObject {
         }
     }
 
-    /// One flick is a pee, two is a poop. Waits 3 seconds first, so a stray flick can be cancelled.
+    /// Two quick flicks log a poop. A single flick does nothing, since arms swing a lot on a walk.
+    /// (A pee is Double Tap.) Waits 3 seconds first, so a stray one can be cancelled.
     private func flicked(_ count: Int) {
-        guard workout.isActive, pendingFlick == nil else { return }
-        let type: BathroomType = count >= 2 ? .poop : .pee
+        guard workout.isActive, pendingFlick == nil, count >= 2 else { return }
+        let type: BathroomType = .poop
         pendingFlick = type
-        WKInterfaceDevice.current().play(count >= 2 ? .directionDown : .directionUp)
+        WKInterfaceDevice.current().play(.directionDown)
         flickTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled, self.pendingFlick == type else { return }

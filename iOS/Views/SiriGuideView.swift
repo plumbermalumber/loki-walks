@@ -76,7 +76,7 @@ struct SiriGuideView: View {
                     Text("2. Search LOKI, pick Log a bathroom break, and set Type to pee.")
                     Text("3. Name the shortcut \"Log a pee\".")
                     Text("Now \"Siri, log a pee\" works on your iPhone and Apple Watch. Do the same for \"Log a poop\".")
-                    Text("On a walk you can also flick your wrist (turn it on in the watch app's dog menu), or Double Tap on newer watches.")
+                    Text("On a walk you can also Double Tap for a pee, or flick your wrist twice for a poop (turn flicks on in the watch app's dog menu).")
                         .foregroundStyle(.secondary)
                 }
                 .font(.subheadline)

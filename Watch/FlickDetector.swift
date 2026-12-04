@@ -27,7 +27,7 @@ final class FlickDetector {
         stop()
         handler = onFlicks
         // Jogging swings the arm harder, so a flick has to be sharper to count.
-        threshold = jogging ? 13 : 10
+        threshold = jogging ? 14 : 11
         motion.deviceMotionUpdateInterval = 1.0 / 50
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
             guard let self, let data else { return }

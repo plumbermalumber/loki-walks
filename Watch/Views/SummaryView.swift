@@ -13,8 +13,6 @@ struct SummaryView: View {
     @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
     /// The paw trail around the edge shows up now and then, not every time.
     @State private var showTrail = Int.random(in: 0..<3) == 0
-    /// The scene plays over the top or the bottom of the numbers, for variety.
-    @State private var sceneOnTop = Bool.random()
 
     private static let seconds = 10.0
     private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
@@ -42,8 +40,14 @@ struct SummaryView: View {
                             .lineLimit(3)
                             .minimumScaleFactor(0.8)
                     } else {
-                        // No words here. Words are saved for badges. The scene plays over this (see below).
-                        progressRing(size: h * 0.54)
+                        // No words here. Words are saved for badges.
+                        // The scene has its own space above the ring. Only things like laser beams may fly past its edges.
+                        SummaryScene(style: scene, tint: summary.record.kind.color,
+                                     width: geo.size.width * 0.86, height: h * 0.27,
+                                     animating: popped && !reduceMotion)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                        progressRing(size: h * 0.44)
                             .accessibilityLabel("\(summary.record.kind.title) complete. \(summary.todayMinutes) of \(summary.goal) minutes today")
                     }
                     HStack(spacing: 5) {
@@ -57,16 +61,6 @@ struct SummaryView: View {
                 .padding(.horizontal, 8)
                 .opacity(popped ? 1 : 0)
 
-                // The fun part runs right over the numbers, top or bottom, and never blocks a tap.
-                if summary.reward == nil {
-                    SummaryScene(style: scene, tint: summary.record.kind.color,
-                                 width: geo.size.width, height: h * 0.34,
-                                 animating: popped && !reduceMotion)
-                        .frame(maxHeight: .infinity, alignment: sceneOnTop ? .top : .bottom)
-                        .offset(y: sceneOnTop ? h * 0.02 : -h * 0.04)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
             }
         }
         .background(GlowBackground(colors: [tint, .clear, .clear], strength: 1.1))

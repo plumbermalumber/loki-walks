@@ -83,7 +83,16 @@ struct RootView: View {
     @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
     @State private var showingAIChoice = false
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
     private var tabCount: Int { aiEnabled ? 4 : 3 }
+
+    private var tabItems: [TabItemInfo] {
+        var items = [TabItemInfo(tag: 0, title: "Today", symbol: "sun.max"),
+                     TabItemInfo(tag: 1, title: "Dogs", symbol: "pawprint"),
+                     TabItemInfo(tag: 2, title: "Share", symbol: "square.and.arrow.up")]
+        if aiEnabled { items.append(TabItemInfo(tag: 3, title: "LOKI", symbol: "sparkles")) }
+        return items
+    }
 
     var body: some View {
         if dogs.isEmpty {
@@ -112,6 +121,13 @@ struct RootView: View {
             }
             // On iOS 26 and later, the tab bar shrinks while scrolling down and returns on the way up, like Safari.
             .modifier(MinimizeTabBarOnScroll())
+            // Or LOKI's own glass bar, picked in Settings, Appearance.
+            .overlay(alignment: .bottom) {
+                if barStyle == "loki" {
+                    LokiTabBar(selection: $tab, items: tabItems)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .sensoryFeedback(.selection, trigger: tab)
             .onChange(of: aiEnabled) { _, on in if !on && tab == 3 { tab = 0 } }
             // "Biscuit is staying with you" / "Biscuit went home".
@@ -161,11 +177,22 @@ struct TabPage: ViewModifier {
     let count: Int
 
     @AppStorage(TabSwipe.enabledKey) private var swipeEnabled = true
+    @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
 
     func body(content: Content) -> some View {
+        let custom = barStyle == "loki"
         content
+            // LOKI's own bar replaces Apple's, and the page leaves room for it.
+            .toolbar(custom ? .hidden : .automatic, for: .tabBar)
+            .safeAreaPadding(.bottom, custom ? 64 : 0)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 40, coordinateSpace: .global)
+                    .onChanged { value in
+                        // Scrolling down tucks LOKI's bar away, scrolling up brings it back.
+                        let dx = value.translation.width, dy = value.translation.height
+                        guard custom, abs(dy) > 30, abs(dy) > abs(dx) * 1.5 else { return }
+                        TabBarState.shared.scrolled(down: dy < 0)
+                    }
                     .onEnded { value in
                         let dx = value.translation.width, dy = value.translation.height
                         // Only clearly sideways swipes, not from the very left edge (that's "back"),

@@ -153,49 +153,123 @@ private struct MoodWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     private var snap: WidgetSnapshot { entry.snapshot }
-    private var loggedToday: Bool { snap.moodAt.map { Calendar.current.isDateInToday($0) } ?? false }
 
     var body: some View {
         if snap.dogName.isEmpty {
             Text("Add a dog in LOKI").font(.headline).foregroundStyle(.white)
+        } else if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 6) {
+                MoodHeader(snap: snap, compact: true)
+                MoodGrid(snap: snap, columns: 2, faces: Array(WidgetMoods.all.prefix(4)))
+            }
+            .foregroundStyle(.white)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text(loggedToday ? snap.moodEmoji : "🐶").font(.title3)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(snap.dogName).font(.caption.weight(.bold)).foregroundStyle(Palette.coral).lineLimit(1)
-                        Text(loggedToday ? snap.moodTitle : "How's the mood?")
-                            .font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
+            HStack(spacing: 12) {
+                // Today's mood, big, on the left.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(MoodHeader.loggedToday(snap) ? snap.moodEmoji : "🐶").font(.system(size: 46))
+                    Text(snap.dogName).font(.caption.weight(.bold)).foregroundStyle(Palette.coral).lineLimit(1)
+                    Text(MoodHeader.loggedToday(snap) ? snap.moodTitle : "How's the mood?")
+                        .font(.headline).lineLimit(2).minimumScaleFactor(0.7)
                 }
-                Spacer(minLength: 0)
-                if family == .systemSmall {
-                    let faces = Array(WidgetMoods.all.prefix(4))
-                    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                        GridRow { face(faces[0]); face(faces[1]) }
-                        GridRow { face(faces[2]); face(faces[3]) }
-                    }
-                } else {
-                    HStack(spacing: 4) {
-                        ForEach(WidgetMoods.all, id: \.raw) { face($0) }
-                    }
-                }
+                .frame(width: 96, alignment: .leading)
+                MoodGrid(snap: snap, columns: 4, faces: WidgetMoods.all)
             }
             .foregroundStyle(.white)
         }
     }
+}
 
-    private func face(_ face: WidgetMoods.Face) -> some View {
-        let picked = loggedToday && snap.moodRaw == face.raw
-        return Button(intent: WidgetMoodIntent(mood: face.raw)) {
-            Text(face.emoji)
-                .font(.system(size: family == .systemSmall ? 22 : 26))
-                .frame(maxWidth: .infinity)
-                .frame(height: family == .systemSmall ? 34 : 44)
-                .background((picked ? Palette.coral.opacity(0.45) : Color.white.opacity(0.1)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+/// The dog's name and today's mood in one line.
+private struct MoodHeader: View {
+    let snap: WidgetSnapshot
+    var compact = false
+
+    static func loggedToday(_ snap: WidgetSnapshot) -> Bool {
+        snap.moodAt.map { Calendar.current.isDateInToday($0) } ?? false
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(Self.loggedToday(snap) ? snap.moodEmoji : "🐶").font(compact ? .body : .title3)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(snap.dogName).font(.caption2.weight(.bold)).foregroundStyle(Palette.coral).lineLimit(1)
+                Text(Self.loggedToday(snap) ? snap.moodTitle : "Mood?")
+                    .font(.caption.weight(.heavy)).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// Emoji buttons in a grid that fills whatever space is left. Today's pick is highlighted.
+private struct MoodGrid: View {
+    let snap: WidgetSnapshot
+    let columns: Int
+    let faces: [WidgetMoods.Face]
+
+    private var rows: [[WidgetMoods.Face]] {
+        stride(from: 0, to: faces.count, by: columns).map { Array(faces[$0..<min($0 + columns, faces.count)]) }
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.raw) { face in
+                        let picked = MoodHeader.loggedToday(snap) && snap.moodRaw == face.raw
+                        Button(intent: WidgetMoodIntent(mood: face.raw)) {
+                            Text(face.emoji)
+                                .font(.system(size: 26))
+                                .minimumScaleFactor(0.6)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(picked ? Palette.coral.opacity(0.45) : Color.white.opacity(0.1),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Log \(face.title.lowercased())")
+                    }
+                    // Keeps a short last row the same tile size as the others.
+                    if row.count < columns {
+                        ForEach(0..<(columns - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A big tap target that shows when the last pee or poop was, and logs another.
+private struct PottyTile: View {
+    let type: String
+    let last: Date?
+    let today: Int
+    var large = false
+
+    var body: some View {
+        Button(intent: LiveBathroomIntent(type: type)) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: type == "pee" ? "drop.fill" : "circle.fill")
+                    Text(type == "pee" ? "Pee" : "Poop")
+                    Spacer(minLength: 0)
+                    Image(systemName: "plus")
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Palette.lilac)
+                Spacer(minLength: 0)
+                Group {
+                    if let last { Text("\(Text(last, style: .relative)) ago") } else { Text("Not yet") }
+                }
+                .font(large ? .title3.weight(.heavy) : .subheadline.weight(.heavy))
+                .lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(today) today").font(.caption2).foregroundStyle(.white.opacity(0.6))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Palette.lilac.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Log \(face.title.lowercased())")
+        .accessibilityLabel("Log a \(type)")
     }
 }
 
@@ -219,79 +293,33 @@ private struct AllInOneView: View {
     @Environment(\.widgetFamily) private var family
 
     private var snap: WidgetSnapshot { entry.snapshot }
-    private var large: Bool { family == .systemLarge }
-    private var loggedToday: Bool { snap.moodAt.map { Calendar.current.isDateInToday($0) } ?? false }
 
     var body: some View {
         if snap.dogName.isEmpty {
             Text("Add a dog in LOKI").font(.headline).foregroundStyle(.white)
-        } else {
-            VStack(alignment: .leading, spacing: large ? 14 : 8) {
-                HStack(spacing: 6) {
-                    Text(snap.dogName).font(large ? .title3.weight(.heavy) : .headline).foregroundStyle(Palette.lilac)
-                    Spacer(minLength: 0)
-                    if loggedToday {
-                        Text("\(snap.moodEmoji) \(snap.moodTitle)").font(.caption.weight(.bold)).foregroundStyle(Palette.coral)
-                    }
-                }
+        } else if family == .systemLarge {
+            VStack(alignment: .leading, spacing: 10) {
+                MoodHeader(snap: snap)
                 HStack(spacing: 8) {
-                    potty("pee", "drop.fill", "Pee", snap.lastPee, snap.peesToday)
-                    potty("poop", "circle.fill", "Poop", snap.lastPoop, snap.poopsToday)
+                    PottyTile(type: "pee", last: snap.lastPee, today: snap.peesToday, large: true)
+                    PottyTile(type: "poop", last: snap.lastPoop, today: snap.poopsToday, large: true)
                 }
-                if large {
-                    Text(loggedToday ? "Mood today" : "How's the mood?")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(.white.opacity(0.7))
-                        .padding(.top, 4)
+                .frame(maxHeight: .infinity)
+                MoodGrid(snap: snap, columns: 4, faces: WidgetMoods.all)
+                    .frame(maxHeight: .infinity)
+            }
+            .foregroundStyle(.white)
+        } else {
+            // Medium: pee and poop on the left, moods on the right.
+            HStack(spacing: 10) {
+                VStack(spacing: 6) {
+                    PottyTile(type: "pee", last: snap.lastPee, today: snap.peesToday)
+                    PottyTile(type: "poop", last: snap.lastPoop, today: snap.poopsToday)
                 }
-                Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    ForEach(WidgetMoods.all, id: \.raw) { face($0) }
-                }
+                .frame(width: 128)
+                MoodGrid(snap: snap, columns: 4, faces: WidgetMoods.all)
             }
             .foregroundStyle(.white)
         }
-    }
-
-    /// One button per type that also shows how long ago it was. Tap it to log another.
-    private func potty(_ type: String, _ symbol: String, _ title: String, _ last: Date?, _ today: Int) -> some View {
-        Button(intent: LiveBathroomIntent(type: type)) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: symbol)
-                    Text(title)
-                    Spacer(minLength: 0)
-                    Image(systemName: "plus.circle.fill")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Palette.lilac)
-                Group {
-                    if let last { Text("\(Text(last, style: .relative)) ago") } else { Text("Not yet") }
-                }
-                .font(large ? .headline.weight(.heavy) : .subheadline.weight(.heavy))
-                .lineLimit(1).minimumScaleFactor(0.6)
-                if large {
-                    Text("\(today) today").font(.caption).foregroundStyle(.white.opacity(0.6))
-                }
-            }
-            .padding(.horizontal, 10).padding(.vertical, large ? 12 : 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.lilac.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Log a \(type)")
-    }
-
-    private func face(_ face: WidgetMoods.Face) -> some View {
-        let picked = loggedToday && snap.moodRaw == face.raw
-        return Button(intent: WidgetMoodIntent(mood: face.raw)) {
-            Text(face.emoji)
-                .font(.system(size: large ? 28 : 22))
-                .frame(maxWidth: .infinity)
-                .frame(height: large ? 52 : 36)
-                .background((picked ? Palette.coral.opacity(0.45) : Color.white.opacity(0.1)),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Log \(face.title.lowercased())")
     }
 }

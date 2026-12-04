@@ -344,6 +344,8 @@ struct AppearanceView: View {
                 .padding(16)
                 .glassCard()
 
+                TabBarSettingsCard()
+
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Liquid Glass", isOn: $liquid.animation(.easeInOut(duration: 0.4)))
                         .font(.headline)

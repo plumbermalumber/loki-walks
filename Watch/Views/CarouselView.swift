@@ -242,7 +242,7 @@ struct DogPickerView: View {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
             } footer: {
-                Text("During a walk or jog, flick your wrist once for a pee, twice quickly for a poop. You get 3 seconds to undo. On newer watches, Double Tap logs a pee too.")
+                Text("During a walk or jog, flick your wrist twice quickly to log a poop. Double Tap (tap your finger and thumb together twice) logs a pee on Apple Watch Series 9, Ultra 2 and newer. You get 3 seconds to undo a flick.")
             }
             Section {
                 Toggle("Count for me too", isOn: $saveToHealth)
