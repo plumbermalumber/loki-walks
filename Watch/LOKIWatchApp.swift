@@ -31,6 +31,8 @@ struct LOKIWatchApp: App {
             WatchRootView()
                 .environment(model)
                 .task {
+                    // A moment after opening, once the screen has settled, so the sheet stays put.
+                    try? await Task.sleep(for: .seconds(1))
                     await model.workout.requestAuthorization()
                 }
         }

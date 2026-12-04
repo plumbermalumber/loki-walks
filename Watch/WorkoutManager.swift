@@ -63,18 +63,36 @@ final class WorkoutManager: NSObject {
     /// Seconds spent moving, with pauses removed.
     var elapsed: TimeInterval { builder?.elapsedTime ?? 0 }
 
+    // Everything Apple's Workout app saves for a walk or run, so a LOKI walk counts the same:
+    // the workout and its map, calories (active and resting), distance, heart rate, and the
+    // running form numbers newer watches measure. Without permission to save each of these,
+    // Health would get the workout with no calories or distance attached.
+    private static var healthShare: Set<HKSampleType> {
+        Set<HKSampleType>([HKObjectType.workoutType(), HKSeriesType.workoutRoute()]).union(workoutSamples)
+    }
+    private static var healthRead: Set<HKObjectType> {
+        Set<HKObjectType>([HKObjectType.workoutType()]).union(workoutSamples.map { $0 as HKObjectType })
+    }
+
+    /// True if Health hasn't been asked about something yet (for example, after an update adds a new reading).
+    func healthNeedsAsking() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return await withCheckedContinuation { continuation in
+            healthStore.getRequestStatusForAuthorization(toShare: Self.healthShare, read: Self.healthRead) { status, _ in
+                continuation.resume(returning: status == .shouldRequest)
+            }
+        }
+    }
+
+    /// Shows Apple Health's permission sheet if there's anything new to ask. One question at a time:
+    /// the location question waits until Health is answered, so neither one knocks the other away.
     func requestAuthorization() async {
+        if await healthNeedsAsking() {
+            try? await healthStore.requestAuthorization(toShare: Self.healthShare, read: Self.healthRead)
+        }
         if location.authorizationStatus == .notDetermined {
             location.requestWhenInUseAuthorization()
         }
-        guard HKHealthStore.isHealthDataAvailable() else { return }
-        // Everything Apple's Workout app saves for a walk or run, so a LOKI walk counts the same:
-        // the workout and its map, calories (active and resting), distance, heart rate, and the
-        // running form numbers newer watches measure. Without permission to save each of these,
-        // Health would get the workout with no calories or distance attached.
-        let share = Set<HKSampleType>([HKObjectType.workoutType(), HKSeriesType.workoutRoute()]).union(Self.workoutSamples)
-        let read = Set<HKObjectType>([HKObjectType.workoutType()]).union(Self.workoutSamples.map { $0 as HKObjectType })
-        try? await healthStore.requestAuthorization(toShare: share, read: read)
     }
 
     /// The sensor readings the watch records during a walk or jog and saves with it.

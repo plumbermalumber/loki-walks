@@ -206,7 +206,13 @@ struct ActivityPage: View {
                 }
                 .padding(.top, 4)
             } else {
-                Button("Start") { model.start(kind) }
+                Button("Start") {
+                    Task {
+                        // If Health permission was missed, ask now, right when it matters.
+                        await model.workout.requestAuthorization()
+                        model.start(kind)
+                    }
+                }
                     .buttonStyle(TintedButtonStyle(tint: kind.color))
                     .padding(.top, 4)
                     .accessibilityLabel("Start \(kind.title)")
@@ -220,6 +226,7 @@ struct DogPickerView: View {
     @Environment(WatchModel.self) private var model
     @AppStorage("saveToHealth") private var saveToHealth = true
     @AppStorage("flick.enabled") private var flick = false
+    @State private var healthNote = false
 
     var body: some View {
         List {
@@ -242,12 +249,23 @@ struct DogPickerView: View {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
             } footer: {
-                Text("During a walk or jog, flick your wrist twice quickly to log a poop. Double Tap (tap your finger and thumb together twice) logs a pee on Apple Watch Series 9, Ultra 2 and newer. You get 3 seconds to undo a flick.")
+                Text("During a walk or jog, flick your wrist twice quickly to log a poop. Double Tap (tap your finger and thumb together twice) logs a pee on Apple Watch Series 9, Ultra 2 and newer. A single flick does nothing, so normal arm swing is ignored.")
             }
             Section {
                 Toggle("Count for me too", isOn: $saveToHealth)
+                Button("Apple Health access") {
+                    Task {
+                        if await model.workout.healthNeedsAsking() {
+                            await model.workout.requestAuthorization()
+                        } else {
+                            healthNote = true
+                        }
+                    }
+                }
             } footer: {
-                Text("Also saves walks to your Apple Health, so they count toward your own activity.")
+                Text(healthNote
+                     ? "Health access is already set. To change it, open the Health app on your iPhone, tap your picture, then Apps, then LOKI."
+                     : "Also saves walks to your Apple Health with calories, distance, heart rate and the route, so they count toward your own activity.")
             }
         }
     }
