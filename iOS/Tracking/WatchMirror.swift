@@ -28,22 +28,32 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     /// Called when LOKI comes to the front.
     func appBecameActive() {
         if waitingToShow { show() }
-        if session == nil { endStray() }
+        if session == nil && liveActivity == nil { adoptOrClean() }
     }
 
-    /// The watch's finished walk arrived, so whatever is on the lock screen for it is done.
-    /// Skips it when a different, newer watch walk is the one running now.
+    /// The watch's finished walk arrived: close the lock screen timer for that walk only.
     func watchWalkArrived(start: Date) {
-        if let latest, abs(latest.start.timeIntervalSince(start)) > 5 { return }
-        finish()
+        if let latest, abs(latest.start.timeIntervalSince(start)) < 5 { finish() }
+        for activity in strays() where abs(activity.attributes.start.timeIntervalSince(start)) < 5 {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
-    /// Closes any walk Live Activity that isn't the iPhone's own running walk. This catches
-    /// one left behind if LOKI was closed or lost track of it while the watch walk ended.
-    private func endStray() {
+    /// Walk Live Activities that aren't the iPhone's own running walk.
+    private func strays() -> [ActivityKit.Activity<LokiWalkAttributes>] {
         let keep = PhoneTracker.shared.liveActivityID
-        for activity in ActivityKit.Activity<LokiWalkAttributes>.activities where activity.id != keep {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        return ActivityKit.Activity<LokiWalkAttributes>.activities.filter { $0.id != keep && $0.id != liveActivity?.id }
+    }
+
+    /// If LOKI was closed and reopened mid watch walk, it picks the lock screen timer back up
+    /// so it can close it later. Only ones left over for hours are closed now.
+    private func adoptOrClean() {
+        for activity in strays() {
+            if activity.attributes.start < Date().addingTimeInterval(-4 * 3600) {
+                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            } else if liveActivity == nil {
+                liveActivity = activity
+            }
         }
     }
 
@@ -102,8 +112,9 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         session = nil
         latest = nil
         waitingToShow = false
+        guard let activity = liveActivity else { return }
         liveActivity = nil
-        endStray()
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 
     // MARK: HKWorkoutSessionDelegate

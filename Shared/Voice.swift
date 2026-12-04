@@ -8,10 +8,14 @@ enum Voice {
     private static let synth = AVSpeechSynthesizer()
     private static let delegate = Finisher()
 
-    /// Safe to call from anywhere; it hops to the main thread.
+    /// Audio setup can take a moment, so it all happens here, never on the main thread,
+    /// so buttons stay instant.
+    private static let queue = DispatchQueue(label: "loki.voice", qos: .userInitiated)
+
+    /// Safe to call from anywhere.
     static func say(_ text: String, enabled: Bool = true) {
         guard enabled, !text.isEmpty else { return }
-        DispatchQueue.main.async { speak(text) }
+        queue.async { speak(text) }
     }
 
     private static func speak(_ text: String) {
@@ -46,9 +50,14 @@ enum Voice {
     /// The voice picked in Settings, or else the most natural one on this device:
     /// Premium first, then Enhanced, skipping the novelty voices.
     static var bestVoice: AVSpeechSynthesisVoice? {
-        if let cached, cached.at > Date().addingTimeInterval(-60) { return cached.voice }
+        lock.lock()
+        let hit = cached
+        lock.unlock()
+        if let hit, hit.at > Date().addingTimeInterval(-60) { return hit.voice }
         let voice = pickVoice()
+        lock.lock()
         cached = (voice, Date())
+        lock.unlock()
         return voice
     }
 
@@ -56,7 +65,13 @@ enum Voice {
     private static var cached: (voice: AVSpeechSynthesisVoice?, at: Date)?
 
     /// Forget the cached voice, after a new one is picked.
-    static func refresh() { cached = nil }
+    static func refresh() {
+        lock.lock()
+        cached = nil
+        lock.unlock()
+    }
+
+    private static let lock = NSLock()
 
     private static func pickVoice() -> AVSpeechSynthesisVoice? {
         let defaults = UserDefaults.standard
