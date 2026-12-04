@@ -73,7 +73,7 @@ final class WorkoutManager: NSObject {
         // running form numbers newer watches measure. Without permission to save each of these,
         // Health would get the workout with no calories or distance attached.
         let share = Set<HKSampleType>([HKObjectType.workoutType(), HKSeriesType.workoutRoute()]).union(Self.workoutSamples)
-        let read: Set<HKObjectType> = Set<HKObjectType>([HKObjectType.workoutType()]).union(Self.workoutSamples)
+        let read = Set<HKObjectType>([HKObjectType.workoutType()]).union(Self.workoutSamples.map { $0 as HKObjectType })
         try? await healthStore.requestAuthorization(toShare: share, read: read)
     }
 
