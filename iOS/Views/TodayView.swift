@@ -227,7 +227,7 @@ struct TodayView: View {
     /// The title and the photo button share one line, so nothing is wasted at the top.
     /// With more than one dog, tap the title to switch dogs.
     private var header: some View {
-        PageTopBar(subtitle: Date.now.formatted(.dateTime.weekday(.wide).month().day())) {
+        PageTopBar {
             if dogs.count > 1 {
                 Menu {
                     ForEach(DogOrder.sorted(dogs, raw: dogOrderRaw)) { d in

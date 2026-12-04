@@ -17,7 +17,7 @@ struct StartTrackingView: View {
     @State private var watchStatus = WatchLauncher.status()
     @State private var chime = ChimeSettings.load()
 
-    private let kinds: [ActivityKind] = [.walk, .jog, .play]
+    private let kinds: [ActivityKind] = [.walk, .play, .jog]
 
     private var names: String { dogs.filter { chosen.contains($0.id) }.map(\.name).joined(separator: " & ") }
 

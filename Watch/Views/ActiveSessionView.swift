@@ -19,7 +19,7 @@ struct ActiveSessionView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(spacing: 0) {
                     Text("\(kind.title) · \(model.dogLabel)")
-                        .font(.system(size: h * 0.075, weight: .bold))
+                        .font(.system(size: h * 0.105, weight: .heavy, design: .rounded))
                         .foregroundStyle(kind.color)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)

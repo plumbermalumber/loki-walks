@@ -104,7 +104,8 @@ struct VetView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(20)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
                 }
             }
             .navigationTitle("Share")

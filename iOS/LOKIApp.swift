@@ -135,6 +135,9 @@ struct RootView: View {
                 if barStyle == "loki" {
                     LokiTabBar(selection: $tab, items: tabItems)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                        // Stays at the bottom behind the keyboard instead of riding up over the
+                        // Ask LOKI box and its Send button.
+                        .ignoresSafeArea(.keyboard, edges: .bottom)
                 }
             }
             .sensoryFeedback(.selection, trigger: tab)

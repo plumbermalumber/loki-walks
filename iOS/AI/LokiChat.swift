@@ -290,7 +290,7 @@ struct LokiChatView: View {
             ZStack {
                 GlowBackground(colors: [.lokiLilac, .lokiSky, .lokiMint])
                 VStack(spacing: 0) {
-                    PageTopBar(subtitle: "On-device AI, private") {
+                    PageTopBar {
                         if dogs.count > 1 {
                             Menu {
                                 ForEach(dogs) { d in
@@ -437,6 +437,12 @@ struct LokiChatView: View {
     }
 
     private var inputBar: some View {
+        VStack(spacing: 6) {
+        // Where the answers come from, right where you ask.
+        Label("On-device AI. Private, nothing leaves this iPhone.", systemImage: "lock.fill")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
         HStack(spacing: 10) {
             TextField("Ask about \(dog?.name ?? "your dog")...", text: $input, axis: .vertical)
                 .lineLimit(1...4)
@@ -465,6 +471,7 @@ struct LokiChatView: View {
             .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || thinking)
             .opacity(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
             .accessibilityLabel("Send")
+        }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

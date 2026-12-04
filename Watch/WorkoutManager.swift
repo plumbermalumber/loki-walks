@@ -48,6 +48,9 @@ final class WorkoutManager: NSObject {
 
     private let location = CLLocationManager()
     private var lastLocation: CLLocation?
+    /// Meters climbed, from GPS altitude, saved as "Elevation Gain" like the Workout app.
+    private var elevationGain: Double = 0
+    private var lastAltitude: CLLocation?
 
     override init() {
         super.init()
@@ -65,15 +68,27 @@ final class WorkoutManager: NSObject {
             location.requestWhenInUseAuthorization()
         }
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
-        let read: Set<HKObjectType> = [
-            HKObjectType.workoutType(),
-            HKQuantityType(.distanceWalkingRunning),
-            HKQuantityType(.activeEnergyBurned),
-            HKQuantityType(.heartRate)
-        ]
+        // Everything Apple's Workout app saves for a walk or run, so a LOKI walk counts the same:
+        // the workout and its map, calories (active and resting), distance, heart rate, and the
+        // running form numbers newer watches measure. Without permission to save each of these,
+        // Health would get the workout with no calories or distance attached.
+        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()].union(Self.workoutSamples)
+        let read: Set<HKObjectType> = Set<HKObjectType>([HKObjectType.workoutType()]).union(Self.workoutSamples)
         try? await healthStore.requestAuthorization(toShare: share, read: read)
     }
+
+    /// The sensor readings the watch records during a walk or jog and saves with it.
+    static let workoutSamples: Set<HKSampleType> = [
+        HKQuantityType(.activeEnergyBurned),
+        HKQuantityType(.basalEnergyBurned),
+        HKQuantityType(.distanceWalkingRunning),
+        HKQuantityType(.heartRate),
+        HKQuantityType(.runningSpeed),
+        HKQuantityType(.runningPower),
+        HKQuantityType(.runningStrideLength),
+        HKQuantityType(.runningVerticalOscillation),
+        HKQuantityType(.runningGroundContactTime)
+    ]
 
     static func kind(for activityType: HKWorkoutActivityType) -> ActivityKind {
         switch activityType {
@@ -186,6 +201,8 @@ final class WorkoutManager: NSObject {
         self.healthDistance = 0
         self.gpsDistance = 0
         self.lastLocation = nil
+        self.elevationGain = 0
+        self.lastAltitude = nil
         self.isPaused = session.state == .paused
         if kind.tracksDistance {
             routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
@@ -253,10 +270,18 @@ final class WorkoutManager: NSObject {
         // just like Apple's Workout app. Play sessions never do.
         let keep = saveToHealth && result.kind.tracksDistance
         let route = routeBuilder
+        // The same details the Workout app adds: outdoors, and how much you climbed.
+        var details: [String: Any] = [HKMetadataKeyIndoorWorkout: false]
+        if elevationGain >= 1 {
+            details[HKMetadataKeyElevationAscended] = HKQuantity(unit: .meter(), doubleValue: elevationGain.rounded())
+        }
         builder.endCollection(withEnd: endDate) { [weak self] _, _ in
             if keep {
-                builder.finishWorkout { workout, _ in
-                    if let workout, let route { route.finishRoute(with: workout, metadata: nil) { _, _ in } }
+                // Details first, then save, so they're on the workout when it lands in Health.
+                builder.addMetadata(details) { _, _ in
+                    builder.finishWorkout { workout, _ in
+                        if let workout, let route { route.finishRoute(with: workout, metadata: nil) { _, _ in } }
+                    }
                 }
             } else {
                 builder.discardWorkout()
@@ -285,6 +310,8 @@ final class WorkoutManager: NSObject {
         healthDistance = 0
         gpsDistance = 0
         lastLocation = nil
+        elevationGain = 0
+        lastAltitude = nil
     }
 }
 
@@ -337,6 +364,16 @@ extension WorkoutManager: CLLocationManagerDelegate {
                 if step < 100 { gpsDistance += step }
             }
             lastLocation = fix
+            // Count only clear climbs, so GPS altitude wobble doesn't add fake hills.
+            if fix.verticalAccuracy > 0, fix.verticalAccuracy <= 10 {
+                if let base = lastAltitude {
+                    let rise = fix.altitude - base.altitude
+                    if rise >= 2 { elevationGain += rise; lastAltitude = fix }
+                    else if rise <= -2 { lastAltitude = fix }
+                } else {
+                    lastAltitude = fix
+                }
+            }
         }
         // Saved with the workout so Apple Health shows the route on a map.
         let good = locations.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 25 }

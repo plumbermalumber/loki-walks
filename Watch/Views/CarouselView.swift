@@ -22,8 +22,8 @@ struct CarouselView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                // Order: Walk, Pee & Poop, Play, Jog, Mood.
-                ForEach([ActivityKind.walk, .bathroom, .play, .jog]) { kind in
+                // Order: Walk, Play, Jog, Pee & Poop, Mood.
+                ForEach([ActivityKind.walk, .play, .jog, .bathroom]) { kind in
                     ActivityPage(kind: kind)
                         .tag(WatchPage.activity(kind))
                 }
