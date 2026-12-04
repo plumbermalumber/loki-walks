@@ -208,8 +208,9 @@ final class WorkoutManager: NSObject {
             var last = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
                                     distanceMeters: distanceMeters, metric: metric, paused: false)
             last.ended = true
+            // Sent without waiting: if the iPhone is away, this must never hold up ending the walk.
             if let data = try? JSONCoding.encoder.encode(last) {
-                _ = try? await session.sendToRemoteWorkoutSession(data: data)
+                Task { _ = try? await session.sendToRemoteWorkoutSession(data: data) }
             }
         }
         return await withCheckedContinuation { continuation in
