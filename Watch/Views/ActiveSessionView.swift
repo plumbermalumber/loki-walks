@@ -69,6 +69,8 @@ struct ActiveSessionView: View {
                                         floater: "drop.fill") {
                             model.logBathroom(.pee)
                         }
+                        // Double Tap (pinch twice, Apple Watch Series 9 and Ultra 2 or later) logs a pee.
+                        .doubleTapShortcut()
                         RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: button,
                                         poop: true, floater: "poop") {
                             model.logBathroom(.poop)
@@ -95,7 +97,66 @@ struct ActiveSessionView: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .overlay {
+            if let type = model.pendingFlick {
+                FlickConfirmView(type: type)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+            }
+        }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.pendingFlick)
         .background(GlowBackground(colors: [kind.color, .clear, .clear], strength: 1.1))
+    }
+}
+
+/// "Pee in 3…" after a wrist flick, with Undo. Logs by itself when the ring runs out.
+struct FlickConfirmView: View {
+    let type: BathroomType
+    @Environment(WatchModel.self) private var model
+    @State private var drain = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.65).ignoresSafeArea()
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle().stroke(Color.lokiLilac.opacity(0.25), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: drain ? 0 : 1)
+                        .stroke(Color.lokiLilac, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    if type == .poop {
+                        PoopShape().fill(Color.lokiLilac).frame(width: 26, height: 25)
+                    } else {
+                        Image(systemName: "drop.fill").font(.system(size: 26)).foregroundStyle(Color.lokiLilac)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                Text(type == .poop ? "Poop?" : "Pee?")
+                    .font(.title3.weight(.heavy))
+                HStack(spacing: 8) {
+                    Button("Undo") { model.cancelFlick() }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
+                    Button("Log") { model.confirmFlick() }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiMint))
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .onAppear { withAnimation(.linear(duration: 3)) { drain = true } }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(type == .poop ? "Wrist flick: log a poop?" : "Wrist flick: log a pee?")
+    }
+}
+
+extension View {
+    /// Double Tap on newer watches, when the watch supports it. Nothing on older ones.
+    @ViewBuilder
+    func doubleTapShortcut() -> some View {
+        if #available(watchOS 11.0, *) {
+            self.handGestureShortcut(.primaryAction)
+        } else {
+            self
+        }
     }
 }

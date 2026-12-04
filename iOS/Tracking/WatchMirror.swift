@@ -67,10 +67,21 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     private func state(_ update: MirrorUpdate) -> LokiWalkAttributes.ContentState {
         LokiWalkAttributes.ContentState(
             distanceText: update.kind.tracksDistance ? Format.distance(update.distanceMeters, metric: update.metric) : "",
-            paused: update.paused)
+            paused: update.paused, pees: pees, poops: poops)
+    }
+
+    /// Pees and poops logged from the lock screen during this watch walk.
+    private var pees = 0
+    private var poops = 0
+
+    func noteBathroom(_ type: BathroomType) {
+        guard liveActivity != nil else { return }
+        if type == .pee { pees += 1 } else { poops += 1 }
     }
 
     private func finish() {
+        pees = 0
+        poops = 0
         session = nil
         latest = nil
         waitingToShow = false

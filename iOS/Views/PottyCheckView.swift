@@ -24,7 +24,9 @@ enum PottyCheck {
 
     /// Walks and jogs of 5+ minutes that ended in the last 8 hours, with nothing logged and not asked yet.
     static func needsAsking(_ record: ActivityRecord, in records: [ActivityRecord]) -> Bool {
-        guard record.kind == .walk || record.kind == .jog, record.activeSeconds >= 300,
+        guard record.kind == .walk || record.kind == .jog, record.activeSeconds >= 120,
+              // The watch asks on its own wrist right after a watch walk.
+              record.source != .watch,
               record.end > Date().addingTimeInterval(-8 * 3600),
               !handled().contains(record.id.uuidString) else { return false }
         return bathrooms(during: record, in: records).isEmpty

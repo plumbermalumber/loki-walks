@@ -163,6 +163,12 @@ enum LokiChatBrain {
             if let pattern = BathroomPattern.make(times, type: type) {
                 lines.append("Usual time between \(type.title.lowercased())s: \(BathroomPattern.hours(pattern.typical)).")
             }
+            if let forecast = BathroomForecast.make(times, type: type) {
+                lines.append("Estimated next \(type.title.lowercased()): \(forecast.nextText) (an estimate from the usual gap, not a certainty).")
+                if !forecast.hoursText.isEmpty {
+                    lines.append("Usual \(type.title.lowercased()) times of day: \(forecast.hoursText).")
+                }
+            }
         }
 
         // Mood mix, last 30 days.

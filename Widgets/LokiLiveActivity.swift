@@ -112,9 +112,20 @@ private struct PottyButtons: View {
     private let lilac = Color(red: 0.82, green: 0.74, blue: 1)
 
     var body: some View {
-        HStack(spacing: 10) {
-            button("pee", "Pee", "drop.fill", state.pees)
-            button("poop", "Poop", "circle.fill", state.poops)
+        if state.lastLogged.isEmpty {
+            HStack(spacing: 10) {
+                button("pee", "Pee", "drop.fill", state.pees)
+                button("poop", "Poop", "circle.fill", state.poops)
+            }
+        } else {
+            // A few seconds of "Pee logged ✓" right after a tap, so you know it worked.
+            Label(state.lastLogged, systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Color(red: 0.56, green: 0.89, blue: 0.75), in: Capsule())
+                .transition(.scale.combined(with: .opacity))
         }
     }
 

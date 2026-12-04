@@ -45,6 +45,7 @@ struct TodayView: View {
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
     @AppStorage(TodayCard.hiddenKey) private var hiddenRaw = ""
     @AppStorage(Units.key) private var metric = false
+    @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -512,20 +513,24 @@ struct TodayView: View {
         let breaks = dogRecords.filter { $0.kind == .bathroom }
         let today = todayActivities.filter { $0.kind == .bathroom }
         return HStack(spacing: 12) {
-            bathroomTile(.pee, last: breaks.filter { $0.bathroom == .pee }.map(\.end).max(),
-                         today: today.filter { $0.bathroomRaw == BathroomType.pee.rawValue }.count)
-            bathroomTile(.poop, last: breaks.filter { $0.bathroom == .poop }.map(\.end).max(),
-                         today: today.filter { $0.bathroomRaw == BathroomType.poop.rawValue }.count)
+            ForEach(BathroomType.allCases) { type in
+                let times = breaks.filter { $0.bathroom == type }.map(\.end)
+                bathroomTile(type, last: times.max(),
+                             today: today.filter { $0.bathroomRaw == type.rawValue }.count,
+                             forecast: aiEnabled ? BathroomForecast.make(times, type: type) : nil)
+            }
         }
     }
 
-    private func bathroomTile(_ type: BathroomType, last: Date?, today: Int) -> some View {
-        Button { historyFocus = type == .pee ? .pee : .poop } label: { bathroomTileBody(type, last: last, today: today) }
+    private func bathroomTile(_ type: BathroomType, last: Date?, today: Int, forecast: BathroomForecast?) -> some View {
+        Button { historyFocus = type == .pee ? .pee : .poop } label: {
+            bathroomTileBody(type, last: last, today: today, forecast: forecast)
+        }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the \(type == .pee ? "pee" : "poop") history")
     }
 
-    private func bathroomTileBody(_ type: BathroomType, last: Date?, today: Int) -> some View {
+    private func bathroomTileBody(_ type: BathroomType, last: Date?, today: Int, forecast: BathroomForecast?) -> some View {
         let target = dog?.goal(for: type) ?? 0
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -554,6 +559,15 @@ struct TodayView: View {
             Text(target > 0 ? "\(today) of \(target) today" : (today == 0 ? "None today" : "\(today) today"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(target > 0 && today >= target ? Color.lokiMint : Color.secondary)
+            if let forecast {
+                // On-device estimate from the last two weeks. Only shown with LOKI AI on.
+                Label("Next \(forecast.nextText)", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.lokiGold)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel("Estimate: next \(type.title.lowercased()) \(forecast.nextText)")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

@@ -122,9 +122,10 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     }
 
     /// Counts a pee or poop for the lock screen buttons.
-    func noteBathroom(_ type: BathroomType) {
+    /// `push` is false when the lock screen button already updated the Live Activity itself.
+    func noteBathroom(_ type: BathroomType, push: Bool = true) {
         if type == .pee { pees += 1 } else { poops += 1 }
-        updateLiveActivity(force: true)
+        if push { updateLiveActivity(force: true) }
     }
 
     func togglePause() {

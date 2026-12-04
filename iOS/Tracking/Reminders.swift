@@ -314,3 +314,51 @@ struct BathroomPattern {
             ? String(format: "%.1f hours", hours) : "\(Int(hours.rounded())) hours"
     }
 }
+
+/// A gentle estimate of when the next pee or poop is likely, from the dog's own last two weeks.
+/// Plain math on this iPhone (the usual gap since the last one, and the usual times of day). Always called an estimate.
+struct BathroomForecast {
+    let next: Date
+    /// Usual hours of the day, most common first, like [7, 18].
+    let usualHours: [Int]
+
+    static func make(_ times: [Date], type: BathroomType, now: Date = .now) -> BathroomForecast? {
+        guard let pattern = BathroomPattern.make(times, type: type, now: now), let last = pattern.last else { return nil }
+        var next = last.addingTimeInterval(pattern.typical)
+        // Long overdue means the pattern says little now.
+        if next < now.addingTimeInterval(-pattern.typical) { return nil }
+        if next < now { next = now }
+        return BathroomForecast(next: next, usualHours: usualHours(times, now: now))
+    }
+
+    /// The hours that show up most over the last two weeks (at least 3 times each), up to three.
+    static func usualHours(_ times: [Date], now: Date = .now) -> [Int] {
+        let cal = Calendar.current
+        let recent = times.filter { $0 > now.addingTimeInterval(-14 * 86_400) && $0 <= now }
+        var counts: [Int: Int] = [:]
+        for time in recent { counts[cal.component(.hour, from: time), default: 0] += 1 }
+        return counts.filter { $0.value >= 3 }
+            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .prefix(3).map(\.key).sorted()
+    }
+
+    /// "around 3:40 PM", or "any time now".
+    var nextText: String {
+        if next.timeIntervalSinceNow < 10 * 60 { return "any time now" }
+        let day = Calendar.current.isDateInToday(next) ? "" : " tomorrow"
+        return "around \(next.formatted(date: .omitted, time: .shortened))\(day)"
+    }
+
+    /// "7 AM, 12 PM and 6 PM"
+    var hoursText: String {
+        let names = usualHours.map { hour -> String in
+            let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now) ?? .now
+            return date.formatted(.dateTime.hour())
+        }
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        default: return names.dropLast().joined(separator: ", ") + " and " + names.last!
+        }
+    }
+}

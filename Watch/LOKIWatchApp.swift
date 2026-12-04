@@ -48,6 +48,9 @@ struct WatchRootView: View {
             } else if let summary = model.summary {
                 SummaryView(summary: summary)
                     .transition(.opacity)
+            } else if let record = model.pottyAsk {
+                PottyAskView(record: record)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
                 CarouselView()
                     .transition(.opacity)
@@ -56,5 +59,6 @@ struct WatchRootView: View {
         .overlay { ToastView() }
         .animation(.easeInOut(duration: 0.35), value: model.workout.isActive)
         .animation(.easeInOut(duration: 0.35), value: model.summary == nil)
+        .animation(.easeInOut(duration: 0.35), value: model.pottyAsk == nil)
     }
 }

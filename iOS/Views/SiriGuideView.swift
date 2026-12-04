@@ -69,6 +69,22 @@ struct SiriGuideView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
+                    Label("Just \"Siri, log a pee\"", systemImage: "wand.and.stars")
+                        .font(.headline).foregroundStyle(Color.lokiGold)
+                    Text("Apple makes every app phrase include the app's name. To skip it, make your own shortcut once:")
+                    Text("1. Open the Shortcuts app and tap +.")
+                    Text("2. Search LOKI, pick Log a bathroom break, and set Type to pee.")
+                    Text("3. Name the shortcut \"Log a pee\".")
+                    Text("Now \"Siri, log a pee\" works on your iPhone and Apple Watch. Do the same for \"Log a poop\".")
+                    Text("On a walk you can also flick your wrist (turn it on in the watch app's dog menu), or Double Tap on newer watches.")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .glassCard(radius: 22)
+
+                VStack(alignment: .leading, spacing: 8) {
                     Label("Tips", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Color.lokiLilac)
                     Text("Say it your way. Siri understands lots of versions, like \"log a pee in LOKI\" or \"LOKI pee\".")
                     Text("Use your dog's name. Siri learns every dog you add. With one dog, you can skip the name.")

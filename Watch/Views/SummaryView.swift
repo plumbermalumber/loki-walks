@@ -25,12 +25,12 @@ struct SummaryView: View {
                     if let reward = summary.reward {
                         rewardBadge(reward.badge, size: h * 0.38)
                         Text(reward.badge.title)
-                            .font(.system(size: h * 0.09, weight: .heavy))
+                            .font(.system(size: h * 0.12, weight: .heavy))
                             .foregroundStyle(reward.badge.color)
                             .multilineTextAlignment(.center)
                             .minimumScaleFactor(0.7)
                         Text(reward.badge.line)
-                            .font(.system(size: h * 0.06))
+                            .font(.system(size: h * 0.08, weight: .medium))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
@@ -38,12 +38,12 @@ struct SummaryView: View {
                     } else {
                         // No words here. Words are saved for badges.
                         SummaryScene(style: scene, tint: summary.record.kind.color,
-                                     width: geo.size.width * 0.78, height: h * 0.24,
+                                     width: geo.size.width * 0.8, height: h * 0.26,
                                      animating: popped && !reduceMotion)
                             .accessibilityLabel("\(summary.record.kind.title) complete. \(scene.name)")
-                        progressRing(size: h * 0.38)
+                        progressRing(size: h * 0.36)
                     }
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         stat(Format.minutes(summary.record.activeSeconds), size: h)
                         if summary.record.kind.tracksDistance {
                             stat(Format.distance(summary.record.distanceMeters, metric: model.metric), size: h)
@@ -107,7 +107,7 @@ struct SummaryView: View {
                 .animation(.easeOut(duration: 1).delay(0.2), value: popped)
             VStack(spacing: 0) {
                 Text("\(summary.todayMinutes)").font(.system(size: size * 0.3, weight: .heavy, design: .rounded))
-                Text("/ \(summary.goal)").font(.system(size: size * 0.13)).foregroundStyle(.secondary)
+                Text("/ \(summary.goal) min").font(.system(size: size * 0.15, weight: .semibold)).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
@@ -117,8 +117,45 @@ struct SummaryView: View {
 
     private func stat(_ value: String, size h: CGFloat) -> some View {
         Text(value)
-            .font(.system(size: h * 0.075, weight: .bold, design: .rounded))
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            .font(.system(size: h * 0.105, weight: .heavy, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, 10).padding(.vertical, 4)
             .glassCard(radius: 14)
+    }
+}
+
+/// Right after a walk or jog with nothing logged: "Any pee or poop?" Pee, Poop, Both, or No.
+struct PottyAskView: View {
+    let record: ActivityRecord
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Text("Any pee or poop?")
+                    .font(.title3.weight(.heavy))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.7)
+                Text("Nothing was logged on this \(record.kind.title.lowercased()).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 8) {
+                    Button("Pee") { model.answerPotty([.pee]) }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+                    Button("Poop") { model.answerPotty([.poop]) }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+                }
+                Button("Both") { model.answerPotty([.pee, .poop]) }
+                    .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
+                Button("No, all good") { model.answerPotty([]) }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+            }
+            .padding(.horizontal, 6)
+        }
+        .background(GlowBackground(colors: [.lokiLilac, .clear, .clear], strength: 1.0))
     }
 }

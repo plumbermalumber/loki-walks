@@ -17,6 +17,7 @@ struct CarouselView: View {
     @Environment(WatchModel.self) private var model
     @State private var page: WatchPage = .activity(.walk)
     @State private var showingDogs = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -42,71 +43,123 @@ struct CarouselView: View {
             }
             .sheet(isPresented: $showingDogs) { DogPickerView() }
         }
+        // Always open on Walk, the first screen.
+        .onAppear { page = .activity(.walk) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { page = .activity(.walk) }
+        }
     }
 }
 
-/// All seven moods on one small screen: a ring of little orbs around a big center button.
-/// Tap an orb to pick it (the center shows it), then tap the center to log.
+/// Looks like the other pages: a big round icon, a title, a line, and a "Log mood" button.
+/// The button opens the emoji ring.
 struct MoodPage: View {
     @Environment(WatchModel.self) private var model
-    @AppStorage("watch.lastMood") private var lastRaw = DogMood.happy.rawValue
-    @State private var picked: DogMood = .happy
-    @State private var logged = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("watch.lastMood") private var lastRaw = ""
+    @AppStorage("watch.lastMoodAt") private var lastAt = 0.0
+    @State private var breathe = false
+    @State private var showingRing = false
+
+    private var last: DogMood? { DogMood(rawValue: lastRaw) }
+    private var loggedToday: Bool {
+        lastAt > 0 && Calendar.current.isDateInToday(Date(timeIntervalSince1970: lastAt))
+    }
+    private var tagline: String {
+        if loggedToday, let last { return "Today: \(last.title.lowercased())" }
+        return "How's the pup feeling?"
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(loggedToday ? (last?.emoji ?? "🐶") : "🐶")
+                .font(.system(size: 34))
+                .frame(width: 62, height: 62)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.lokiCoral.opacity(breathe ? 0.7 : 0.35)))
+                .scaleEffect(breathe ? 1.05 : 1)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
+                }
+                .accessibilityHidden(true)
+            Text("Mood")
+                .font(.title2.weight(.heavy))
+                .foregroundStyle(Color.lokiCoral)
+            Text(tagline)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if model.snapshot.dogs.isEmpty {
+                Text("Add a dog on your iPhone first.")
+                    .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+            } else {
+                Button("Log mood") { showingRing = true }
+                    .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 8)
+        .sheet(isPresented: $showingRing) { MoodRingView() }
+    }
+}
+
+/// All seven moods in a ring of big emoji. Tap one to log it.
+struct MoodRingView: View {
+    @Environment(WatchModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: DogMood?
 
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let orb = max(26, size * 0.2)
-            let radius = size / 2 - orb / 2 - 2
+            let orb = max(32, size * 0.27)
+            let radius = size / 2 - orb / 2
             ZStack {
                 Circle()
-                    .strokeBorder(picked.color.opacity(0.25), lineWidth: 1)
+                    .strokeBorder((picked?.color ?? .lokiCoral).opacity(0.25), lineWidth: 1)
                     .frame(width: radius * 2, height: radius * 2)
                 ForEach(Array(DogMood.allCases.enumerated()), id: \.element) { index, mood in
                     let angle = Angle.degrees(Double(index) / Double(DogMood.allCases.count) * 360 - 90)
-                    Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { picked = mood }
-                    } label: {
+                    Button { log(mood) } label: {
                         Text(mood.emoji)
-                            .font(.system(size: orb * 0.58))
+                            .font(.system(size: orb * 0.66))
                             .frame(width: orb, height: orb)
-                            .background(Circle().fill(picked == mood ? mood.color.opacity(0.9) : mood.color.opacity(0.2)))
-                            .overlay(Circle().strokeBorder(picked == mood ? Color.white.opacity(0.8) : .clear, lineWidth: 1.5))
-                            .scaleEffect(picked == mood ? 1.15 : 1)
+                            .background(Circle().fill(mood.color.opacity(picked == mood ? 0.9 : 0.22)))
+                            .scaleEffect(picked == mood ? 1.2 : 1)
                     }
                     .buttonStyle(.plain)
                     .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
                     .accessibilityLabel(mood.title)
-                    .accessibilityAddTraits(picked == mood ? .isSelected : [])
                 }
-                Button {
-                    model.logMood(picked)
-                    lastRaw = picked.rawValue
-                    logged += 1
-                } label: {
-                    VStack(spacing: 1) {
-                        Text(picked.emoji)
-                            .font(.system(size: size * 0.15))
-                        Text(picked.title)
-                            .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                        Text("Log")
-                            .font(.system(size: size * 0.065, weight: .bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(picked.color)
-                    .frame(width: size * 0.44, height: size * 0.44)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(picked.color.opacity(0.6), lineWidth: 1.5))
+                VStack(spacing: 0) {
+                    Text(picked?.title ?? "Tap a face")
+                        .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
+                        .foregroundStyle(picked?.color ?? .secondary)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(model.dogLabel)
+                        .font(.system(size: size * 0.065, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .buttonStyle(.plain)
-                .disabled(model.snapshot.dogs.isEmpty)
-                .accessibilityLabel("Log \(picked.title.lowercased()) mood")
+                .frame(width: size * 0.4)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .sensoryFeedback(.selection, trigger: picked)
-        .onAppear { picked = DogMood(rawValue: lastRaw) ?? .happy }
+    }
+
+    private func log(_ mood: DogMood) {
+        guard picked == nil else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { picked = mood }
+        model.logMood(mood)
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            dismiss()
+        }
     }
 }
 
@@ -166,6 +219,7 @@ struct ActivityPage: View {
 struct DogPickerView: View {
     @Environment(WatchModel.self) private var model
     @AppStorage("saveToHealth") private var saveToHealth = true
+    @AppStorage("flick.enabled") private var flick = false
 
     var body: some View {
         List {
@@ -183,6 +237,12 @@ struct DogPickerView: View {
                         }
                     }
                 }
+            }
+            Section {
+                Toggle("Wrist flick (beta)", isOn: $flick)
+                    .onChange(of: flick) { _, on in model.flickEnabled = on }
+            } footer: {
+                Text("During a walk or jog, flick your wrist once for a pee, twice quickly for a poop. You get 3 seconds to undo. On newer watches, Double Tap logs a pee too.")
             }
             Section {
                 Toggle("Count for me too", isOn: $saveToHealth)

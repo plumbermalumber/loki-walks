@@ -338,6 +338,7 @@ struct PhoneSummaryView: View {
     @State private var poops = 0
     @State private var pottyAnswered = false
     @State private var mood: DogMood?
+    @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
 
     private var record: ActivityRecord { summary.record }
     private var tint: Color { summary.reward?.badge.color ?? record.kind.color }
@@ -401,23 +402,17 @@ struct PhoneSummaryView: View {
             Text(reward.badge.line).font(.title3).multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text("Earned by \(reward.dogName)").font(.headline).foregroundStyle(.secondary)
         } else {
-            Image(systemName: record.kind.symbol)
-                .font(.system(size: 60, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 130, height: 130)
-                .background(tint.opacity(0.16), in: Circle())
-                .overlay(Circle().strokeBorder(tint.opacity(0.5), lineWidth: 2))
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 38))
-                        .foregroundStyle(Color.black, tint)
-                }
-                .scaleEffect(popped ? 1 : 0.5)
-                .accessibilityHidden(true)
+            // One of sixteen little scenes, different each time.
+            SummaryScene(style: scene, tint: tint, width: 320, height: 150, animating: popped && !reduceMotion)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .glassCard(radius: 28)
+                .scaleEffect(popped ? 1 : 0.6)
+                .accessibilityLabel(scene.name)
             Text("\(record.kind.title) complete").font(.system(size: 38, weight: .heavy, design: .rounded))
                 .multilineTextAlignment(.center)
-            Text("with \(names)").font(.title3.weight(.semibold)).foregroundStyle(tint)
-            Text(Quips.done(record.kind)).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("with \(names)").font(.title2.weight(.bold)).foregroundStyle(tint)
+            Text(Quips.done(record.kind)).font(.title2.weight(.medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 
@@ -510,12 +505,12 @@ struct PhoneSummaryView: View {
 
     private func stat(_ value: String, _ label: String, _ symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(tint)
+            Image(systemName: symbol).font(.title2.weight(.semibold)).foregroundStyle(tint)
             Text(value)
-                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .font(.system(size: 38, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(label).font(.headline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

@@ -12,6 +12,8 @@ struct LokiWalkAttributes: ActivityAttributes {
         /// Pees and poops logged on this walk, shown on the lock screen buttons.
         var pees: Int = 0
         var poops: Int = 0
+        /// "Pee logged" for a few seconds after a lock screen button is tapped, so you know it worked.
+        var lastLogged: String = ""
     }
 
     var kindTitle: String

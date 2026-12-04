@@ -101,6 +101,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         WKCompanionAppBundleIdentifier: com.plumbermalumber.lokiwalks
         WKBackgroundModes: [workout-processing]
+        NSMotionUsageDescription: LOKI can watch for a quick wrist flick during a walk to log a pee or poop, if you turn it on. Motion data stays on your watch.
         NSLocationWhenInUseUsageDescription: LOKI uses your location only during a walk or jog to measure distance. It never leaves your watch and iPhone.
         NSHealthShareUsageDescription: LOKI uses your watch's GPS and workout sensors to measure your dog's walks. Nothing leaves your devices.
         NSHealthUpdateUsageDescription: LOKI can save dog walks to Apple Health so they count toward your own activity. You can turn this off in LOKI.

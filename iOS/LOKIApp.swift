@@ -17,7 +17,10 @@ struct LOKIApp: App {
             let tracker = PhoneTracker.shared
             let ids = tracker.isActive ? tracker.dogIDs : DataController.shared.defaultDogIDs()
             DataController.shared.logBathroom(type, dogIDs: ids)
-            if tracker.isActive { tracker.noteBathroom(type) }
+            if tracker.isActive { tracker.noteBathroom(type, push: false) }
+            WatchMirror.shared.noteBathroom(type)
+            // A banner, a buzz on the watch, and a check mark on the lock screen, so you know it worked.
+            LiveFeedback.confirm(type)
         }
         // A walk started on the watch shows on this iPhone's lock screen.
         WatchMirror.shared.activate()

@@ -22,6 +22,14 @@ final class WatchModel: NSObject {
     var selectedDogIDs: Set<UUID> = []
     var summary: Summary?
     var toast: String?
+    /// A walk or jog that ended with no pee or poop logged. Asked about right after the summary.
+    var pottyAsk: ActivityRecord?
+    /// Pee or poop picked up by a wrist flick, waiting a moment so it can be cancelled.
+    var pendingFlick: BathroomType?
+    /// What was logged during the walk that's running now.
+    private(set) var sessionBathrooms: Set<BathroomType> = []
+    private var flickTask: Task<Void, Never>?
+    let flicks = FlickDetector()
 
     let workout = WorkoutManager()
 
@@ -84,13 +92,18 @@ final class WatchModel: NSObject {
             workout.metric = metric
             workout.chime = snapshot.chime ?? ChimeSettings()
             try workout.start(kind)
+            sessionBathrooms = []
+            pottyAsk = nil
             WKInterfaceDevice.current().play(.start)
+            startFlicks()
         } catch {
             toast = "Couldn't start. Check Health access in Settings."
         }
     }
 
     func finish() async {
+        flicks.stop()
+        cancelFlick()
         guard let result = await workout.end(saveToHealth: saveToHealth) else { return }
         let dogs = selectedDogs
         let record = ActivityRecord(
@@ -104,12 +117,72 @@ final class WatchModel: NSObject {
                           todayMinutes: stats?.todayMinutes ?? record.minutes,
                           goal: stats?.goalMinutes ?? dogs.first?.goalMinutes ?? 60,
                           quip: Quips.done(record.kind))
+        if (record.kind == .walk || record.kind == .jog), record.activeSeconds >= 120, sessionBathrooms.isEmpty {
+            pottyAsk = record
+        }
     }
 
-    func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil) {
+    /// Answers the "Any pee or poop?" question after a walk.
+    func answerPotty(_ types: [BathroomType]) {
+        guard let record = pottyAsk else { return }
+        pottyAsk = nil
+        let at = record.end.addingTimeInterval(-1)
+        for type in types { logBathroom(type, dogIDs: record.dogIDs, at: at) }
+        if types.isEmpty {
+            WKInterfaceDevice.current().play(.click)
+            toast = "All good. Noted."
+        }
+    }
+
+    // MARK: Wrist flick
+
+    var flickEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "flick.enabled") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "flick.enabled")
+            if newValue { startFlicks() } else { flicks.stop() }
+        }
+    }
+
+    private func startFlicks() {
+        guard flickEnabled, workout.isActive else { return }
+        flicks.start(jogging: workout.kind == .jog) { [weak self] count in
+            self?.flicked(count)
+        }
+    }
+
+    /// One flick is a pee, two is a poop. Waits 3 seconds first, so a stray flick can be cancelled.
+    private func flicked(_ count: Int) {
+        guard workout.isActive, pendingFlick == nil else { return }
+        let type: BathroomType = count >= 2 ? .poop : .pee
+        pendingFlick = type
+        WKInterfaceDevice.current().play(count >= 2 ? .directionDown : .directionUp)
+        flickTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled, self.pendingFlick == type else { return }
+            self.pendingFlick = nil
+            self.logBathroom(type)
+        }
+    }
+
+    func cancelFlick() {
+        flickTask?.cancel()
+        flickTask = nil
+        if pendingFlick != nil { WKInterfaceDevice.current().play(.retry) }
+        pendingFlick = nil
+    }
+
+    func confirmFlick() {
+        guard let type = pendingFlick else { return }
+        flickTask?.cancel()
+        pendingFlick = nil
+        logBathroom(type)
+    }
+
+    func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil, at now: Date = Date()) {
         let dogs = dogIDs.map { ids in snapshot.dogs.filter { ids.contains($0.id) } } ?? selectedDogs
         guard !dogs.isEmpty else { return }
-        let now = Date()
+        if workout.isActive { sessionBathrooms.insert(type) }
         let record = ActivityRecord(dogIDs: dogs.map(\.id), kind: .bathroom, start: now, end: now,
                                     activeSeconds: 0, bathroom: type, source: .watch)
         let reward = apply(record, to: dogs, duringWalk: workout.isActive)
