@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// A tiny cartoon at the end of a walk. One of ten, picked at random each time.
+/// A tiny cartoon at the end of a walk. One of sixteen, picked at random each time.
 /// Built from SF Symbols, drawn on the watch, looping every few seconds.
 struct SummaryScene: View {
     enum Style: Int, CaseIterable {
         case stroll, chaseTrip, fetch, zoomies, nap, puddle, bird, highFive, wag, leaves
+        case lasers, squirrel, frisbee, tug, bellyRub, bubbles
 
         var name: String {
             switch self {
@@ -18,14 +19,20 @@ struct SummaryScene: View {
             case .highFive: return "A person and a dog jumping for joy"
             case .wag: return "A happy dog wagging"
             case .leaves: return "A dog jumping into leaves"
+            case .lasers: return "A dog with laser eyes zaps its person, who goes flying"
+            case .squirrel: return "A dog chases a squirrel up a tree"
+            case .frisbee: return "A dog leaps and catches a frisbee"
+            case .tug: return "A tug of war, and the dog wins"
+            case .bellyRub: return "A dog flips over for a belly rub"
+            case .bubbles: return "A dog snapping at bubbles"
             }
         }
 
         /// Seconds per loop.
         var period: Double {
             switch self {
-            case .chaseTrip: return 4.5
-            case .nap: return 3.5
+            case .chaseTrip, .lasers: return 4.5
+            case .nap, .tug, .squirrel: return 3.5
             case .stroll, .wag: return 1.4
             default: return 2.8
             }
@@ -93,6 +100,12 @@ struct SummaryScene: View {
             case .highFive: highFive(t)
             case .wag: wag(t)
             case .leaves: leaves(t)
+            case .lasers: lasers(t)
+            case .squirrel: squirrel(t)
+            case .frisbee: frisbee(t)
+            case .tug: tug(t)
+            case .bellyRub: bellyRub(t)
+            case .bubbles: bubbles(t)
             }
         }
     }
@@ -275,6 +288,164 @@ struct SummaryScene: View {
                 .position(x: w * 0.55 - CGFloat(cos(a)) * burst * w * 0.35,
                           y: h * 0.75 - CGFloat(sin(a)) * burst * h * 0.5 + burst * burst * h * 0.3)
         }
+    }
+    /// Charging... the eyes glow, two laser beams, and the person gets launched. The dog looks very pleased.
+    @ViewBuilder
+    private func lasers(_ t: Double) -> some View {
+        let charge = phase(t, 0, 0.3)
+        let fire = phase(t, 0.3, 0.42)
+        let hit = phase(t, 0.42, 0.75)
+        let firing = t > 0.3 && t < 0.62
+        let eyeX = w * 0.7, eyeY = ground - h * 0.12
+        let personX = w * 0.16
+        // The person, then flying off with their hair on fire.
+        Group {
+            if t < 0.42 {
+                symbol("figure.stand", h * 0.6)
+            } else {
+                symbol("figure.fall", h * 0.6).rotationEffect(.degrees(Double(hit) * -300))
+            }
+        }
+        .position(x: personX - hit * w * 0.12, y: h * 0.5 - CGFloat(sin(Double(hit) * .pi)) * h * 0.45)
+        if t > 0.42 && t < 0.9 {
+            symbol("flame.fill", h * 0.16)
+                .foregroundStyle(Color.lokiPeach)
+                .opacity(Double(1 - phase(t, 0.7, 0.9)))
+                .position(x: personX - hit * w * 0.12, y: h * 0.18 - CGFloat(sin(Double(hit) * .pi)) * h * 0.45)
+        }
+        // Two red beams from the eyes.
+        if firing {
+            ForEach(0..<2, id: \.self) { i in
+                Capsule()
+                    .fill(LinearGradient(colors: [Color.lokiCoral, .white], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: (eyeX - personX) * fire, height: h * 0.035)
+                    .shadow(color: .lokiCoral, radius: 4)
+                    .position(x: eyeX - (eyeX - personX) * fire / 2, y: eyeY + CGFloat(i) * h * 0.05 - h * 0.02)
+            }
+        }
+        dog(h * 0.42, facingLeft: true)
+            .rotationEffect(.degrees(t > 0.75 ? sin(t * 50) * 6 : 0), anchor: .bottom)
+            .position(x: w * 0.78, y: ground)
+        // Glowing eyes while charging.
+        Circle().fill(Color.lokiCoral)
+            .frame(width: h * 0.06 + charge * h * 0.05, height: h * 0.06 + charge * h * 0.05)
+            .blur(radius: 2)
+            .opacity(t < 0.62 ? Double(charge) : 0)
+            .position(x: eyeX, y: eyeY)
+    }
+
+    /// A squirrel bolts up a tree. The dog bounces at the bottom, forever hopeful.
+    @ViewBuilder
+    private func squirrel(_ t: Double) -> some View {
+        let run = phase(t, 0, 0.35)
+        let climb = phase(t, 0.3, 0.55)
+        symbol("tree.fill", h * 0.85).foregroundStyle(Color.lokiMint.opacity(0.6)).position(x: w * 0.82, y: h * 0.45)
+        Text("🐿️")
+            .font(.system(size: h * 0.18))
+            .position(x: lerp(w * 0.35, w * 0.8, run), y: lerp(ground, h * 0.12, climb))
+        dog(h * 0.4)
+            .offset(y: t > 0.5 ? bounce(t, speed: 4, amount: 0.12) : bounce(t, speed: 7))
+            .position(x: lerp(w * 0.08, w * 0.62, phase(t, 0.05, 0.45)), y: ground)
+        if t > 0.55 {
+            Text("!").font(.system(size: h * 0.2, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color.lokiButter)
+                .opacity(sin(t * 30) > 0 ? 1 : 0.3)
+                .position(x: w * 0.62, y: h * 0.18)
+        }
+    }
+
+    /// The frisbee floats across, the dog leaps and snatches it out of the air.
+    @ViewBuilder
+    private func frisbee(_ t: Double) -> some View {
+        let fly = phase(t, 0, 0.5)
+        let leap = sin(Double(phase(t, 0.32, 0.62)) * .pi)
+        let caught = t > 0.5
+        symbol("figure.disc.sports", h * 0.6).position(x: w * 0.12, y: h * 0.5)
+        if !caught {
+            Ellipse().fill(Color.lokiPeach)
+                .frame(width: h * 0.2, height: h * 0.07)
+                .rotationEffect(.degrees(-10))
+                .position(x: lerp(w * 0.2, w * 0.66, fly), y: h * 0.28 + CGFloat(sin(Double(fly) * .pi)) * -h * 0.1)
+        }
+        let dogX = lerp(w * 0.85, w * 0.66, phase(t, 0.1, 0.45))
+        let dogY = ground - CGFloat(leap) * h * 0.4
+        dog(h * 0.4, facingLeft: true)
+            .rotationEffect(.degrees(-leap * 25))
+            .position(x: dogX, y: dogY)
+        if caught {
+            Ellipse().fill(Color.lokiPeach)
+                .frame(width: h * 0.18, height: h * 0.06)
+                .position(x: dogX - h * 0.18, y: dogY - h * 0.08)
+            if t > 0.6 {
+                symbol("sparkles", h * 0.2).foregroundStyle(Color.lokiButter)
+                    .opacity(Double(1 - phase(t, 0.6, 0.95)))
+                    .position(x: w * 0.5, y: h * 0.15)
+            }
+        }
+    }
+
+    /// Back and forth on the rope, then the dog yanks and the person tumbles.
+    @ViewBuilder
+    private func tug(_ t: Double) -> some View {
+        let sway = CGFloat(sin(t * .pi * 6)) * w * 0.03 * (t < 0.6 ? 1 : 0)
+        let win = phase(t, 0.6, 0.75)
+        let personX = w * 0.24 + sway + win * w * 0.18
+        let dogX = w * 0.76 + sway + win * w * 0.05
+        Capsule().fill(Color.lokiButter).frame(width: dogX - personX - h * 0.2, height: h * 0.04)
+            .position(x: (personX + dogX) / 2, y: ground - h * 0.08)
+        Group {
+            if t < 0.65 { symbol("figure.strengthtraining.functional", h * 0.6) }
+            else { symbol("figure.fall", h * 0.6).rotationEffect(.degrees(Double(win) * 60), anchor: .bottom) }
+        }
+        .position(x: personX, y: h * 0.5)
+        dog(h * 0.4, facingLeft: false)
+            .rotationEffect(.degrees(t > 0.75 ? sin(t * 40) * 8 : -8), anchor: .bottom)
+            .position(x: dogX, y: ground)
+        if t > 0.75 {
+            symbol("crown.fill", h * 0.16).foregroundStyle(Color.lokiButter)
+                .position(x: dogX, y: ground - h * 0.32 - CGFloat(sin(t * 12)) * h * 0.03)
+        }
+    }
+
+    /// The dog trots in, flops over, legs in the air. Hearts.
+    @ViewBuilder
+    private func bellyRub(_ t: Double) -> some View {
+        let flop = phase(t, 0.2, 0.4)
+        let kick = CGFloat(sin(t * .pi * 10)) * (t > 0.45 ? 1 : 0)
+        symbol("figure.wave", h * 0.6).position(x: w * 0.22, y: h * 0.5)
+        dog(h * 0.42, facingLeft: true)
+            .rotationEffect(.degrees(Double(flop) * 180 + Double(kick) * 6))
+            .position(x: lerp(w * 0.85, w * 0.55, phase(t, 0, 0.2)), y: ground - flop * h * 0.05)
+        if t > 0.45 {
+            ForEach(0..<3, id: \.self) { i in
+                let p = CGFloat((t * 2 + Double(i) / 3).truncatingRemainder(dividingBy: 1))
+                symbol("heart.fill", h * 0.12)
+                    .foregroundStyle(Color.lokiCoral)
+                    .opacity(Double(1 - p))
+                    .position(x: w * 0.55 + CGFloat(i - 1) * w * 0.08, y: h * 0.4 - p * h * 0.35)
+            }
+        }
+    }
+
+    /// Bubbles drift by. Snap. Snap. Pop.
+    @ViewBuilder
+    private func bubbles(_ t: Double) -> some View {
+        ForEach(0..<5, id: \.self) { i in
+            let p = CGFloat((t + Double(i) / 5).truncatingRemainder(dividingBy: 1))
+            let popped = p > 0.62 && p < 0.72
+            Circle()
+                .strokeBorder(Color.lokiSky, lineWidth: 1.5)
+                .background(Circle().fill(Color.lokiSky.opacity(0.15)))
+                .frame(width: h * (0.12 + CGFloat(i % 3) * 0.03), height: h * (0.12 + CGFloat(i % 3) * 0.03))
+                .scaleEffect(popped ? 1.6 : 1)
+                .opacity(p > 0.66 ? 0 : 1)
+                .position(x: w * (0.15 + p * 0.7), y: h * (0.15 + CGFloat(i % 3) * 0.1) + CGFloat(sin(Double(p) * 8)) * h * 0.04)
+        }
+        let snap = sin(t * .pi * 10) > 0.6
+        dog(h * 0.42)
+            .rotationEffect(.degrees(snap ? -18 : 0), anchor: .bottom)
+            .offset(y: snap ? -h * 0.1 : 0)
+            .position(x: w * 0.62, y: ground)
     }
 }
 
