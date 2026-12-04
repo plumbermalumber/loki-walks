@@ -7,7 +7,7 @@ enum LiveFeedback {
     @MainActor
     static func confirm(_ type: BathroomType) {
         let text = type == .pee ? "Pee logged" : "Poop logged"
-        for activity in Activity<LokiWalkAttributes>.activities {
+        for activity in ActivityKit.Activity<LokiWalkAttributes>.activities {
             var state = activity.content.state
             if type == .pee { state.pees += 1 } else { state.poops += 1 }
             state.lastLogged = text
