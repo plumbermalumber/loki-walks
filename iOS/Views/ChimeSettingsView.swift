@@ -207,7 +207,7 @@ private struct VoicePicker: View {
                 }
             }
             if !voices.contains(where: { $0.quality == .premium }) {
-                Text("For a voice that sounds like a real person, download a free Premium voice (Ava or Zoe are great): Settings app, Accessibility, Spoken Content, Voices, English. Then come back and pick it here.")
+                Text("For a voice that sounds like a real person, download a free Premium voice (Ava or Zoe are great). In the Settings app, open Accessibility, then Read & Speak, then Voices, then English. Or search Settings for \"Voices\". Then come back and pick it here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
