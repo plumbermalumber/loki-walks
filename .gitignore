@@ -12,3 +12,4 @@ build/
 xcuserdata/
 .DS_Store
 Widgets/Info.plist
+Widgets/LOKIWidgets.entitlements

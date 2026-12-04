@@ -7,6 +7,8 @@ import AppIntents
 struct LokiWidgets: WidgetBundle {
     var body: some Widget {
         LokiLiveActivity()
+        PottyWidget()
+        MoodWidget()
     }
 }
 

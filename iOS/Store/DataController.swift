@@ -96,6 +96,7 @@ final class DataController {
         for id in dogIDs { context.insert(MoodEntry(dogID: id, mood: mood, date: date, note: note)) }
         try? context.save()
         Reminders.reschedule()
+        WidgetWriter.refresh()
     }
 
     func moods() -> [MoodEntry] {
@@ -255,6 +256,7 @@ final class DataController {
         PhoneSync.shared.pushSnapshot()
         Reminders.reschedule()
         LokiShortcuts.updateAppShortcutParameters()
+        WidgetWriter.refresh()
     }
 
     func snapshot() -> WatchSnapshot {

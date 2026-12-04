@@ -22,6 +22,11 @@ struct LOKIApp: App {
             // A banner, a buzz on the watch, and a check mark on the lock screen, so you know it worked.
             LiveFeedback.confirm(type)
         }
+        // Mood buttons on the Home Screen widget.
+        WidgetMoodIntent.handler = { raw in
+            guard let mood = DogMood(rawValue: raw) else { return }
+            DataController.shared.logMood(mood, dogIDs: DataController.shared.defaultDogIDs())
+        }
         // A walk started on the watch shows on this iPhone's lock screen.
         WatchMirror.shared.activate()
     }
@@ -52,6 +57,8 @@ struct LOKIApp: App {
         .modelContainer(DataController.shared.container)
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            WidgetWriter.drainQueue()
+            WidgetWriter.refresh()
             PhoneSync.shared.pushSnapshot()
             WatchMirror.shared.appBecameActive()
             Reminders.reschedule()

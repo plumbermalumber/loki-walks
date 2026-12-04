@@ -366,6 +366,10 @@ struct AIFillView: View {
                 .padding(12)
                 .glassCard(radius: 16)
             }
+            if let appointment = draft.nextAppointment {
+                AppointmentCard(date: appointment, hasTime: draft.nextAppointmentHasTime,
+                                dogName: dogName, clinic: draft.vetName)
+            }
             Text("AI can make mistakes. Switch off anything that's wrong. It only copies what's written and never gives medical advice.")
                 .font(.caption).foregroundStyle(.secondary)
         }

@@ -20,7 +20,14 @@ struct LiveBathroomIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        Self.handler?(type)
+        if let handler = Self.handler {
+            handler(type)
+        } else {
+            // Not inside the app: save it for the app to pick up when it opens.
+            let item = WidgetBridge.Queued(kind: type)
+            WidgetBridge.optimistic(item)
+            WidgetBridge.enqueue(item)
+        }
         return .result()
     }
 }

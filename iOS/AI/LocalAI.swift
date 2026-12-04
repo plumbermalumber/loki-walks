@@ -158,6 +158,17 @@ enum DateText {
         parser.locale = Locale(identifier: "en_US_POSIX")
         return parser.date(from: text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
+
+    /// "2027-03-14 15:30" or just "2027-03-14". Returns the date and whether a time was given.
+    static func parseAppointment(_ text: String) -> (date: Date, hasTime: Bool)? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd HH:mm"
+        if let date = parser.date(from: clean) { return (date, true) }
+        if let date = parse(String(clean.prefix(10))) { return (date, false) }
+        return nil
+    }
 }
 
 /// What the AI suggests for a dog's profile. Empty or zero means "not mentioned".
@@ -191,6 +202,9 @@ struct DogDraft: Equatable {
     var flagged: [String] = []
     /// Questions the person might ask their vet. Written by the AI, clearly labeled, never advice.
     var vetQuestions: [String] = []
+    /// The next visit, if the paper prints one. Offered for the Calendar, never saved on its own.
+    var nextAppointment: Date?
+    var nextAppointmentHasTime = false
 
     /// The note saved with the vet record: the summary, anything the paper flagged, and the questions.
     var recordNotes: String {
@@ -355,6 +369,8 @@ struct PaperFields {
     var flagged: [String]
     @Guide(description: "Up to three short, neutral questions the owner could ask the vet about what is on the paper. Questions only, never advice or a diagnosis. Empty if the paper is just an invoice or vaccine card")
     var vetQuestions: [String]
+    @Guide(description: "The next appointment or recheck date printed on the paper, as YYYY-MM-DD HH:mm in 24-hour time, or YYYY-MM-DD if no time is printed. Empty if the paper doesn't give one. Never guess")
+    var nextAppointment: String
 
     var draft: DogDraft {
         var d = profile.draft
@@ -371,6 +387,12 @@ struct PaperFields {
         d.visitSummary = visitSummary.trimmingCharacters(in: .whitespacesAndNewlines)
         d.flagged = flagged.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         d.vetQuestions = Array(vetQuestions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(3))
+        // Only a date still ahead is worth putting on the calendar.
+        if let appointment = DateText.parseAppointment(nextAppointment),
+           appointment.date >= Calendar.current.startOfDay(for: .now) {
+            d.nextAppointment = appointment.date
+            d.nextAppointmentHasTime = appointment.hasTime
+        }
         return d
     }
 }
