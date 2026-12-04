@@ -254,36 +254,42 @@ struct DogPickerView: View {
 }
 
 /// A short message, like "Pee logged. Hydrant secured."
-/// Shown as a card over a dimmed screen, so it never sits on top of other text or buttons.
-/// Tap to close it sooner.
+/// Normally a card over a dimmed screen; tap to close it sooner.
+/// During a walk it's a small banner at the top that never covers the buttons, so a second
+/// Double Tap or tap on Pee still lands while it's showing.
 struct ToastView: View {
     @Environment(WatchModel.self) private var model
 
     var body: some View {
-        ZStack {
+        let walking = model.workout.isActive
+        ZStack(alignment: walking ? .top : .center) {
             if let toast = model.toast {
-                Color.black.opacity(0.6)
-                    .ignoresSafeArea()
-                    .transition(.opacity)
+                if !walking {
+                    Color.black.opacity(0.6)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                }
                 Text(toast)
-                    .font(.headline)
+                    .font(walking ? .footnote.weight(.semibold) : .headline)
                     .multilineTextAlignment(.center)
+                    .lineLimit(walking ? 2 : nil)
                     .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .padding(.horizontal, walking ? 10 : 14).padding(.vertical, walking ? 6 : 12)
                     .frame(maxWidth: .infinity)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: walking ? 14 : 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: walking ? 14 : 22, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
                     .padding(.horizontal, 6)
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(walking ? .move(edge: .top).combined(with: .opacity) : .scale(scale: 0.85).combined(with: .opacity))
                     .task(id: toast) {
                         try? await Task.sleep(for: .seconds(2.4))
                         withAnimation { model.toast = nil }
                     }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: walking ? .top : .center)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation { model.toast = nil } }
-        .allowsHitTesting(model.toast != nil)
+        .allowsHitTesting(model.toast != nil && !walking)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: model.toast)
         .accessibilityAddTraits(.isStaticText)
     }

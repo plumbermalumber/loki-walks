@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Plays for about three seconds each time LOKI opens. The iPhone's own launch screen has to be a
+/// Plays for about four seconds each time LOKI opens. The iPhone's own launch screen has to be a
 /// plain still, so this picks up from it, calmly: a little trail of paw prints walks in from the edge
 /// and stops in the middle, LOKI fades up in its place, and one dry line of dog humor appears.
 /// Then a soft circle opens from the center onto the app. With Liquid Glass on, the edge of
@@ -81,7 +81,7 @@ struct SplashView: View {
                             .tracking(wordmark ? 12 : 30)
                             .foregroundStyle(LinearGradient(colors: [.lokiMint, .lokiSky], startPoint: .leading, endPoint: .trailing))
                             .opacity(wordmark ? 1 : 0)
-                            .blur(radius: wordmark ? 0 : 8)
+                            .scaleEffect(wordmark ? 1 : 0.94)
                         Text(quip)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.white.opacity(0.7))
@@ -126,20 +126,21 @@ struct SplashView: View {
         if reduceMotion {
             wordmark = true
             line = true
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(2.6))
             finish()
             return
         }
-        // Pad, pad, pad, pad.
+        // Pad, pad, pad, pad. Quicker steps, so the line shows up sooner and stays longer.
         for index in 1...trail.count {
-            try? await Task.sleep(for: .seconds(0.22))
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { steps = index }
+            try? await Task.sleep(for: .seconds(0.15))
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { steps = index }
         }
-        try? await Task.sleep(for: .seconds(0.25))
-        withAnimation(.easeOut(duration: 0.7)) { wordmark = true }
-        try? await Task.sleep(for: .seconds(0.45))
-        withAnimation(.easeOut(duration: 0.5)) { line = true }
-        try? await Task.sleep(for: .seconds(1.5))
+        try? await Task.sleep(for: .seconds(0.1))
+        withAnimation(.easeOut(duration: 0.55)) { wordmark = true }
+        try? await Task.sleep(for: .seconds(0.3))
+        withAnimation(.easeOut(duration: 0.4)) { line = true }
+        // Long enough to read the line without rushing.
+        try? await Task.sleep(for: .seconds(2.6))
         finish()
     }
 

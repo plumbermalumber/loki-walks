@@ -50,6 +50,8 @@ struct LOKIApp: App {
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
                 .task {
+                    // Let the splash play smoothly first; the heavier start-up work waits a moment.
+                    try? await Task.sleep(for: .seconds(4))
                     await Reminders.askOnce()
                     await importer.requestAccess()
                     await importer.refresh()
@@ -63,8 +65,14 @@ struct LOKIApp: App {
             PhoneSync.shared.pushSnapshot()
             WatchMirror.shared.appBecameActive()
             Reminders.reschedule()
-            Task { await importer.refresh() }
+            // On a fresh launch, wait until the splash is done so it doesn't stutter.
+            let wait: Duration = showingSplash ? .seconds(4) : .zero
             Task {
+                try? await Task.sleep(for: wait)
+                await importer.refresh()
+            }
+            Task {
+                try? await Task.sleep(for: wait)
                 await HouseholdSync.shared.syncNow()
                 await PassSync.shared.syncNow()
             }

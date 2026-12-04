@@ -69,12 +69,11 @@ struct ActiveSessionView: View {
                     Spacer(minLength: 4)
 
                     HStack(spacing: gap) {
+                        // Double Tap (pinch twice, Apple Watch Series 9 and Ultra 2 or later) logs a pee.
                         RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: button,
-                                        floater: "drop.fill") {
+                                        floater: "drop.fill", doubleTap: true) {
                             model.logBathroom(.pee)
                         }
-                        // Double Tap (pinch twice, Apple Watch Series 9 and Ultra 2 or later) logs a pee.
-                        .doubleTapShortcut()
                         RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: button,
                                         poop: true, floater: "poop") {
                             model.logBathroom(.poop)
@@ -105,14 +104,3 @@ struct ActiveSessionView: View {
     }
 }
 
-extension View {
-    /// Double Tap on newer watches, when the watch supports it. Nothing on older ones.
-    @ViewBuilder
-    func doubleTapShortcut() -> some View {
-        if #available(watchOS 11.0, *) {
-            self.handGestureShortcut(.primaryAction)
-        } else {
-            self
-        }
-    }
-}

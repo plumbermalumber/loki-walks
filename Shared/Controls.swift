@@ -11,6 +11,8 @@ struct RoundIconButton: View {
     var poop = false
     /// An SF Symbol (or "poop") that floats up from the button on each tap.
     var floater: String? = nil
+    /// Apple Watch Double Tap (pinch twice) presses this button.
+    var doubleTap = false
     var action: () -> Void
 
     @State private var taps = 0
@@ -71,6 +73,7 @@ struct RoundIconButton: View {
             .frame(width: size, height: size)
         }
         .buttonStyle(PressScaleStyle())
+        .modifier(DoubleTapShortcut(enabled: doubleTap))
         .accessibilityLabel(label)
     }
 
@@ -103,6 +106,23 @@ private struct EmojiHop: ViewModifier {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { hop = false }
                 }
             }
+    }
+}
+
+/// Puts Double Tap right on the Button itself (watchOS 11 and later), where the system looks for it.
+private struct DoubleTapShortcut: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        #if os(watchOS)
+        if enabled, #available(watchOS 11.0, *) {
+            content.handGestureShortcut(.primaryAction)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 
