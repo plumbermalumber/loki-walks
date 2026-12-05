@@ -56,6 +56,24 @@ struct LOKIApp: App {
                     await importer.requestAccess()
                     await importer.refresh()
                 }
+                .task {
+                    // Household sharing, close to live, without costing battery: while LOKI is on
+                    // screen, a tiny "anything new?" check (nothing is sent, no big sync). Every 30
+                    // seconds while things are happening, easing off to every 3 minutes when it's
+                    // quiet, every 5 in Low Power Mode, and never while LOKI is in the background.
+                    // Changes made on this iPhone go out on their own, about 2 seconds after.
+                    var wait = 30.0
+                    while !Task.isCancelled {
+                        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                        try? await Task.sleep(for: .seconds(lowPower ? max(wait, 300) : wait))
+                        guard UIApplication.shared.applicationState == .active, HouseholdSync.shared.isSharing else {
+                            wait = 30
+                            continue
+                        }
+                        let fresh = await HouseholdSync.shared.pullNow()
+                        wait = fresh > 0 ? 30 : min(wait * 2, 180)
+                    }
+                }
         }
         .modelContainer(DataController.shared.container)
         .onChange(of: scenePhase) { _, phase in

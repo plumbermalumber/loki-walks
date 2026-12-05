@@ -12,6 +12,7 @@ struct TodayView: View {
     @Environment(WorkoutImporter.self) private var importer
     @State private var showingAdd = false
     @State private var showingStart = false
+    @State private var showingChallenge = false
     @State private var showingTracking = PhoneTracker.shared.isActive
     @State private var tracker = PhoneTracker.shared
     @State private var editingNote: Activity?
@@ -105,6 +106,9 @@ struct TodayView: View {
                                     case .start:
                                         Button { showingStart = true } label: { RotatingStartLabel(current: $startKind) }
                                             .buttonStyle(TintedButtonStyle())
+                                    case .challenge:
+                                        Button { showingChallenge = true } label: { ChallengeButtonLabel(dog: dog).id(showingChallenge) }
+                                            .buttonStyle(TintedButtonStyle(tint: .lokiLilac))
                                     case .progress: heroCard(dog)
                                     case .bathroom: bathroomCard(dog)
                                     case .week: weekCard(dog)
@@ -165,6 +169,9 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 NavigationStack { AddActivityView(preselected: dog) }
+            }
+            .sheet(isPresented: $showingChallenge) {
+                if let dog { NavigationStack { ChallengeView(dog: dog) } }
             }
             .sheet(isPresented: $showingStart) {
                 NavigationStack { StartTrackingView(initialKind: startKind) { showingTracking = true } }
@@ -704,7 +711,7 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, progress, bathroom, rewards, week, log, mood, weight
+    case start, challenge, progress, bathroom, rewards, week, log, mood, weight
 
     static let storageKey = "todayOrder"
     /// Cards taken off Today, still there to add back.
@@ -718,13 +725,14 @@ enum TodayCard: String, CaseIterable, Identifiable {
         let off = hiddenSet(hidden)
         return order(from: raw).filter { !off.contains($0) }
     }
-    static let defaultOrder = "start,progress,bathroom,week,log"
+    static let defaultOrder = "start,challenge,progress,bathroom,week,log"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .start: return "Start a walk"
+        case .challenge: return "Daily challenge"
         case .progress: return "Today's progress"
         case .bathroom: return "Bathroom"
         case .week: return "Last 7 days"
@@ -738,6 +746,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .start: return "play.fill"
+        case .challenge: return "questionmark.bubble.fill"
         case .progress: return "chart.bar.fill"
         case .bathroom: return "drop.fill"
         case .week: return "calendar"
@@ -753,7 +762,9 @@ enum TodayCard: String, CaseIterable, Identifiable {
         var cards = raw.split(separator: ",").compactMap { TodayCard(rawValue: String($0)) }
         for card in allCases where !cards.contains(card) {
             // New cards land in their natural spot: bathroom right under today's progress.
-            if card == .bathroom, let i = cards.firstIndex(of: .progress) {
+            if card == .challenge, let i = cards.firstIndex(of: .start) {
+                cards.insert(card, at: i + 1)
+            } else if card == .bathroom, let i = cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)
             } else if card == .mood, let i = cards.firstIndex(of: .bathroom) ?? cards.firstIndex(of: .progress) {
                 cards.insert(card, at: i + 1)

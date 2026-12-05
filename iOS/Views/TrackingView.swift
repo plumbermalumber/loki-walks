@@ -19,7 +19,7 @@ struct StartTrackingView: View {
 
     private let kinds: [ActivityKind] = [.walk, .play, .jog]
 
-    private var names: String { dogs.filter { chosen.contains($0.id) }.map(\.name).joined(separator: " & ") }
+    private var names: String { DogNames.label(dogs.filter { chosen.contains($0.id) }.map(\.name)) }
 
     var body: some View {
         ZStack {
@@ -53,6 +53,7 @@ struct StartTrackingView: View {
 
                     VStack(spacing: 10) {
                         Button {
+                            Pack.remember(Array(chosen))
                             PhoneTracker.shared.start(kind, dogIDs: Array(chosen), dogNames: names)
                             onStartPhone()
                             dismiss()
@@ -64,7 +65,8 @@ struct StartTrackingView: View {
 
                         if watchStatus.canStartOnWatch {
                             Button {
-                                WatchLauncher.start(kind) { ok in
+                                Pack.remember(Array(chosen))
+                            WatchLauncher.start(kind) { ok in
                                     withAnimation {
                                         watchMessage = ok ? "Starting on your watch. Check your wrist." : "Couldn't reach your watch. Open LOKI on it and try again."
                                     }
@@ -105,7 +107,8 @@ struct StartTrackingView: View {
         .onAppear {
             kind = initialKind
             watchStatus = WatchLauncher.status()
-            if let dog = currentDog(dogs, selectedID: selectedID) { chosen = [dog.id] }
+            // Everyone at first (most people walk their dogs together), then whoever came last time.
+            chosen = Set(Pack.usual(from: dogs.map(\.id)))
         }
     }
 
@@ -317,7 +320,7 @@ struct TrackingFlowView: View {
                         .font(.caption.weight(.heavy)).tracking(1.5)
                         .foregroundStyle(tracker.isPaused ? Color.lokiButter : Color.lokiCoral)
                 }
-                Text(walkDogs.isEmpty ? kind.title : "\(kind.title) with \(walkDogs.map(\.name).joined(separator: " & "))")
+                Text(walkDogs.isEmpty ? kind.title : "\(kind.title) with \(DogNames.label(walkDogs.map(\.name)))")
                     .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 0)
@@ -496,7 +499,7 @@ struct PhoneSummaryView: View {
     @State private var poops = 0
     @State private var pottyAnswered = false
     @State private var mood: DogMood?
-    @State private var scene = SummaryScene.Style.allCases.randomElement() ?? .stroll
+    @State private var romp = ScreenRomp.Style.allCases.randomElement() ?? .squirrelChase
     @State private var todayMinutes = 0
 
     private var record: ActivityRecord { summary.record }
@@ -572,13 +575,14 @@ struct PhoneSummaryView: View {
                     .lineLimit(2)
             }
         } else {
-            // One of sixteen little scenes, different each time.
-            SummaryScene(style: scene, tint: tint, width: 320, height: art, animating: popped && !reduceMotion)
+            // A little 8-bit show, different each time: chases, a duck parade, the odd elephant.
+            ScreenRomp(style: romp, tint: tint, animating: popped && !reduceMotion)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+                .frame(height: art)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .glassCard(radius: 24)
                 .scaleEffect(popped ? 1 : 0.6)
-                .accessibilityLabel(scene.name)
+                .accessibilityLabel(romp.name)
             VStack(spacing: 2) {
                 Text("\(record.kind.title) complete")
                     .font(.system(size: 30, weight: .heavy, design: .rounded))

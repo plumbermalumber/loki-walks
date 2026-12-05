@@ -1,11 +1,10 @@
 import SwiftUI
 import SwiftData
 
-/// Plays for about four seconds each time LOKI opens. The iPhone's own launch screen has to be a
-/// plain still, so this picks up from it, calmly: a little trail of paw prints walks in from the edge
-/// and stops in the middle, LOKI fades up in its place, and one dry line of dog humor appears.
-/// Then a soft circle opens from the center onto the app. With Liquid Glass on, the edge of
-/// that circle is a ring of glass. Tap anywhere to skip.
+/// Plays for about four seconds each time LOKI opens, on frosted glass over the app itself:
+/// Today is underneath, blurred and tinted with your theme. A little trail of paw prints walks
+/// in and stops in the middle, LOKI fades up in its place, and one dry line of dog humor appears.
+/// Then the glass melts away and the app is right there. Tap anywhere to skip.
 struct SplashView: View {
     let onFinish: () -> Void
 
@@ -49,27 +48,18 @@ struct SplashView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let radius = opening && !reduceMotion ? hypot(size.width, size.height) : 0.1
             ZStack {
-                // Black curtain with a circle cut out of the middle that grows to reveal the app.
-                Color.black
-                    .mask {
-                        Rectangle()
-                            .overlay {
-                                Circle()
-                                    .frame(width: radius * 2, height: radius * 2)
-                                    .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
-                    }
-                if liquid && LiquidGlass.supported && !reduceMotion { glassRing(radius: radius) }
+                // Frosted glass over the real app: Today is right there underneath, blurred and
+                // tinted with your theme. At the end the frost melts away and the app is just there.
+                frost
+                    .opacity(opening ? 0 : 1)
 
                 ZStack {
                     ForEach(0..<trail.count, id: \.self) { index in
                         let mark = trail[index]
                         Image(systemName: "pawprint.fill")
                             .font(.system(size: 26, weight: .semibold))
-                            .foregroundStyle(Color.lokiMint.opacity(index == trail.count - 1 ? 0.9 : 0.35))
+                            .foregroundStyle(Color.lokiMint.opacity(index == trail.count - 1 ? 0.9 : 0.4))
                             .rotationEffect(.degrees(mark.angle))
                             .position(x: size.width * (0.5 + mark.x), y: size.height * (0.44 + mark.y))
                             .opacity(steps > index && !wordmark ? 1 : 0)
@@ -80,11 +70,13 @@ struct SplashView: View {
                             .font(.system(size: 64, weight: .heavy, design: .rounded))
                             .tracking(wordmark ? 12 : 30)
                             .foregroundStyle(LinearGradient(colors: [.lokiMint, .lokiSky], startPoint: .leading, endPoint: .trailing))
+                            .shadow(color: .black.opacity(0.35), radius: 12)
                             .opacity(wordmark ? 1 : 0)
                             .scaleEffect(wordmark ? 1 : 0.94)
                         Text(quip)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.7))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .shadow(color: .black.opacity(0.4), radius: 6)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 40)
                             .opacity(line ? 1 : 0)
@@ -92,14 +84,14 @@ struct SplashView: View {
                     }
                     .position(x: size.width / 2, y: size.height * 0.45)
                 }
+                // The words melt with the glass: they grow, soften and fade as the app comes through.
                 .opacity(opening ? 0 : 1)
-                .scaleEffect(opening && !reduceMotion ? 1.06 : 1)
+                .scaleEffect(opening && !reduceMotion ? 1.12 : 1)
+                .blur(radius: opening && !reduceMotion ? 14 : 0)
             }
             .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea()
-        // With Reduce Motion, a simple fade instead of the opening circle.
-        .opacity(reduceMotion && opening ? 0 : 1)
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .allowsHitTesting(!opening)
@@ -109,16 +101,23 @@ struct SplashView: View {
         .task { await play() }
     }
 
-    /// A thin ring of Liquid Glass riding the edge of the opening circle.
+    /// The glass. Liquid Glass when it's switched on (iOS 26), frosted material otherwise,
+    /// both tinted with the chosen theme so the splash always matches the app.
     @ViewBuilder
-    private func glassRing(radius: CGFloat) -> some View {
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(.regular.tint(Color.lokiMint.opacity(0.15)), in: Circle().stroke(lineWidth: 26))
-                .frame(width: radius * 2 + 26, height: radius * 2 + 26)
-                .opacity(opening ? 0.9 : 0)
-                .allowsHitTesting(false)
+    private var frost: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            if liquid && LiquidGlass.supported {
+                if #available(iOS 26.0, *) {
+                    Color.clear.glassEffect(.regular.tint(Color.lokiMint.opacity(0.08)), in: Rectangle())
+                }
+            }
+            GlowBackground(colors: [.lokiMint, .lokiSky, .lokiPeach], strength: 0.9)
+                .opacity(0.45)
+                .blendMode(.plusLighter)
+            Color.black.opacity(0.28)
         }
+        .ignoresSafeArea()
     }
 
     private func play() async {
@@ -150,7 +149,7 @@ struct SplashView: View {
     private func finish() {
         guard !finished else { return }
         finished = true
-        let duration = reduceMotion ? 0.35 : 0.75
+        let duration = reduceMotion ? 0.35 : 0.9
         withAnimation(reduceMotion ? .easeOut(duration: duration) : .easeInOut(duration: duration)) { opening = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.05) { onFinish() }
     }

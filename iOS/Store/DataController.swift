@@ -118,12 +118,10 @@ final class DataController {
         try? context.save()
     }
 
-    /// The dog the iPhone is showing, or the first dog.
+    /// The usual group: everyone at first, then whoever came along last time.
     func defaultDogIDs() -> [UUID] {
         let all = dogs()
-        let selected = UserDefaults.standard.string(forKey: Selection.key) ?? ""
-        if let dog = all.first(where: { $0.id.uuidString == selected }) ?? all.first { return [dog.id] }
-        return []
+        return Pack.usual(from: all.map(\.id))
     }
 
     @discardableResult
@@ -268,6 +266,7 @@ final class DataController {
         }
         return WatchSnapshot(dogs: dogs.map(\.info), stats: stats,
                              metric: UserDefaults.standard.bool(forKey: Units.key),
-                             chime: ChimeSettings.load())
+                             chime: ChimeSettings.load(),
+                             names: CustomNames.all)
     }
 }

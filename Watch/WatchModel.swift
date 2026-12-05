@@ -41,18 +41,14 @@ final class WatchModel: NSObject {
     }
 
     var selectedDogs: [DogInfo] {
+        // Nobody picked yet: everyone. Most people with two dogs take both.
         let chosen = snapshot.dogs.filter { selectedDogIDs.contains($0.id) }
-        return chosen.isEmpty ? Array(snapshot.dogs.prefix(1)) : chosen
+        return chosen.isEmpty ? snapshot.dogs : chosen
     }
 
     var dogLabel: String {
         let names = selectedDogs.map(\.name)
-        switch names.count {
-        case 0: return "No dog yet"
-        case 1: return names[0]
-        case 2: return "\(names[0]) & \(names[1])"
-        default: return "\(names.count) dogs"
-        }
+        return names.isEmpty ? "No dog yet" : DogNames.label(names)
     }
 
     /// Progress for the first selected dog, for the small header.
@@ -69,6 +65,7 @@ final class WatchModel: NSObject {
         }
         let ids = UserDefaults.standard.stringArray(forKey: selectionKey) ?? []
         selectedDogIDs = Set(ids.compactMap(UUID.init(uuidString:)))
+        workout.onRecovered = { [weak self] in self?.startFlicks() }
     }
 
     func activate() {
@@ -77,9 +74,21 @@ final class WatchModel: NSObject {
         WCSession.default.activate()
     }
 
+    /// Checks or unchecks a dog. At least one always stays checked.
+    /// Works mid-walk too: whoever is checked when the walk ends gets the walk.
     func toggleDog(_ id: UUID) {
-        if selectedDogIDs.contains(id) { selectedDogIDs.remove(id) } else { selectedDogIDs.insert(id) }
-        UserDefaults.standard.set(selectedDogIDs.map(\.uuidString), forKey: selectionKey)
+        var ids = Set(selectedDogs.map(\.id))
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        guard !ids.isEmpty else {
+            WKInterfaceDevice.current().play(.failure)
+            return
+        }
+        selectedDogIDs = ids
+        UserDefaults.standard.set(ids.map(\.uuidString), forKey: selectionKey)
+        if workout.isActive {
+            workout.dogLabel = dogLabel
+            workout.sendToPhone(force: true)
+        }
     }
 
     // MARK: Actions
@@ -238,6 +247,7 @@ final class WatchModel: NSObject {
         DispatchQueue.main.async {
             self.snapshot = incoming
             self.persist()
+            if let names = incoming.names { CustomNames.all = names }
             if UserDefaults.standard.string(forKey: Voice.nameKey) != incoming.chime?.voiceName {
                 UserDefaults.standard.set(incoming.chime?.voiceName, forKey: Voice.nameKey)
                 Voice.refresh()

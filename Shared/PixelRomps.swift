@@ -127,13 +127,136 @@ enum Sprites {
         "PPPPPPP",
         ".PPPPP.",
     ]
+    static let elephantA = [
+        "......EEEE......",
+        "....EEEEEEEE....",
+        "..EEEEEEEEEEEE..",
+        ".EEEEEEEEEEEDEE.",
+        ".EEEEEEEEEEEEEEE",
+        ".EEEEEEEEEEEWE.E",
+        "EEEEEEEEEEEE...E",
+        ".EEEEEEEEEEE...E",
+        "..EE.EE..EE.EE..",
+        "..EE.EE..EE.EE..",
+    ]
+    static let elephantB = [
+        "......EEEE......",
+        "....EEEEEEEE....",
+        "..EEEEEEEEEEEE..",
+        ".EEEEEEEEEEEDEE.",
+        ".EEEEEEEEEEEEEEE",
+        ".EEEEEEEEEEEWEE.",
+        "EEEEEEEEEEEE..E.",
+        ".EEEEEEEEEEE..E.",
+        "...EE.EE.EE..EE.",
+        "..EE...EE.EE..EE",
+    ]
+    static let catA = [
+        "..........C.C",
+        "..........CCC",
+        "C........CCDC",
+        ".C.......CCC.",
+        "..CCCCCCCCC..",
+        "..CCCCCCCC...",
+        "..C.C...C.C..",
+        ".C...C.C...C.",
+    ]
+    static let catB = [
+        "..........C.C",
+        "..........CCC",
+        ".........CCDC",
+        "CC.......CCC.",
+        "..CCCCCCCCC..",
+        "..CCCCCCCC...",
+        "...CC...CC...",
+        "...C.C..C.C..",
+    ]
+    static let duckA = [
+        "....YYY..",
+        "....YDYOO",
+        ".....YY..",
+        "Y..YYYY..",
+        "YYYYYYYY.",
+        ".YYYYYY..",
+        "..O..O...",
+    ]
+    static let duckB = [
+        "....YYY..",
+        "....YDYOO",
+        ".....YY..",
+        "Y..YYYY..",
+        "YYYYYYYY.",
+        ".YYYYYY..",
+        "...O.O...",
+    ]
+    static let dinoA = [
+        "........NNNNN.",
+        ".......NNDNNNN",
+        ".......NNNNNNN",
+        ".......NNNNN..",
+        "N.....NNNN....",
+        "NN...NNNNNN...",
+        ".NNNNNNNN.N...",
+        "..NNNNNNN.....",
+        "...NNNNN......",
+        "...NN.NN......",
+        "...N...N......",
+    ]
+    static let dinoB = [
+        "........NNNNN.",
+        ".......NNDNNNN",
+        ".......NNNNNNN",
+        ".......NNNNN..",
+        "N.....NNNN....",
+        "NN...NNNNNN...",
+        ".NNNNNNNN.N...",
+        "..NNNNNNN.....",
+        "...NNNNN......",
+        "....NNN.......",
+        "...N..N.......",
+    ]
+    static let beeA = [
+        "..WW...",
+        "..WW...",
+        ".YKYKY.",
+        "YYKYKYD",
+        ".YKYKY.",
+    ]
+    static let beeB = [
+        ".......",
+        ".WWW...",
+        ".YKYKY.",
+        "YYKYKYD",
+        ".YKYKY.",
+    ]
+    static let chickenA = [
+        "....RR..",
+        "...WWW..",
+        "...WDWO.",
+        "W..WWW..",
+        "WWWWWW..",
+        ".WWWWW..",
+        "..WWW...",
+        "..O.O...",
+    ]
+    static let chickenB = [
+        "....RR..",
+        "...WWW..",
+        "...WDWO.",
+        "W..WWW..",
+        "WWWWWW..",
+        ".WWWWW..",
+        "..WWW...",
+        "...OO...",
+    ]
 }
 
-/// A little 8-bit show across the whole watch screen after a walk. Characters bounce off the
+/// A little 8-bit show after a walk, on the watch (whole screen) and the iPhone (in the top card). Characters bounce off the
 /// edges (poking past them a little as they turn) and run back through the middle. They keep moving all over the screen, so nothing parks on the words.
 struct ScreenRomp: View {
     enum Style: CaseIterable {
         case squirrelChase, ballChase, runBuddies, petHearts, laserTag, boneToss, frisbeeLeap, zoomieLoop
+        case elephantChase, catChase, duckParade, dinoStomp, beeBuzz, chickenScatter, rainbowPack
 
         var name: String {
             switch self {
@@ -144,7 +267,82 @@ struct ScreenRomp: View {
             case .laserTag: return "A dog chasing a laser dot"
             case .boneToss: return "A dog leaping after a spinning bone"
             case .frisbeeLeap: return "A dog leaping for a frisbee"
-            case .zoomieLoop: return "A dog doing zoomies in big loops"
+            case .elephantChase:
+            // Run! An elephant stomps after the dog, ears and all.
+            let dogAt = roam(s, size, speed: 0.36)
+            let ellie = roam(s, size, speed: 0.36, delay: 0.75)
+            dog(s, p, left: headingLeft(s, size, speed: 0.36)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 8)) * p * 2)
+            sprite(frame(s, 5) ? Sprites.elephantA : Sprites.elephantB, p, left: headingLeft(s, size, speed: 0.36, delay: 0.75))
+                .position(x: ellie.x, y: ellie.y - abs(sin(s * 5)) * p)
+
+        case .catChase:
+            // Role reversal: the cat is in charge today.
+            let dogAt = roam(s, size, speed: 0.4)
+            let cat = roam(s, size, speed: 0.4, delay: 0.45)
+            dog(s, p, left: headingLeft(s, size, speed: 0.4)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 7)) * p * 2)
+            sprite(frame(s, 9) ? Sprites.catA : Sprites.catB, p, left: headingLeft(s, size, speed: 0.4, delay: 0.45))
+                .position(x: cat.x, y: cat.y - abs(sin(s * 6)) * p * 2)
+
+        case .duckParade:
+            // Mama duck, three ducklings, and a very polite dog at the back.
+            let speed: CGFloat = 0.2
+            let mama = roam(s, size, speed: speed)
+            sprite(frame(s, 4) ? Sprites.duckA : Sprites.duckB, p, left: headingLeft(s, size, speed: speed)).position(mama)
+            ForEach(1..<4, id: \.self) { i in
+                let d = Double(i) * 0.32
+                let chick = roam(s, size, speed: speed, delay: d)
+                sprite(frame(s + d, 6) ? Sprites.duckA : Sprites.duckB, p * 0.6, left: headingLeft(s, size, speed: speed, delay: d))
+                    .position(x: chick.x, y: chick.y + p * 1.5)
+            }
+            let dogAt = roam(s, size, speed: speed, delay: 1.6)
+            dog(s * 0.6, p, left: headingLeft(s, size, speed: speed, delay: 1.6)).position(dogAt)
+
+        case .dinoStomp:
+            // A dinosaur, for some reason. The dog is faster.
+            let dogAt = roam(s, size, speed: 0.38)
+            let dino = roam(s, size, speed: 0.38, delay: 0.8)
+            dog(s, p, left: headingLeft(s, size, speed: 0.38)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 8)) * p * 2)
+            sprite(frame(s, 4) ? Sprites.dinoA : Sprites.dinoB, p, left: headingLeft(s, size, speed: 0.38, delay: 0.8))
+                .position(x: dino.x, y: dino.y - abs(sin(s * 4)) * p * 1.5)
+
+        case .beeBuzz:
+            // A bee loops circles around the dog, who would like it to stop.
+            let dogAt = roam(s, size, speed: 0.3)
+            let orbit = p * 14
+            dog(s, p, left: headingLeft(s, size, speed: 0.3)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 9)) * p * 2)
+            sprite(frame(s, 14) ? Sprites.beeA : Sprites.beeB, p, left: sin(s * 4) > 0)
+                .position(x: dogAt.x + CGFloat(cos(s * 4)) * orbit, y: dogAt.y - p * 6 + CGFloat(sin(s * 4)) * orbit * 0.6)
+
+        case .chickenScatter:
+            // Chickens everywhere, each going its own way, the dog trying to keep up with one.
+            ForEach(0..<3, id: \.self) { i in
+                let speed = 0.28 + 0.07 * CGFloat(i)
+                let hen = roam(s + Double(i) * 1.3, size, speed: speed)
+                sprite(frame(s + Double(i), 7) ? Sprites.chickenA : Sprites.chickenB, p,
+                       left: headingLeft(s + Double(i) * 1.3, size, speed: speed))
+                    .position(x: hen.x, y: hen.y - abs(sin(s * 7 + Double(i))) * p * 2)
+            }
+            let dogAt = roam(s + 1.3, size, speed: 0.35, delay: 0.5)
+            dog(s, p, left: headingLeft(s + 1.3, size, speed: 0.35, delay: 0.5)).position(dogAt)
+
+        case .rainbowPack:
+            // Four dogs, four colors (or all one color but one), all with zoomies.
+            ForEach(0..<packPalettes.count, id: \.self) { i in
+                let d = Double(i) * 0.35
+                let at = roam(s, size, speed: 0.34, delay: d)
+                PixelSprite(rows: frame(s + d) ? Sprites.dogA : Sprites.dogB, pixel: p, palette: packPalettes[i],
+                            flipped: headingLeft(s, size, speed: 0.34, delay: d))
+                    .position(x: at.x, y: at.y - abs(sin(s * 7 + Double(i))) * p * 2)
+            }
+
+        case .zoomieLoop: return "A dog doing zoomies in big loops"
+            case .elephantChase: return "A dog running from an elephant"
+            case .catChase: return "A cat chasing a dog, for once"
+            case .duckParade: return "A duck and her ducklings, with a dog politely following"
+            case .dinoStomp: return "A dog outrunning a dinosaur"
+            case .beeBuzz: return "A bee buzzing circles around a dog"
+            case .chickenScatter: return "A dog chasing a flock of chickens"
+            case .rainbowPack: return "A pack of colorful dogs doing zoomies"
             }
         }
     }
@@ -152,16 +350,42 @@ struct ScreenRomp: View {
     let style: Style
     let tint: Color
     var animating = true
-    /// Built once, not on every frame.
-    private let palette: [Character: Color]
+    /// Picked once per show (kept in State, so a redraw never changes the colors).
+    @State private var palette: [Character: Color]
+    /// One palette per dog in the pack: all different, or all the same but one.
+    @State private var packPalettes: [[Character: Color]]
     @State private var start = Date()
+
+    /// Bright 8-bit colors for the dogs.
+    static let brights: [Color] = [
+        .lokiMint, .lokiSky, .lokiLilac, .lokiButter, .lokiCoral, .orange, .pink,
+        Color(red: 0.45, green: 0.95, blue: 0.55), Color(red: 0.4, green: 0.6, blue: 1.0)
+    ]
 
     init(style: Style, tint: Color, animating: Bool = true) {
         self.style = style
         self.tint = tint
         self.animating = animating
-        palette = ["X": tint, "D": .black, "O": .orange, "B": Color(red: 0.55, green: 0.33, blue: 0.18),
-                   "S": .white, "Y": .lokiButter, "G": .white, "R": .lokiCoral, "W": .white, "P": .lokiLilac]
+        // Half the time the dog matches the activity's color, half the time it's a surprise.
+        let dogColor = Bool.random() ? tint : (Self.brights.randomElement() ?? tint)
+        let base: [Character: Color] = [
+            "X": dogColor, "D": .black, "O": .orange, "B": Color(red: 0.55, green: 0.33, blue: 0.18),
+            "S": .white, "Y": .lokiButter, "G": .white, "R": .lokiCoral, "W": .white, "P": .lokiLilac,
+            "E": Color(white: 0.66), "C": [Color.orange, Color(white: 0.75), .lokiLilac].randomElement() ?? .orange,
+            "N": Color(red: 0.35, green: 0.85, blue: 0.4), "K": Color(white: 0.12)
+        ]
+        _palette = State(initialValue: base)
+        let colors: [Color]
+        if Bool.random() {
+            colors = Array(Self.brights.shuffled().prefix(4))
+        } else {
+            let same = tint
+            let odd = Self.brights.filter { $0 != same }.randomElement() ?? .lokiCoral
+            var four = [same, same, same, same]
+            four[Int.random(in: 0..<4)] = odd
+            colors = four
+        }
+        _packPalettes = State(initialValue: colors.map { color in base.merging(["X": color]) { _, new in new } })
     }
 
     /// Which way this show travels: a random diagonal each time, never straight up or across.
@@ -295,6 +519,74 @@ struct ScreenRomp: View {
             sprite(Sprites.frisbee, p).rotationEffect(.degrees(sin(s * 3) * 15))
                 .position(x: disc.x, y: disc.y + CGFloat(sin(s * 3)) * p * 5)
             dog(s, p, left: headingLeft(s, size, speed: 0.42, delay: 0.5)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 3)) * p * 6)
+
+        case .elephantChase:
+            // Run! An elephant stomps after the dog, ears and all.
+            let dogAt = roam(s, size, speed: 0.36)
+            let ellie = roam(s, size, speed: 0.36, delay: 0.75)
+            dog(s, p, left: headingLeft(s, size, speed: 0.36)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 8)) * p * 2)
+            sprite(frame(s, 5) ? Sprites.elephantA : Sprites.elephantB, p, left: headingLeft(s, size, speed: 0.36, delay: 0.75))
+                .position(x: ellie.x, y: ellie.y - abs(sin(s * 5)) * p)
+
+        case .catChase:
+            // Role reversal: the cat is in charge today.
+            let dogAt = roam(s, size, speed: 0.4)
+            let cat = roam(s, size, speed: 0.4, delay: 0.45)
+            dog(s, p, left: headingLeft(s, size, speed: 0.4)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 7)) * p * 2)
+            sprite(frame(s, 9) ? Sprites.catA : Sprites.catB, p, left: headingLeft(s, size, speed: 0.4, delay: 0.45))
+                .position(x: cat.x, y: cat.y - abs(sin(s * 6)) * p * 2)
+
+        case .duckParade:
+            // Mama duck, three ducklings, and a very polite dog at the back.
+            let speed: CGFloat = 0.2
+            let mama = roam(s, size, speed: speed)
+            sprite(frame(s, 4) ? Sprites.duckA : Sprites.duckB, p, left: headingLeft(s, size, speed: speed)).position(mama)
+            ForEach(1..<4, id: \.self) { i in
+                let d = Double(i) * 0.32
+                let chick = roam(s, size, speed: speed, delay: d)
+                sprite(frame(s + d, 6) ? Sprites.duckA : Sprites.duckB, p * 0.6, left: headingLeft(s, size, speed: speed, delay: d))
+                    .position(x: chick.x, y: chick.y + p * 1.5)
+            }
+            let dogAt = roam(s, size, speed: speed, delay: 1.6)
+            dog(s * 0.6, p, left: headingLeft(s, size, speed: speed, delay: 1.6)).position(dogAt)
+
+        case .dinoStomp:
+            // A dinosaur, for some reason. The dog is faster.
+            let dogAt = roam(s, size, speed: 0.38)
+            let dino = roam(s, size, speed: 0.38, delay: 0.8)
+            dog(s, p, left: headingLeft(s, size, speed: 0.38)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 8)) * p * 2)
+            sprite(frame(s, 4) ? Sprites.dinoA : Sprites.dinoB, p, left: headingLeft(s, size, speed: 0.38, delay: 0.8))
+                .position(x: dino.x, y: dino.y - abs(sin(s * 4)) * p * 1.5)
+
+        case .beeBuzz:
+            // A bee loops circles around the dog, who would like it to stop.
+            let dogAt = roam(s, size, speed: 0.3)
+            let orbit = p * 14
+            dog(s, p, left: headingLeft(s, size, speed: 0.3)).position(x: dogAt.x, y: dogAt.y - abs(sin(s * 9)) * p * 2)
+            sprite(frame(s, 14) ? Sprites.beeA : Sprites.beeB, p, left: sin(s * 4) > 0)
+                .position(x: dogAt.x + CGFloat(cos(s * 4)) * orbit, y: dogAt.y - p * 6 + CGFloat(sin(s * 4)) * orbit * 0.6)
+
+        case .chickenScatter:
+            // Chickens everywhere, each going its own way, the dog trying to keep up with one.
+            ForEach(0..<3, id: \.self) { i in
+                let speed = 0.28 + 0.07 * CGFloat(i)
+                let hen = roam(s + Double(i) * 1.3, size, speed: speed)
+                sprite(frame(s + Double(i), 7) ? Sprites.chickenA : Sprites.chickenB, p,
+                       left: headingLeft(s + Double(i) * 1.3, size, speed: speed))
+                    .position(x: hen.x, y: hen.y - abs(sin(s * 7 + Double(i))) * p * 2)
+            }
+            let dogAt = roam(s + 1.3, size, speed: 0.35, delay: 0.5)
+            dog(s, p, left: headingLeft(s + 1.3, size, speed: 0.35, delay: 0.5)).position(dogAt)
+
+        case .rainbowPack:
+            // Four dogs, four colors (or all one color but one), all with zoomies.
+            ForEach(0..<packPalettes.count, id: \.self) { i in
+                let d = Double(i) * 0.35
+                let at = roam(s, size, speed: 0.34, delay: d)
+                PixelSprite(rows: frame(s + d) ? Sprites.dogA : Sprites.dogB, pixel: p, palette: packPalettes[i],
+                            flipped: headingLeft(s, size, speed: 0.34, delay: d))
+                    .position(x: at.x, y: at.y - abs(sin(s * 7 + Double(i))) * p * 2)
+            }
 
         case .zoomieLoop:
             // Full zoomies: big figure eights through the middle of the screen.

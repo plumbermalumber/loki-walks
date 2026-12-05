@@ -89,6 +89,8 @@ final class Dog {
     }
 
     // Sitter pass: set on a sitter's iPhone while someone else's dog is staying with them.
+    /// The next vet appointment, typed in or read off a vet paper. Shown on the Dogs card.
+    var nextVetVisit: Date?
     var visitingUntil: Date?
     var visitingFrom: String = ""
 

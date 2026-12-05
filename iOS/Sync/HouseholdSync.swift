@@ -267,7 +267,10 @@ final class HouseholdSync {
         saveFingerprints()
     }
 
-    private func pull(_ client: SupabaseClient, _ membership: Membership, _ key: SymmetricKey) async throws {
+    /// Brings in what the other phones changed. Returns how many changes came in.
+    @discardableResult
+    private func pull(_ client: SupabaseClient, _ membership: Membership, _ key: SymmetricKey) async throws -> Int {
+        var applied = 0
         var since = UserDefaults.standard.string(forKey: lastPullKey) ?? "1970-01-01T00:00:00Z"
         applyingRemote = true
         defer { applyingRemote = false }
@@ -288,11 +291,32 @@ final class HouseholdSync {
                     fingerprints[id] = Self.fingerprint(json)
                 }
                 if let stamp = row.updated_at { since = stamp }
+                applied += 1
             }
             if rows.count < 500 { break }
         }
         UserDefaults.standard.set(since, forKey: lastPullKey)
-        DataController.shared.save(fromSync: true)
+        // Nothing new: skip the save, which would also refresh the watch, widgets and reminders.
+        if applied > 0 { DataController.shared.save(fromSync: true) }
+        return applied
+    }
+
+    /// A light check for the other phones' changes while LOKI is open: one small query that
+    /// usually comes back empty. Nothing is sent (changes made here go out on their own, about
+    /// 2 seconds after they happen). Returns how many changes came in.
+    @discardableResult
+    func pullNow() async -> Int {
+        guard let client, let membership, !isSyncing else { return 0 }
+        isSyncing = true
+        defer { isSyncing = false }
+        do {
+            try await signIn()
+            let count = try await pull(client, membership, SymmetricKey(data: membership.key))
+            if count > 0 { lastSynced = .now }
+            return count
+        } catch {
+            return 0
+        }
     }
 
     /// Every shareable record on this iPhone, as JSON.

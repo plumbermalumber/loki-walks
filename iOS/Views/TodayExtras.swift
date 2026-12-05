@@ -10,6 +10,8 @@ struct RotatingStartLabel: View {
     private let kinds: [ActivityKind] = [.walk, .jog, .play]
 
     private func words(_ kind: ActivityKind) -> String {
+        // Their own name for it, if they set one: "Start Sniffari".
+        if let custom = CustomNames.name(for: kind) { return "Start \(custom)" }
         switch kind {
         case .walk: return "Start a walk"
         case .jog: return "Start a jog"

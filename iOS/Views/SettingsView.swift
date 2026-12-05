@@ -6,6 +6,7 @@ import UserNotifications
 /// Settings, built as glass cards on a plain scroll view (no list), so it scrolls freely
 /// and opens as its own sheet from any page.
 struct SettingsView: View {
+    @State private var sampleDog: Dog?
     var showsDone = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Units.key) private var metric = false
@@ -68,12 +69,35 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     NavigationLink { AppearanceView() } label: { linkRow("Appearance", "paintpalette.fill") }
                         .buttonStyle(.plain)
+                    NavigationLink { MakeItYoursView() } label: { linkRow("Make it yours", "character.cursor.ibeam") }
+                        .buttonStyle(.plain)
                     NavigationLink { AccessibilitySettingsView() } label: { linkRow("Accessibility", "accessibility") }
                         .buttonStyle(.plain)
                     NavigationLink { SupportView() } label: { linkRow("Help, feedback and privacy", "questionmark.bubble.fill") }
                         .buttonStyle(.plain)
                     NavigationLink { AboutView() } label: { linkRow("About LOKI", "pawprint.circle.fill") }
                         .buttonStyle(.plain)
+                }
+
+                card("Try it out", "wand.and.stars", tint: .lokiLilac) {
+                    if let sample = sampleDog {
+                        Button(role: .destructive) {
+                            SampleDog.removeAll()
+                            sampleDog = nil
+                        } label: {
+                            Label("Remove \(sample.name), the sample dog", systemImage: "trash")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    } else {
+                        Button {
+                            sampleDog = SampleDog.add()
+                        } label: {
+                            Label("Add a sample dog", systemImage: "plus.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    Text("A made-up dog with two weeks of walks, potty breaks, moods, shots and a vet visit, so you can try walks with more than one dog and the Daily challenge. Remove it here anytime. Your own dogs aren't touched.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 card("Apple Watch", "applewatch", tint: .lokiMint) {
@@ -101,6 +125,7 @@ struct SettingsView: View {
             .padding(.bottom, 30)
         }
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
+        .onAppear { sampleDog = SampleDog.current() }
         .task { cloud = await CloudCheck.status() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)

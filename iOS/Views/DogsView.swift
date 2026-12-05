@@ -6,7 +6,6 @@ import PhotosUI
 struct DogsView: View {
     @AppStorage(Units.key) private var metric = false
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
-    @Query private var activities: [Activity]
     @Query private var vaccines: [Vaccine]
     @State private var showingAdd = false
     @State private var showingSettings = false
@@ -97,72 +96,52 @@ struct DogsView: View {
         return items
     }
 
-    /// Today's minutes, the streak, and the single most useful heads-up for the card.
-    private func cardFacts(_ dog: Dog) -> (today: Int, streak: Int, note: CardNote?) {
-        let records = activities.filter { $0.dogIDs.contains(dog.id) }.map(\.record)
-        let today = RewardEngine.minutes(on: .now, in: records)
-        let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
-        let shots = vaccines.filter { $0.dogID == dog.id }
-        if let overdue = shots.first(where: { $0.isOverdue }) {
-            return (today, streak, CardNote(text: "\(overdue.name) is overdue", symbol: "syringe.fill", urgent: true))
+    /// The profile basics for the card: weight, birthday, the next vet visit and the next shot.
+    private func cardLines(_ dog: Dog) -> [CardNote] {
+        var lines: [CardNote] = []
+        if dog.weightLb > 0 {
+            lines.append(CardNote(text: Format.weight(dog.weightLb, metric: metric), symbol: "scalemass.fill", urgent: false))
         }
-        if let soon = shots.compactMap({ s in s.due.map { (s.name, $0) } }).filter({ $0.1 > .now }).min(by: { $0.1 < $1.1 }),
-           soon.1.timeIntervalSinceNow < 30 * 86_400 {
-            return (today, streak, CardNote(text: "\(soon.0) due \(soon.1.formatted(.relative(presentation: .named)))", symbol: "syringe", urgent: false))
-        }
-        if let birthday = dog.birthday,
-           let next = Calendar.current.nextDate(after: Calendar.current.startOfDay(for: .now),
-                                                matching: Calendar.current.dateComponents([.month, .day], from: birthday),
-                                                matchingPolicy: .nextTime),
-           next.timeIntervalSinceNow < 14 * 86_400 {
-            return (today, streak, CardNote(text: "Birthday \(next.formatted(.relative(presentation: .named)))", symbol: "birthday.cake.fill", urgent: false))
-        }
-        return (today, streak, nil)
-    }
-
-    private func lastBreak(_ date: Date?, poop: Bool) -> some View {
-        HStack(spacing: 4) {
-            if poop {
-                PoopShape().fill(Color.lokiLilac).frame(width: 14, height: 12)
+        if let birthday = dog.birthday {
+            let cal = Calendar.current
+            let next = cal.nextDate(after: cal.startOfDay(for: .now), matching: cal.dateComponents([.month, .day], from: birthday),
+                                    matchingPolicy: .nextTime)
+            let years = cal.dateComponents([.year], from: birthday, to: .now).year ?? 0
+            let soon = next.map { $0.timeIntervalSinceNow < 14 * 86_400 } ?? false
+            let today = cal.dateComponents([.month, .day], from: .now)
+            if cal.dateComponents([.month, .day], from: birthday) == today, years > 0 {
+                lines.append(CardNote(text: "Birthday today! \(years) years", symbol: "birthday.cake.fill", urgent: false))
+            } else if soon, let next {
+                lines.append(CardNote(text: "Turns \(years + 1) \(next.formatted(.relative(presentation: .named)))",
+                                      symbol: "birthday.cake.fill", urgent: false))
             } else {
-                Image(systemName: "drop.fill").foregroundStyle(Color.lokiLilac)
-            }
-            // Always one line at the same size. When the long form doesn't fit, a shorter one is used.
-            let kind = poop ? "poop" : "pee"
-            ViewThatFits(in: .horizontal) {
-                Text("Last \(kind) \(date.map { Format.ago($0).lowercased() } ?? "not logged yet")")
-                Text("\(kind.capitalized) \(date.map { Format.agoShort($0).lowercased() } ?? "not yet")")
-            }
-            .lineLimit(1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Last \(poop ? "poop" : "pee"): \(date.map { Format.ago($0) } ?? "none yet")")
-    }
-
-    private func ageAndWeight(_ dog: Dog) -> String {
-        var parts: [String] = []
-        if let months = Goals.ageInMonths(birthday: dog.birthday) {
-            switch months {
-            case ..<1: parts.append("Brand new")
-            case 1: parts.append("1 month")
-            case ..<12: parts.append("\(months) months")
-            case 12..<24: parts.append("1 year")
-            default: parts.append("\(months / 12) years")
+                let age = years < 1 ? "puppy" : (years == 1 ? "1 year" : "\(years) years")
+                lines.append(CardNote(text: "\(birthday.formatted(.dateTime.month(.abbreviated).day())) · \(age)",
+                                      symbol: "birthday.cake.fill", urgent: false))
             }
         }
-        if dog.weightLb > 0 { parts.append(Format.weight(dog.weightLb, metric: metric)) }
-        return parts.isEmpty ? "Add a birthday and weight" : parts.joined(separator: " · ")
+        if let visit = dog.nextVetVisit, visit > .now {
+            lines.append(CardNote(text: "Vet \(visit.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))",
+                                  symbol: "stethoscope", urgent: false))
+        }
+        let shots = vaccines.filter { $0.dogID == dog.id }
+        if let overdue = shots.filter({ $0.isOverdue }).min(by: { ($0.due ?? .now) < ($1.due ?? .now) }) {
+            lines.append(CardNote(text: "\(overdue.name) overdue", symbol: "syringe.fill", urgent: true))
+        } else if let soon = shots.compactMap({ s in s.due.map { (s.name, $0) } }).filter({ $0.1 > .now }).min(by: { $0.1 < $1.1 }) {
+            lines.append(CardNote(text: "\(soon.0) due \(soon.1.formatted(.dateTime.month(.abbreviated).day()))",
+                                  symbol: "syringe", urgent: false))
+        }
+        return lines
     }
 
     private func row(_ dog: Dog) -> some View {
         HStack(spacing: 16) {
             DogPortrait(dog: dog, width: 104)
                 .shadow(color: Color.lokiGold.opacity(0.35), radius: 12)
-            let facts = cardFacts(dog)
             VStack(alignment: .leading, spacing: 6) {
                 Text(dog.name).font(.title.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
                 if !dog.breed.isEmpty {
-                    Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(dog.breed).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let until = dog.visitingUntil {
                     Label("Visiting until \(until.formatted(.dateTime.weekday(.abbreviated).hour().minute()))", systemImage: "house.and.flag.fill")
@@ -173,26 +152,16 @@ struct DogsView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Color.lokiMint)
                 }
-                // Age and weight at a glance.
-                Label(ageAndWeight(dog), systemImage: "pawprint.fill")
-                    .font(.subheadline.weight(.semibold))
-                if facts.streak > 0 {
-                    Label("\(StreakText.headline(facts.streak).big) streak", systemImage: "flame.fill")
-                        .font(.subheadline).foregroundStyle(Color.lokiPeach)
+                let lines = cardLines(dog)
+                if lines.isEmpty {
+                    Label("Add a birthday, weight and vet visit", systemImage: "square.and.pencil")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                // Last pee and poop: things only the owner logs, so a commute can't sneak in.
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    let breaks = activities.filter { $0.dogIDs.contains(dog.id) && $0.kind == .bathroom }
-                    VStack(alignment: .leading, spacing: 6) {
-                        lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.pee.rawValue }.map(\.end).max(), poop: false)
-                        lastBreak(breaks.filter { $0.bathroomRaw == BathroomType.poop.rawValue }.map(\.end).max(), poop: true)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-                if let note = facts.note {
-                    Label(note.text, systemImage: note.symbol)
-                        .font(.subheadline).foregroundStyle(note.urgent ? Color.lokiCoral : Color.secondary)
+                ForEach(lines, id: \.text) { line in
+                    Label(line.text, systemImage: line.symbol)
+                        .font(.subheadline.weight(line.urgent ? .bold : .medium))
+                        .foregroundStyle(line.urgent ? Color.lokiCoral : Color.primary.opacity(0.85))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             Spacer(minLength: 0)
@@ -271,6 +240,8 @@ struct DogEditView: View {
     @State private var weight = 40.0
     @State private var color = ""
     @State private var hasBirthday = false
+    @State private var hasNextVisit = false
+    @State private var nextVisit = Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now
     @State private var birthday = Calendar.current.date(byAdding: .year, value: -3, to: .now) ?? .now
     @State private var goal = 60.0
     // Photo
@@ -456,6 +427,7 @@ struct DogEditView: View {
                             .buttonStyle(.plain)
                         }
                         contactRow("Vet", name: $vetName, phone: $vetPhone, hint: "Clinic or vet")
+                        nextVisitRow
                         contactRow("Emergency vet", name: $emergencyVetName, phone: $emergencyVetPhone, hint: "24-hour clinic")
                         contactRow("Backup person", name: $backupName, phone: $backupPhone, hint: "Neighbor, family")
                     }
@@ -888,6 +860,23 @@ struct DogEditView: View {
     }
 
     /// A name and a phone number on one row.
+    /// The next vet appointment, shown on the dog's card on the Dogs tab.
+    private var nextVisitRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $hasNextVisit.animation()) {
+                Label("Next vet visit", systemImage: "stethoscope")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .tint(.lokiMint)
+            if hasNextVisit {
+                DatePicker("When", selection: $nextVisit, in: Calendar.current.startOfDay(for: .now)...,
+                           displayedComponents: [.date, .hourAndMinute])
+                    .font(.subheadline)
+            }
+        }
+        .padding(.top, 4)
+    }
+
     private func contactRow(_ title: String, name: Binding<String>, phone: Binding<String>, hint: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -1092,6 +1081,11 @@ struct DogEditView: View {
                 }
             }
         }
+        // A next appointment on the paper goes on the card too.
+        if let next = d.nextAppointment, next > .now {
+            hasNextVisit = true
+            nextVisit = next
+        }
         if dog != nil { persist() }
         // Vaccines and the vet record need a saved dog to belong to.
         guard let target = dog ?? created else {
@@ -1134,6 +1128,7 @@ struct DogEditView: View {
         if let dog {
             name = dog.name; breed = dog.breed; size = dog.size; weight = dog.weightLb; color = dog.color
             if let b = dog.birthday { hasBirthday = true; birthday = b }
+            if let v = dog.nextVetVisit, v > .now { hasNextVisit = true; nextVisit = v }
             goal = Double(dog.goalMinutes)
             photoData = dog.photo
             sex = dog.sex; neutered = dog.neutered; microchip = dog.microchip
@@ -1194,6 +1189,7 @@ struct DogEditView: View {
         target.behavior = behavior
         target.diet = diet
         target.vetName = vetName
+        target.nextVetVisit = hasNextVisit ? nextVisit : nil
         target.vetPhone = vetPhone
         target.emergencyVetName = emergencyVetName
         target.emergencyVetPhone = emergencyVetPhone

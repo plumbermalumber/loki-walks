@@ -6,12 +6,15 @@ enum ActivityKind: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    /// The name shown everywhere: the user's own name for it if they set one, else the standard one.
+    var title: String { CustomNames.name(for: self) ?? standardTitle }
+
+    var standardTitle: String {
         switch self {
         case .walk: return "Walk"
         case .jog: return "Jog"
         case .play: return "Play"
-        case .bathroom: return "Bathroom"
+        case .bathroom: return "Pee & Poop"
         }
     }
 
@@ -163,6 +166,8 @@ struct WatchSnapshot: Codable {
     var metric: Bool? = nil
     /// The activity timer chime, set on the iPhone.
     var chime: ChimeSettings? = nil
+    /// The user's own activity names, set on the iPhone.
+    var names: [String: String]? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }

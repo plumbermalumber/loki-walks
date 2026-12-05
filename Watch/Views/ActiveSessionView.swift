@@ -5,6 +5,7 @@ import SwiftUI
 struct ActiveSessionView: View {
     @Environment(WatchModel.self) private var model
     @State private var ending = false
+    @State private var showingDogs = false
 
     var body: some View {
         let kind = model.workout.kind ?? .walk
@@ -16,13 +17,28 @@ struct ActiveSessionView: View {
 
             // Only the numbers redraw each second. The buttons stay put, so Double Tap always finds the Pee button.
             VStack(spacing: 0) {
+                // Tap who's walking to uncheck a dog who stayed home, or turn the wrist flick on or off.
+                Button { showingDogs = true } label: {
+                    HStack(spacing: 3) {
+                        Text("\(kind.title) · \(model.dogLabel)")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        if model.snapshot.dogs.count > 1 {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: h * 0.055, weight: .bold))
+                                .opacity(0.7)
+                        }
+                    }
+                    .font(.system(size: h * 0.105, weight: .heavy, design: .rounded))
+                    .foregroundStyle(kind.color)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(kind.title) with \(model.dogLabel). Change who's walking")
+
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(spacing: 0) {
-                    Text("\(kind.title) · \(model.dogLabel)")
-                        .font(.system(size: h * 0.105, weight: .heavy, design: .rounded))
-                        .foregroundStyle(kind.color)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
 
                     Text(Format.clock(model.workout.elapsed))
                         .font(.system(size: h * 0.25, weight: .heavy, design: .rounded))
@@ -101,6 +117,7 @@ struct ActiveSessionView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
         .background(GlowBackground(colors: [kind.color, .clear, .clear], strength: 1.1))
+        .sheet(isPresented: $showingDogs) { DogPickerView() }
     }
 }
 

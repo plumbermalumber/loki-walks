@@ -72,8 +72,7 @@ struct MoodPage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(loggedToday ? (last?.emoji ?? "🐶") : "🐶")
-                .font(.system(size: 34))
+            PageGlyph(symbol: "face.smiling.inverse", tint: .lokiCoral, motion: .wiggle)
                 .frame(width: 62, height: 62)
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(Color.lokiCoral.opacity(breathe ? 0.7 : 0.35)))
@@ -116,7 +115,7 @@ struct MoodRingView: View {
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let orb = max(32, size * 0.27)
+            let orb = max(34, size * 0.29)
             let radius = size / 2 - orb / 2
             ZStack {
                 Circle()
@@ -126,7 +125,7 @@ struct MoodRingView: View {
                     let angle = Angle.degrees(Double(index) / Double(DogMood.allCases.count) * 360 - 90)
                     Button { log(mood) } label: {
                         Text(mood.emoji)
-                            .font(.system(size: orb * 0.66))
+                            .font(.system(size: orb * 0.82))
                             .frame(width: orb, height: orb)
                             .background(Circle().fill(mood.color.opacity(picked == mood ? 0.9 : 0.22)))
                             .scaleEffect(picked == mood ? 1.2 : 1)
@@ -163,6 +162,78 @@ struct MoodRingView: View {
     }
 }
 
+/// The icon inside each page's circle, moving a little, and never outside the circle:
+/// Walk steps in place, Jog runs in place, Play's ball bounces, a drop falls on Pee & Poop,
+/// and Mood's face wiggles. Still with Reduce Motion, and only moving while its page shows.
+struct PageGlyph: View {
+    enum Motion {
+        case walk, jog, bounce, drip, wiggle
+        init(_ kind: ActivityKind) {
+            switch kind {
+            case .walk: self = .walk
+            case .jog: self = .jog
+            case .play: self = .bounce
+            case .bathroom: self = .drip
+            }
+        }
+    }
+
+    let symbol: String
+    let tint: Color
+    let motion: Motion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var on = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(tint)
+            .rotationEffect(.degrees(tilt))
+            .offset(x: shift.width, y: shift.height)
+            .opacity(motion == .drip && on ? 0.15 : 1)
+            .frame(width: 62, height: 62)
+            .clipShape(Circle())
+            .onAppear {
+                guard !reduceMotion else { return }
+                on = false
+                withAnimation(animation) { on = true }
+            }
+            .onDisappear {
+                // Stops the loop when the page scrolls away, so it costs nothing off screen.
+                withAnimation(.linear(duration: 0)) { on = false }
+            }
+    }
+
+    private var tilt: Double {
+        switch motion {
+        case .walk: return on ? 5 : -5
+        case .jog: return on ? 8 : -2
+        case .wiggle: return on ? 10 : -10
+        default: return 0
+        }
+    }
+
+    private var shift: CGSize {
+        switch motion {
+        case .walk: return CGSize(width: 0, height: on ? -2 : 1)
+        case .jog: return CGSize(width: 0, height: on ? -5 : 2)
+        case .bounce: return CGSize(width: 0, height: on ? 10 : -12)
+        case .drip: return CGSize(width: 0, height: on ? 20 : -4)
+        case .wiggle: return .zero
+        }
+    }
+
+    private var animation: Animation {
+        switch motion {
+        case .walk: return .easeInOut(duration: 0.45).repeatForever(autoreverses: true)
+        case .jog: return .easeInOut(duration: 0.24).repeatForever(autoreverses: true)
+        case .bounce: return .easeIn(duration: 0.42).repeatForever(autoreverses: true)
+        case .drip: return .easeIn(duration: 1.1).repeatForever(autoreverses: false)
+        case .wiggle: return .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
+        }
+    }
+}
+
 struct ActivityPage: View {
     let kind: ActivityKind
     @Environment(WatchModel.self) private var model
@@ -171,9 +242,7 @@ struct ActivityPage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(kind.color)
+            PageGlyph(symbol: kind.symbol, tint: kind.color, motion: PageGlyph.Motion(kind))
                 .frame(width: 62, height: 62)
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(kind.color.opacity(breathe ? 0.7 : 0.35)))
@@ -187,6 +256,8 @@ struct ActivityPage: View {
             Text(kind.title)
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(kind.color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(kind.tagline)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -230,7 +301,7 @@ struct DogPickerView: View {
 
     var body: some View {
         List {
-            Section("Who's coming?") {
+            Section {
                 ForEach(model.snapshot.dogs) { dog in
                     Button {
                         model.toggleDog(dog.id)
@@ -238,11 +309,19 @@ struct DogPickerView: View {
                         HStack {
                             Text(dog.name)
                             Spacer()
-                            if model.selectedDogs.contains(dog) {
+                            if model.selectedDogs.contains(where: { $0.id == dog.id }) {
                                 Image(systemName: "checkmark").foregroundStyle(Color.lokiMint)
                             }
                         }
                     }
+                }
+            } header: {
+                Text(model.workout.isActive ? "Who's walking?" : "Who's coming?")
+            } footer: {
+                if model.snapshot.dogs.count > 1 {
+                    Text(model.workout.isActive
+                         ? "Uncheck a dog who stayed home. The walk counts for whoever is checked when it ends."
+                         : "Everyone's checked to start. LOKI remembers who came last time.")
                 }
             }
             Section {

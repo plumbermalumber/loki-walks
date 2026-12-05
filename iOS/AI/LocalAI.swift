@@ -133,6 +133,26 @@ enum LocalAI {
         throw Failure.unavailable
     }
 
+    /// Rewords a Daily challenge question so it sounds fun. The meaning, the names and any
+    /// numbers stay the same; if the new wording drops the dog's name, or isn't a question, the
+    /// original is kept. The answer is never decided here.
+    static func reword(question: String, mustKeep name: String) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), isAvailable {
+            let session = LanguageModelSession(instructions: """
+                You reword quiz questions for a dog owner so they sound playful and warm.
+                Keep the exact same meaning, every name, and every number or time span.
+                One short sentence ending with a question mark. No emoji. Don't add facts or hints.
+                """)
+            let response = try await session.respond(to: question)
+            let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
+            guard text.hasSuffix("?"), text.contains(name), text.count <= 140, !text.contains("\n") else { return question }
+            return text
+        }
+        #endif
+        throw Failure.unavailable
+    }
+
     /// Two or three plain sentences about a dog's recent history, for anyone who'd rather
     /// read or hear a summary than read a chart (great with VoiceOver).
     static func summarize(facts: String) async throws -> String {

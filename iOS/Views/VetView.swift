@@ -19,6 +19,8 @@ struct VetView: View {
     @State private var showingSettings = false
     @State private var showingHelp = false
     @State private var showingProfile = false
+    @State private var showingHousehold = false
+    @State private var household = HouseholdSync.shared
 
     /// Tap the photo and these spring out to its left: Settings, then Help.
     private var fanItems: [FanItem] {
@@ -42,9 +44,21 @@ struct VetView: View {
                         PageTopBar {
                             PageTitle(text: "Share")
                         } trailing: {
-                            if let dog {
-                                FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
-                                    DogAvatar(dog: dog, size: 42)
+                            HStack(spacing: 10) {
+                                // Always out, never tucked: share LOKI with your household.
+                                Button { showingHousehold = true } label: {
+                                    Image(systemName: household.isSharing ? "person.2.fill" : "square.and.arrow.up")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(Color.lokiMint)
+                                        .frame(width: 42, height: 42)
+                                        .glassOrb(tint: .lokiMint)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(household.isSharing ? "Household sharing" : "Share with your household")
+                                if let dog {
+                                    FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
+                                        DogAvatar(dog: dog, size: 42)
+                                    }
                                 }
                             }
                         }
@@ -112,6 +126,14 @@ struct VetView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
             .sheet(isPresented: $showingHelp) { NavigationStack { SupportView(showsDone: true) } }
+            .sheet(isPresented: $showingHousehold) {
+                NavigationStack {
+                    HouseholdView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showingHousehold = false } }
+                        }
+                }
+            }
             .sheet(isPresented: $showingProfile) {
                 if let dog { NavigationStack { DogEditView(dog: dog, showsClose: true) } }
             }

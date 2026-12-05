@@ -193,6 +193,9 @@ final class WorkoutManager: NSObject {
     }
 
     /// Picks a session back up if the app was closed or crashed mid-walk.
+    /// Called after a walk is picked back up, so the watch can turn the wrist flick back on.
+    @ObservationIgnored var onRecovered: (() -> Void)?
+
     func recover() {
         healthStore.recoverActiveWorkoutSession { [weak self] session, _ in
             guard let session else { return }
@@ -201,6 +204,7 @@ final class WorkoutManager: NSObject {
                 self.attach(session)
                 self.startDate = session.startDate ?? Date()
                 self.startChime()
+                self.onRecovered?()
             }
         }
     }
