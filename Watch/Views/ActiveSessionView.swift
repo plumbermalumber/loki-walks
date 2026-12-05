@@ -31,7 +31,7 @@ struct ActiveSessionView: View {
                                 .opacity(0.7)
                         }
                     }
-                    .font(.system(size: h * 0.105, weight: .heavy, design: .rounded))
+                    .font(.system(size: h * 0.095, weight: .heavy, design: .rounded))
                     .foregroundStyle(kind.color)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
@@ -43,7 +43,7 @@ struct ActiveSessionView: View {
                 VStack(spacing: 0) {
 
                     Text(Format.clock(model.workout.elapsed))
-                        .font(.system(size: h * 0.25, weight: .heavy, design: .rounded))
+                        .font(.system(size: h * 0.21, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Color.lokiButter)
                         .lineLimit(1)
@@ -55,12 +55,12 @@ struct ActiveSessionView: View {
                         if kind.tracksDistance {
                             HStack(alignment: .firstTextBaseline, spacing: 3) {
                                 Text(Format.distanceValue(model.workout.distanceMeters, metric: model.metric))
-                                    .font(.system(size: h * 0.13, weight: .bold, design: .rounded))
+                                    .font(.system(size: h * 0.16, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .contentTransition(.numericText())
                                     .animation(.snappy, value: Int(model.workout.distanceMeters / 10))
                                 Text(Format.distanceUnit(metric: model.metric).uppercased())
-                                    .font(.system(size: h * 0.06, weight: .semibold))
+                                    .font(.system(size: h * 0.07, weight: .semibold))
                                     .foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
@@ -71,11 +71,10 @@ struct ActiveSessionView: View {
                             let temp = weather.temperatureText(metric: model.metric)
                             HStack(alignment: .firstTextBaseline, spacing: 3) {
                                 Image(systemName: weather.symbol ?? "cloud.sun.fill")
-                                    .font(.system(size: h * 0.075))
+                                    .font(.system(size: h * 0.12))
                                     .symbolRenderingMode(.multicolor)
-                                    .opacity(temp == nil ? 0.4 : 1)
                                 Text(temp ?? "--°")
-                                    .font(.system(size: h * 0.1, weight: .bold, design: .rounded))
+                                    .font(.system(size: h * 0.16, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(temp == nil ? Color.secondary : Color.primary)
                             }
@@ -84,11 +83,11 @@ struct ActiveSessionView: View {
                         } else {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Image(systemName: "heart.fill")
-                                    .font(.system(size: h * 0.06))
+                                    .font(.system(size: h * 0.1))
                                     .foregroundStyle(Color.lokiCoral)
                                     .symbolEffect(.pulse)
                                 Text(model.workout.heartRate > 0 ? "\(Int(model.workout.heartRate))" : "--")
-                                    .font(.system(size: h * 0.1, weight: .bold, design: .rounded))
+                                    .font(.system(size: h * 0.16, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                             }
                             .accessibilityElement(children: .ignore)
@@ -96,7 +95,7 @@ struct ActiveSessionView: View {
                         }
                     }
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.6)
                 }
                 }
 

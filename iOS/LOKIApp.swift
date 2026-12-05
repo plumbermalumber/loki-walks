@@ -233,9 +233,25 @@ struct SwipeSafeLink<Destination: View, Label: View>: View {
 }
 
 /// Places that use sideways swipes themselves (like swipe to delete), so tab swiping leaves them alone.
+/// Each place belongs to one tab, so a place on another tab (still remembered while that tab
+/// sits in the background) never blocks a swipe on this one.
 enum NoTabSwipeZones {
-    static var frames: [UUID: CGRect] = [:]
-    static func contains(_ point: CGPoint) -> Bool { frames.values.contains { $0.contains(point) } }
+    static var frames: [UUID: (tab: Int, rect: CGRect)] = [:]
+    static func contains(_ point: CGPoint, tab: Int) -> Bool {
+        frames.values.contains { ($0.tab == tab || $0.tab < 0) && $0.rect.contains(point) }
+    }
+}
+
+private struct TabPageIndexKey: EnvironmentKey {
+    static let defaultValue = -1
+}
+
+extension EnvironmentValues {
+    /// Which tab a view is on, for NoTabSwipeZones.
+    var tabPageIndex: Int {
+        get { self[TabPageIndexKey.self] }
+        set { self[TabPageIndexKey.self] = newValue }
+    }
 }
 
 extension View {
@@ -245,9 +261,10 @@ extension View {
 
 private struct NoTabSwipeZone: ViewModifier {
     @State private var id = UUID()
+    @Environment(\.tabPageIndex) private var tab
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { NoTabSwipeZones.frames[id] = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { NoTabSwipeZones.frames[id] = (tab, $0) }
             .onDisappear { NoTabSwipeZones.frames[id] = nil }
     }
 }
@@ -267,6 +284,7 @@ struct TabPage: ViewModifier {
             // LOKI's own bar replaces Apple's, and the page leaves room for it.
             .toolbar(custom ? .hidden : .automatic, for: .tabBar)
             .safeAreaPadding(.bottom, custom ? 64 : 0)
+            .environment(\.tabPageIndex, index)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 40, coordinateSpace: .global)
                     .onChanged { value in
@@ -280,8 +298,8 @@ struct TabPage: ViewModifier {
                         let dx = value.translation.width, dy = value.translation.height
                         // Only clearly sideways swipes, not from the very left edge (that's "back"),
                         // and not on rows that swipe themselves.
-                        guard swipeEnabled, abs(dx) > 90, abs(dx) > abs(dy) * 2, value.startLocation.x > 30,
-                              !NoTabSwipeZones.contains(value.startLocation) else { return }
+                        guard swipeEnabled, abs(dx) > 70, abs(dx) > abs(dy) * 2, value.startLocation.x > 20,
+                              !NoTabSwipeZones.contains(value.startLocation, tab: index) else { return }
                         let next = selection + (dx < 0 ? 1 : -1)
                         guard (0..<count).contains(next) else { return }
                         var instant = Transaction()

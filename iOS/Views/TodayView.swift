@@ -189,6 +189,8 @@ struct TodayView: View {
             }
             // A walk started by Siri opens the live screen too.
             .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
+            // A walk ended by Siri: its summary still shows on the iPhone.
+            .onChange(of: tracker.endedElsewhere != nil) { _, ended in if ended { showingTracking = true } }
             .onAppear {
                 appeared = true
                 // One time: the new, calmer Today (no Last 7 days, log or weight until added back).
@@ -752,6 +754,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
     static let defaultHidden = "week,log,weight,care"
 
     var id: String { rawValue }
+    var onToday: String { "on." + rawValue }
+    var offToday: String { "off." + rawValue }
 
     var title: String {
         switch self {
@@ -816,7 +820,9 @@ struct ReorderTodayView: View {
     var body: some View {
         List {
             Section {
-                ForEach(shown) { card in
+                // Different ids in each section: a card moving between them is drawn fresh,
+                // with its line and drag handle, instead of reusing the old row.
+                ForEach(shown, id: \.onToday) { card in
                     HStack(spacing: 12) {
                         // One tap takes it off Today. Nothing to confirm: it's only hidden, never deleted.
                         Button { remove(card) } label: {
@@ -842,7 +848,7 @@ struct ReorderTodayView: View {
 
             if !hidden.isEmpty {
                 Section {
-                    ForEach(hidden) { card in
+                    ForEach(hidden, id: \.offToday) { card in
                         Button { add(card) } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "plus.circle.fill")

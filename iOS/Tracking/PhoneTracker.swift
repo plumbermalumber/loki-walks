@@ -11,6 +11,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     static let shared = PhoneTracker()
 
     private(set) var kind: ActivityKind?
+    /// A walk ended without the End button (by Siri). The live screen shows its summary next.
+    var endedElsewhere: PhoneSummary?
     private(set) var dogIDs: [UUID] = []
     private(set) var startDate: Date?
     private(set) var distanceMeters: Double = 0
@@ -49,6 +51,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     }
 
     func start(_ kind: ActivityKind, dogIDs: [UUID], dogNames: String = "") {
+        endedElsewhere = nil
         self.kind = kind
         self.dogIDs = dogIDs
         startDate = .now

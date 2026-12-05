@@ -1,12 +1,14 @@
 import SwiftUI
 
 /// After a session: a reward first if one was unlocked (about 4 seconds, or tap Next), then
-/// always the summary. The summary closes itself after 10 seconds. Tap anywhere, or Done, to close sooner.
+/// always the summary. The summary closes itself after 10 seconds of being looked at (lowering your wrist
+/// pauses the count, so it's still there when you look). Tap anywhere, or Done, to close sooner.
 /// The reward gets the paw trail countdown; the summary plays one of the 8-bit shows.
 struct SummaryView: View {
     let summary: WatchModel.Summary
     @Environment(WatchModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var popped = false
     @State private var shine = false
     @State private var opened = Date()
@@ -76,7 +78,7 @@ struct SummaryView: View {
         .background(GlowBackground(colors: [tint, tint.opacity(0.5), .clear], strength: 1.1))
         .onTapGesture { tapped() }
         .accessibilityAction(named: "Close") { close() }
-        .task(id: showingReward) {
+        .task(id: "\(showingReward)-\(scenePhase == .active)") {
             if !popped {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
                 if !reduceMotion {
@@ -84,6 +86,8 @@ struct SummaryView: View {
                 }
             }
             opened = .now
+            // Wrist down: wait. The count starts again when you look.
+            guard scenePhase == .active else { return }
             if showingReward {
                 try? await Task.sleep(for: .seconds(Self.rewardSeconds))
                 guard !Task.isCancelled else { return }

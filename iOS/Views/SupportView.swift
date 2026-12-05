@@ -10,22 +10,11 @@ struct SupportView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Talk to a human").font(.title2.weight(.heavy))
-                    Text("LOKI is made by a small team. Every message is read by a person, not a bot.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                .listRowBackground(Color.clear)
-            }
-            .glassRows()
-
-            Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Your data, plainly", systemImage: "lock.shield.fill")
                         .font(.headline).foregroundStyle(Color.lokiMint)
-                    Text("Where it's stored: on this iPhone, your Apple Watch, and your own private iCloud. Not on our servers.")
-                    Text("What we control: nothing about your dogs. The only thing we run is the household sharing relay, and it only ever holds scrambled data that we can't read.")
+                    Text("Where it's stored: on this iPhone, your Apple Watch, and your own private iCloud.")
+                    Text("Sharing with your household or a sitter goes through a server, but it's encrypted on your iPhone first, so the server only ever holds scrambled data nobody else can read.")
                     Text("What we never do: collect, see, sell or share your data. No accounts, no ads, no tracking.")
                     Text("AI: off unless you turn it on, and then it runs only on this iPhone. Switch it off any time in Settings.")
                 }
@@ -55,7 +44,7 @@ struct SupportView: View {
             } header: {
                 Text("Feedback")
             } footer: {
-                Text("You see exactly what's sent before it goes, and nothing is sent unless you press Send.")
+                Text("A person reads every message, not a bot. You see exactly what's sent before it goes, and nothing is sent unless you press Send.")
             }
             .glassRows()
 
@@ -75,6 +64,7 @@ struct SupportView: View {
 
             Section {
                 NavigationLink { AboutView() } label: { Label("About LOKI", systemImage: "pawprint.circle.fill") }
+                NavigationLink { AboutView(focusMade: true) } label: { Label("How LOKI was made", systemImage: "hammer.fill") }
             }
             .glassRows()
 

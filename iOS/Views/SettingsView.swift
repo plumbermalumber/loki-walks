@@ -6,7 +6,7 @@ import UserNotifications
 /// Settings, built as glass cards on a plain scroll view (no list), so it scrolls freely
 /// and opens as its own sheet from any page.
 struct SettingsView: View {
-    @State private var sampleDog: Dog?
+    @State private var samples: [Dog] = []
     var showsDone = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Units.key) private var metric = false
@@ -103,23 +103,33 @@ struct SettingsView: View {
                          : "Link puppies to their parents and send a puppy's card to its new owner.")
                         .font(.caption).foregroundStyle(.secondary)
                     Divider().opacity(0.3)
-                    if let sample = sampleDog {
+                    if !samples.isEmpty {
                         Button(role: .destructive) {
                             SampleDog.removeAll()
-                            sampleDog = nil
+                            samples = []
                         } label: {
-                            Label("Remove \(sample.name), the sample dog", systemImage: "trash")
+                            Label(samples.count == 1 ? "Remove \(samples[0].name), the sample dog" : "Remove the \(samples.count) sample dogs",
+                                  systemImage: "trash")
                                 .font(.subheadline.weight(.semibold))
                         }
                     } else {
                         Button {
-                            sampleDog = SampleDog.add()
+                            SampleDog.add()
+                            samples = SampleDog.all()
                         } label: {
                             Label("Add a sample dog", systemImage: "plus.circle.fill")
                                 .font(.subheadline.weight(.semibold))
                         }
+                        Button {
+                            SampleDog.addLitter()
+                            samples = SampleDog.all()
+                            breeder = true
+                        } label: {
+                            Label("Try breeder mode with a sample litter", systemImage: "pawprint.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                        }
                     }
-                    Text("A made-up dog with two weeks of history, to try things out. Removing it leaves your own dogs untouched.")
+                    Text("Made-up dogs with history, to try things out. The litter is a mom, a dad and four puppies, and it turns breeder mode on. Removing them leaves your own dogs untouched.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -149,7 +159,7 @@ struct SettingsView: View {
             .padding(.bottom, 30)
         }
         .background(GlowBackground(colors: [.lokiSky, .lokiMint, .lokiLilac]))
-        .onAppear { sampleDog = SampleDog.current() }
+        .onAppear { samples = SampleDog.all() }
         .task { cloud = await CloudCheck.status() }
         .navigationTitle("Settings")
         .scrollDismissesKeyboard(.interactively)
@@ -328,7 +338,11 @@ struct NotificationSettingsView: View {
 
 /// What LOKI is, and why.
 struct AboutView: View {
+    /// Opens straight at "How LOKI was made".
+    var focusMade = false
+
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Image(systemName: "pawprint.circle.fill")
@@ -354,14 +368,29 @@ struct AboutView: View {
                     "Named after a very good dog.",
                     "Made to be simple, a little silly, and kind."
                 ])
+                // Plain about how the app itself was built. Separate from the optional AI helpers inside LOKI.
+                aboutCard("How LOKI was made", "hammer.fill", [
+                    "All of LOKI's code was written by AI: Anthropic's Claude, an AI model, working from a person's directions.",
+                    "A person did the rest. They came up with LOKI and named it, decided every feature, screen and word, and said no to plenty of ideas.",
+                    "They tested every version on a real iPhone and Apple Watch, reported what was broken or felt wrong, and sent it back until it was right.",
+                    "They set the rules the AI had to follow: your data stays yours, AI inside the app is optional and runs on your iPhone, and nothing is sold. They reviewed and approved every security change.",
+                    "They run the accounts behind LOKI (Apple Developer, the sharing server) and answer your feedback.",
+                    "The person isn't a programmer, so problems are found by testing, not by reading the code. If something seems off, please report it in Help."
+                ])
+                .id("made")
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
             .padding(20)
         }
+        .onAppear {
+            guard focusMade else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { withAnimation { proxy.scrollTo("made", anchor: .top) } }
+        }
+        }
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
-        .navigationTitle("About")
+        .navigationTitle(focusMade ? "How LOKI was made" : "About")
         .navigationBarTitleDisplayMode(.inline)
     }
 

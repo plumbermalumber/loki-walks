@@ -246,9 +246,12 @@ struct TrackingFlowView: View {
 
     var body: some View {
         Group {
-            if let summary {
-                PhoneSummaryView(summary: summary, metric: metric, onDone: onClose)
-                    .transition(.opacity)
+            if let shown = summary ?? tracker.endedElsewhere {
+                PhoneSummaryView(summary: shown, metric: metric) {
+                    tracker.endedElsewhere = nil
+                    onClose()
+                }
+                .transition(.opacity)
             } else if let kind = tracker.kind {
                 live(kind)
                     .transition(.opacity)
@@ -256,7 +259,7 @@ struct TrackingFlowView: View {
                 Color.black.onAppear(perform: onClose)
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: summary == nil)
+        .animation(.easeInOut(duration: 0.35), value: summary == nil && tracker.endedElsewhere == nil)
     }
 
     private var walkDogs: [Dog] { dogs.filter { tracker.dogIDs.contains($0.id) } }
@@ -490,6 +493,8 @@ struct PhoneSummaryView: View {
     let metric: Bool
     var onDone: () -> Void
     @State private var note = ""
+    @State private var typingNote = false
+    @State private var typed = ""
 
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -530,6 +535,52 @@ struct PhoneSummaryView: View {
         }
         .sensoryFeedback(.success, trigger: pottyAnswered)
         .sensoryFeedback(.selection, trigger: mood)
+        .sensoryFeedback(.selection, trigger: note)
+        .alert("What did you play?", isPresented: $typingNote) {
+            TextField("Like hide and seek", text: $typed)
+            Button("Save") {
+                let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { note = text }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It shows in Today's log and in \(names)'s History.")
+        }
+    }
+
+    private static let playIdeas = ["Fetch", "Tug", "Chase"]
+
+    /// "What did you play?" in one tap, or Other to type it. Optional.
+    private var playCard: some View {
+        let custom = !note.isEmpty && !Self.playIdeas.contains(note)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("What did you play? (optional)").font(.subheadline.weight(.semibold))
+            HStack(spacing: 8) {
+                ForEach(Self.playIdeas, id: \.self) { idea in
+                    chip(idea, on: note == idea) { note = note == idea ? "" : idea }
+                }
+                chip(custom ? note : "Other", on: custom) {
+                    typed = custom ? note : ""
+                    typingNote = true
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .glassCard(radius: 18)
+    }
+
+    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(on ? .bold : .semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(on ? tint.opacity(0.3) : Color.white.opacity(0.08), in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? tint.opacity(0.7) : Color.white.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func page(height: CGFloat) -> some View {
@@ -537,12 +588,7 @@ struct PhoneSummaryView: View {
             header(height: height)
             stats
             if record.kind != .play { pottyCard }
-            if record.kind == .play {
-                TextField("What did you play? (optional)", text: $note)
-                    .font(.body)
-                    .padding(.horizontal, 14).padding(.vertical, 11)
-                    .glassCard(radius: 18)
-            }
+            if record.kind == .play { playCard }
             moodCard
             Spacer(minLength: 0)
             Button {

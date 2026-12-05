@@ -13,8 +13,89 @@ enum SampleDog {
     }
 
     static func current() -> Dog? {
+        all().first
+    }
+
+    /// Every sample dog still in the app.
+    static func all() -> [Dog] {
         let list = ids
-        return DataController.shared.dogs().first { list.contains($0.id) }
+        return DataController.shared.dogs().filter { list.contains($0.id) }
+    }
+
+    /// For trying breeder mode: a made-up mom and dad, each with two weeks of history, and a
+    /// litter of four puppies about nine weeks old, linked to their parents. Turns breeder mode on.
+    /// Removing the sample dogs takes all of them away, history and all.
+    @discardableResult
+    static func addLitter() -> [Dog] {
+        let data = DataController.shared
+        let context = data.context
+        let cal = Calendar.current
+        let now = Date()
+
+        let mom = add()
+        let dad = add()
+        mom.sex = "Female"
+        dad.sex = "Male"
+        dad.breed = mom.breed
+        dad.size = mom.size
+        dad.weightLb = (mom.weightLb * 1.12 * 10).rounded() / 10
+        let born = cal.date(byAdding: .day, value: -Int.random(in: 58...68), to: cal.startOfDay(for: now)) ?? now
+
+        let taken = Set(data.dogs().map { $0.name.lowercased() })
+        let names = ["Pip", "Bean", "Clover", "Dot", "Nugget", "Fig", "Scout", "Maple", "Sprout", "Tofu"]
+            .filter { !taken.contains($0.lowercased()) }.shuffled()
+        var puppies: [Dog] = []
+        for index in 0..<4 {
+            let name = index < names.count ? names[index] : "Puppy \(index + 1)"
+            let grown = mom.weightLb * Double.random(in: 0.16...0.22)
+            let pup = Dog(name: name, breed: mom.breed, size: mom.size, weightLb: (grown * 10).rounded() / 10, birthday: born)
+            pup.sex = index % 2 == 0 ? "Female" : "Male"
+            pup.parentIDs = [mom.id, dad.id]
+            pup.mealsPerDay = 3
+            pup.mealAmount = 0.5
+            pup.mealUnit = "cup"
+            pup.foodName = "Puppy kibble, soaked"
+            context.insert(pup)
+            let id = pup.id
+
+            // A week of short play sessions and lots of potty breaks, like real puppies.
+            for daysAgo in 0..<7 {
+                guard let day = cal.date(byAdding: .day, value: -daysAgo, to: cal.startOfDay(for: now)) else { continue }
+                for hour in [9, 13, 17] {
+                    let start = cal.date(bySettingHour: hour, minute: Int.random(in: 0...50), second: 0, of: day) ?? day
+                    let minutes = Double.random(in: 5...12)
+                    guard start.addingTimeInterval(minutes * 60) <= now else { continue }
+                    context.insert(Activity(record: ActivityRecord(dogIDs: [id], kind: .play, start: start,
+                                                                   end: start.addingTimeInterval(minutes * 60),
+                                                                   activeSeconds: minutes * 60, source: .manual)))
+                }
+                for hour in [7, 10, 12, 15, 18, 21] {
+                    let time = cal.date(bySettingHour: hour, minute: Int.random(in: 0...59), second: 0, of: day) ?? day
+                    guard time <= now else { continue }
+                    let type: BathroomType = hour == 7 || hour == 18 ? .poop : .pee
+                    context.insert(Activity(record: ActivityRecord(dogIDs: [id], kind: .bathroom, start: time, end: time,
+                                                                   activeSeconds: 0, bathroom: type, source: .manual)))
+                }
+            }
+            // Weekly weigh-ins, growing.
+            for week in 0..<4 {
+                let date = cal.date(byAdding: .day, value: -week * 7, to: now) ?? now
+                let pounds = ((pup.weightLb - Double(week) * pup.weightLb * 0.12) * 10).rounded() / 10
+                context.insert(WeightEntry(dogID: id, pounds: pounds, date: date))
+            }
+            // First shots given, the next round coming up.
+            let given = cal.date(byAdding: .day, value: -14, to: now) ?? now
+            context.insert(Vaccine(dogID: id, name: "DHPP", given: given,
+                                   due: cal.date(byAdding: .day, value: Int.random(in: 7...14), to: now)))
+            puppies.append(pup)
+        }
+
+        UserDefaults.standard.set((ids + puppies.map(\.id)).map(\.uuidString), forKey: key)
+        UserDefaults.standard.set(true, forKey: Breeder.key)
+        data.save()
+        PhoneSync.shared.pushSnapshot()
+        WidgetWriter.refresh()
+        return [mom, dad] + puppies
     }
 
     @discardableResult

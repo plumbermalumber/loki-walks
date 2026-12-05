@@ -373,7 +373,8 @@ struct EndActivityIntent: AppIntent {
         guard tracker.isActive else { return .result(dialog: dialog("Nothing is being tracked right now.")) }
         let name = UserDefaults.standard.string(forKey: "walkerName") ?? ""
         guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return .result(dialog: dialog("Saved.")) }
-        _ = DataController.shared.finish(record)
+        // The same summary as the End button, waiting on the live screen.
+        tracker.endedElsewhere = PhoneSummary(record: record, reward: DataController.shared.finish(record))
         return .result(dialog: dialog(spoken(record, metric: UserDefaults.standard.bool(forKey: Units.key))))
         #endif
     }
