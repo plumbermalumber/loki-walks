@@ -12,6 +12,8 @@ struct CarouselView: View {
 
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
     private var screens: [WatchScreen] { WatchScreen.order(model.snapshot.watchOrder) }
+    /// The funny line on each page. Picked when LOKI opens, then it holds still.
+    @State private var lines: [String: String] = [:]
 
     var body: some View {
         NavigationStack {
@@ -19,11 +21,11 @@ struct CarouselView: View {
                 ForEach(screens) { screen in
                     Group {
                         switch screen {
-                        case .walk: ActivityPage(kind: .walk)
-                        case .play: ActivityPage(kind: .play)
-                        case .jog: ActivityPage(kind: .jog)
-                        case .bathroom: ActivityPage(kind: .bathroom)
-                        case .mood: MoodPage()
+                        case .walk: ActivityPage(kind: .walk, line: lines["walk"])
+                        case .play: ActivityPage(kind: .play, line: lines["play"])
+                        case .jog: ActivityPage(kind: .jog, line: lines["jog"])
+                        case .bathroom: ActivityPage(kind: .bathroom, line: lines["bathroom"])
+                        case .mood: MoodPage(line: lines["mood"])
                         }
                     }
                     .tag(screen)
@@ -42,10 +44,24 @@ struct CarouselView: View {
             .sheet(isPresented: $showingDogs) { DogPickerView() }
         }
         // Always open on the first screen.
-        .onAppear { page = screens.first ?? .walk }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { page = screens.first ?? .walk }
+        .onAppear {
+            page = screens.first ?? .walk
+            if lines.isEmpty { shuffleLines() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                page = screens.first ?? .walk
+                shuffleLines()
+            }
+        }
+    }
+
+    private func shuffleLines() {
+        var picked: [String: String] = [:]
+        for key in Taglines.topics.keys {
+            picked[key] = Taglines.random(key, extra: model.snapshot.taglines?[key])
+        }
+        lines = picked
     }
 }
 
@@ -85,9 +101,8 @@ struct WatchPageLayout<Content: View>: View {
                 .font(.system(size: 15.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             content()
                 .padding(.top, 1)
         }
@@ -117,11 +132,11 @@ struct MoodPage: View {
     private var loggedToday: Bool {
         lastAt > 0 && Calendar.current.isDateInToday(Date(timeIntervalSince1970: lastAt))
     }
-    /// A new funny line each time the page shows.
-    @State private var line = Taglines.random("mood")
+    /// The funny line, picked when LOKI opens.
+    var line: String?
     private var tagline: String {
         if loggedToday, let last { return "Today: \(last.title.lowercased())" }
-        return line
+        return line ?? "How's the pup feeling?"
     }
 
     var body: some View {
@@ -135,7 +150,6 @@ struct MoodPage: View {
                     .buttonStyle(TintedButtonStyle(tint: accent, height: 42))
             }
         }
-        .onAppear { line = Taglines.random("mood", extra: model.snapshot.taglines?["mood"]) }
         .sheet(isPresented: $showingRing) { MoodRingView() }
     }
 }
@@ -313,12 +327,12 @@ struct ActivityPage: View {
     @Environment(WatchModel.self) private var model
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
-    /// A new funny line each time the page shows.
-    @State private var line = ""
+    /// The funny line, picked when LOKI opens.
+    var line: String?
 
     var body: some View {
         WatchPageLayout(symbol: kind.symbol, motion: PageGlyph.Motion(kind), title: kind.title,
-                        tagline: line.isEmpty ? kind.tagline : line, accent: accent) {
+                        tagline: line ?? kind.tagline, accent: accent) {
             if model.snapshot.dogs.isEmpty {
                 Text("Add a dog on your iPhone first.")
                     .font(.footnote.weight(.semibold))
@@ -342,7 +356,6 @@ struct ActivityPage: View {
                 .accessibilityLabel("Start \(kind.title)")
             }
         }
-        .onAppear { line = Taglines.random(kind.rawValue, extra: model.snapshot.taglines?[kind.rawValue]) }
     }
 }
 

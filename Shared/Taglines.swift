@@ -7,16 +7,16 @@ enum Taglines {
     static let builtIn: [String: [String]] = [
         "walk": [
             "Sniff stops welcome",
-            "Every tree is a voicemail",
-            "Professional mailbox inspector",
-            "Leash goes on, joy goes up",
-            "Squirrel patrol, on duty",
-            "Nose to the ground, always",
-            "The neighborhood news tour",
-            "Slow down, smell the hydrant",
-            "One more block? One more block",
-            "Walkies, the main event",
-            "Pee-mail delivery route",
+            "Trees are voicemail",
+            "Mailbox inspector",
+            "Leash on, joy up",
+            "Squirrel patrol",
+            "Nose down, tail up",
+            "Neighborhood news tour",
+            "Smell the hydrant",
+            "One more block?",
+            "Walkies time",
+            "Pee-mail route",
             "Certified good walker"
         ],
         "jog": [
@@ -24,45 +24,45 @@ enum Taglines {
             "Cardio with a tail",
             "Run now, nap later",
             "Fast paws, happy heart",
-            "Outrun the mail truck",
-            "Tongue out, ears flapping",
+            "Outrun the mailman",
+            "Tongue out, ears up",
             "Personal trainer: dog",
             "Speedy business only",
-            "The zoomies have a plan",
+            "Zoomies with a plan",
             "Four legs beat two"
         ],
         "play": [
-            "Fetch, tug, general chaos",
-            "Throw it. Again. Again.",
+            "Fetch, tug, chaos",
+            "Throw it. Again.",
             "Ball is life",
-            "Squeaky toy symphony",
+            "Squeaky symphony",
             "Tug of war champion",
-            "Chaos, but make it cute",
+            "Cute chaos",
             "The zoomie hour",
-            "Professional fetch athlete",
+            "Pro fetch athlete",
             "Fun is a full-time job",
-            "Couch? Never heard of it"
+            "Couch? Never heard"
         ],
         "bathroom": [
             "Log the business",
             "Number one, number two",
             "Official potty report",
             "Nature called. Again.",
-            "Grass inspection complete",
+            "Grass inspected",
             "The scoop on the poop",
             "Every drop counts",
             "Bag it, tag it, log it",
-            "Potty news, breaking now",
+            "Breaking potty news",
             "Mission: accomplished"
         ],
         "mood": [
-            "How's the pup feeling?",
+            "How's the pup?",
             "Tail wag check",
-            "Vibe check, pup edition",
-            "Happy? Sleepy? Chaotic?",
+            "Pup vibe check",
+            "Happy? Sleepy? Chaos?",
             "Read the ears",
             "Feelings, but furry",
-            "What's the tail saying?",
+            "What's the tail say?",
             "Mood ring, dog edition",
             "Zoomies or snoozies?",
             "Pup feelings, logged"
@@ -78,9 +78,12 @@ enum Taglines {
         "mood": "checking how a dog is feeling"
     ]
 
+    /// Longest line that fits on one line on the smallest watch.
+    static let maxLength = 22
+
     /// A random line for the page, from the built-in ones and any fresh AI ones.
     static func random(_ key: String, extra: [String]? = nil) -> String {
-        let all = (builtIn[key] ?? []) + (extra ?? [])
+        let all = ((builtIn[key] ?? []) + (extra ?? [])).filter { $0.count <= maxLength }
         return all.randomElement() ?? ""
     }
 }

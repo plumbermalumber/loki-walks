@@ -77,10 +77,10 @@ struct SummaryView: View {
                 try? await Task.sleep(for: .seconds(min(0.5, max(0.05, ends.timeIntervalSinceNow))))
             }
             guard !Task.isCancelled else { return }
-            advance()
+            advance(from: showingReward)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, Date().timeIntervalSince(opened) >= limit { advance() }
+            if phase == .active, Date().timeIntervalSince(opened) >= limit { advance(from: showingReward) }
         }
     }
 
@@ -121,6 +121,9 @@ struct SummaryView: View {
                     Button(showingReward ? "Next" : "Done (\(left))") { tapped() }
                         .buttonStyle(TintedButtonStyle(tint: tint))
                         .monospacedDigit()
+                        // A second way to close right as the count hits zero, in case the
+                        // background timer gets held up by the watch.
+                        .onChange(of: left) { _, now in if now == 0 { advance(from: showingReward) } }
                 }
                 .padding(.top, 2)
             }
@@ -131,7 +134,10 @@ struct SummaryView: View {
     }
 
     /// Time's up: from the reward on to the summary, from the summary closed.
-    private func advance() {
+    /// `stage` is the step the caller saw (reward or summary), so two timers firing together
+    /// can't skip the summary.
+    private func advance(from stage: Bool) {
+        guard stage == showingReward else { return }
         if showingReward {
             WKInterfaceDevice.current().play(.click)
             withAnimation(.easeInOut(duration: 0.45)) { showingReward = false }
@@ -141,7 +147,7 @@ struct SummaryView: View {
     }
 
     /// From the reward, on to the summary. From the summary, close.
-    private func tapped() { advance() }
+    private func tapped() { advance(from: showingReward) }
 
     private func close() {
         guard model.summary != nil else { return }

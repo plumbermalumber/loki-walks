@@ -160,14 +160,14 @@ enum LocalAI {
         if #available(iOS 26.0, *), isAvailable {
             let session = LanguageModelSession(instructions: """
                 You write tiny, funny, kind captions for a dog app on Apple Watch.
-                Each caption is 2 to 5 words and under 28 characters. No emoji, quotes, hashtags or numbering.
+                Each caption is 2 to 4 words and at most 20 characters. No emoji, quotes, hashtags or numbering.
                 Nothing rude, gross or mean. Write 6 captions, one per line, and nothing else.
                 """)
             let response = try await session.respond(to: "Topic: \(topic). The style is like: \(examples.prefix(4).joined(separator: "; ")).")
             let trims = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"-•*0123456789.)"))
             return response.content.split(separator: "\n")
                 .map { $0.trimmingCharacters(in: trims) }
-                .filter { (3...28).contains($0.count) && !$0.contains(":") }
+                .filter { (3...Taglines.maxLength).contains($0.count) && !$0.contains(":") }
         }
         #endif
         throw Failure.unavailable
