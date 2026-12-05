@@ -73,7 +73,7 @@ struct WeightCard: View {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             SwipeDeleteRow {
                                 context.delete(entry)
-                                try? context.save()
+                                DataController.shared.save()
                             } content: {
                                 HStack {
                                     Text(entry.date.formatted(date: .abbreviated, time: .omitted)).font(.subheadline)

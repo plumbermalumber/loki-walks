@@ -74,6 +74,8 @@ struct DogsView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 20)
                 }
+                // Scrolling down tucks the tab bar away, scrolling up brings it back.
+                .tucksTabBar()
             }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
@@ -339,7 +341,7 @@ struct DogEditView: View {
                     }
 
                     if let dog {
-                        NavigationLink { DogHistoryView(dog: dog) } label: {
+                        SwipeSafeLink { DogHistoryView(dog: dog) } label: {
                             HStack {
                                 HistoryPreview(dog: dog)
                                 Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
@@ -421,7 +423,7 @@ struct DogEditView: View {
                     fold("contacts", "Contacts", "phone.fill", tint: .lokiMint, summary: contactsSummary,
                          footer: "Handy for sitters: it's all on the care sheet too.") {
                         if let dog, hasAnyPhone {
-                            NavigationLink { ContactsView(dog: dog) } label: {
+                            SwipeSafeLink { ContactsView(dog: dog) } label: {
                                 linkRow("Call or text", symbol: "phone.arrow.up.right.fill", tint: .lokiMint)
                             }
                             .buttonStyle(.plain)

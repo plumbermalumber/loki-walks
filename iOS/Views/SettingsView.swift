@@ -45,25 +45,7 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                 }
 
-                card("Weather on walks", "cloud.sun.rain.fill", tint: .lokiSky) {
-                    Toggle(isOn: $weatherAlerts) {
-                        Text("Rain and storm alerts").font(.headline)
-                    }
-                    .tint(.lokiSky)
-                    Text("During a walk, LOKI looks at the weather where you are about every 10 minutes. If rain or a storm is here or on the way, your iPhone and watch let you know once. The sound follows your ring switch, Focus and notification settings. It uses the location you already allowed for walks.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Link(destination: WalkWeather.legalURL) {
-                        Text("\u{F8FF} Weather · Data sources").font(.caption.weight(.semibold))
-                    }
-                    .tint(.lokiSky)
-                }
-
-                card("Units", "ruler", tint: .lokiMint) {
-                    GlassSegmented(options: [false, true], selection: $metric,
-                                   title: { $0 ? "Kilometers, kilograms" : "Miles, pounds" })
-                        .accessibilityLabel("Distance and weight")
-                }
-
+                // Who you are and how numbers show, together.
                 card("You", "person.fill", tint: .lokiSky) {
                     TextField("Your name (optional)", text: $walkerName)
                         .textContentType(.givenName)
@@ -71,25 +53,30 @@ struct SettingsView: View {
                         .onSubmit { Keyboard.dismiss() }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    Text("Shown on walks you log, so it's clear who took the dog out.")
+                    GlassSegmented(options: [false, true], selection: $metric,
+                                   title: { $0 ? "Kilometers, kilograms" : "Miles, pounds" })
+                        .accessibilityLabel("Distance and weight")
+                    Text("Your name shows on walks you log, so the household knows who took the dog out.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
-                card("Breeder mode", "person.2.fill", tint: .lokiPeach) {
-                    Toggle(isOn: $breeder.animation()) {
-                        Text("Breeder mode").font(.headline)
+                card("Weather on walks", "cloud.sun.rain.fill", tint: .lokiSky) {
+                    Toggle(isOn: $weatherAlerts) {
+                        Text("Rain and storm alerts").font(.headline)
                     }
-                    .tint(.lokiPeach)
-                    Text(breeder
-                         ? "On. Each dog's profile has a Family card: pick the mom and dad, and puppies fold out under their parents on the Dogs tab. Send a puppy's card to its new owner from there."
-                         : "For breeders: link puppies to their parents and send a puppy's card to its new owner. Off by default.")
+                    .tint(.lokiSky)
+                    Text("A heads up on your iPhone and watch if rain or a storm is here or on its way. Uses the location you already allowed for walks.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Link(destination: WalkWeather.legalURL) {
+                        Text("\u{F8FF} Weather · Data sources").font(.caption.weight(.semibold))
+                    }
+                    .tint(.lokiSky)
                 }
 
                 card("More", "slider.horizontal.3", tint: .lokiGold) {
                     NavigationLink { NotificationSettingsView() } label: { linkRow("Notifications", "bell.badge.fill") }
                         .buttonStyle(.plain)
-                    NavigationLink { ChimeSettingsView() } label: { linkRow("Activity timer", "timer") }
+                    NavigationLink { ChimeSettingsView() } label: { linkRow("Activity timer and voice", "timer") }
                         .buttonStyle(.plain)
                     NavigationLink { HouseholdView() } label: { linkRow("Household sharing", "person.2.fill") }
                         .buttonStyle(.plain)
@@ -105,7 +92,17 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                 }
 
-                card("Try it out", "wand.and.stars", tint: .lokiLilac) {
+                // Two optional extras in one place.
+                card("Extras", "wand.and.stars", tint: .lokiPeach) {
+                    Toggle(isOn: $breeder.animation()) {
+                        Text("Breeder mode").font(.headline)
+                    }
+                    .tint(.lokiPeach)
+                    Text(breeder
+                         ? "On. Each profile has a Family card: pick the mom and dad, and puppies fold out under their parents on the Dogs tab."
+                         : "Link puppies to their parents and send a puppy's card to its new owner.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Divider().opacity(0.3)
                     if let sample = sampleDog {
                         Button(role: .destructive) {
                             SampleDog.removeAll()
@@ -122,27 +119,28 @@ struct SettingsView: View {
                                 .font(.subheadline.weight(.semibold))
                         }
                     }
-                    Text("A made-up dog with two weeks of walks, potty breaks, moods, shots and a vet visit, so you can try walks with more than one dog and the Daily challenge. Remove it here anytime. Your own dogs aren't touched.")
+                    Text("A made-up dog with two weeks of history, to try things out. Removing it leaves your own dogs untouched.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
                 card("Apple Watch", "applewatch", tint: .lokiMint) {
-                    Text(watchStatus?.summary ?? "Checking...").font(.subheadline)
-                    Button("Check again") { watchStatus = WatchLauncher.status() }
-                        .font(.subheadline.weight(.semibold))
-                    Text("If LOKI won't install on your watch, the watch has to be paired with your Mac in Xcode first. Turn off any VPN on the iPhone while pairing.")
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(watchStatus?.summary ?? "Checking...").font(.subheadline)
+                        Spacer(minLength: 8)
+                        Button("Check again") { watchStatus = WatchLauncher.status() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("Not on your watch? Open the Watch app on your iPhone, find LOKI under Available Apps, and tap Install.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                // Privacy in a few honest lines. The full story is in About LOKI.
                 card("Your data", "lock.shield.fill", tint: .lokiMint) {
-                    point("Stored on this iPhone, your Apple Watch, and your own private iCloud. Never on our servers.", "internaldrive.fill")
                     point(cloud.text, cloud == .on ? "checkmark.icloud.fill" : "exclamationmark.icloud.fill")
                         .foregroundStyle(cloud == .on || cloud == .checking ? Color.primary : Color.lokiCoral)
-                    point("We never collect, see or sell your data. No sign-up, no ads, no tracking, no analytics.", "hand.raised.fill")
-                    point("Location is only used during a walk, to measure distance.", "location.fill")
+                    point("Kept on your devices and your own iCloud. Household sharing is encrypted on your iPhone before it leaves, so nobody else can read it. No ads, no tracking, no analytics, nothing sold.", "hand.raised.fill")
                 }
 
-                Text(Disclaimers.exercise).font(.caption).foregroundStyle(.secondary)
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)

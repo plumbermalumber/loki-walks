@@ -7,6 +7,8 @@ struct LOKIApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var importer = WorkoutImporter()
     @State private var showingSplash = true
+    /// An invite or pass link waiting for a yes. Links never join anything on their own.
+    @State private var pendingInvite: URL?
 
     init() {
         PhoneSync.shared.activate()
@@ -43,9 +45,22 @@ struct LOKIApp: App {
                 }
             }
                 .environment(importer)
-                // Opening an invite link joins the household.
+                // An invite link asks first. A link can come from anywhere (a web page, a message from
+                // a stranger), so it never joins a household or shares anything until you say yes.
                 .onOpenURL { url in
-                    Task { await InviteRouter.open(url) }
+                    guard url.scheme == "lokiwalks", url.host == "join" || url.host == "pass" else { return }
+                    pendingInvite = url
+                }
+                .alert(InviteRouter.title(for: pendingInvite), isPresented: Binding(
+                    get: { pendingInvite != nil }, set: { if !$0 { pendingInvite = nil } })) {
+                    Button(InviteRouter.confirm(for: pendingInvite)) {
+                        guard let url = pendingInvite else { return }
+                        pendingInvite = nil
+                        Task { await InviteRouter.open(url) }
+                    }
+                    Button("Not now", role: .cancel) { pendingInvite = nil }
+                } message: {
+                    Text(InviteRouter.message(for: pendingInvite))
                 }
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
@@ -61,7 +76,7 @@ struct LOKIApp: App {
                 .task {
                     // Household sharing, close to live, without costing battery: while LOKI is on
                     // screen, a tiny "anything new?" check (nothing is sent, no big sync). Every 30
-                    // seconds while things are happening, easing off to every 3 minutes when it's
+                    // seconds while things are happening, easing off to every 90 seconds when it's
                     // quiet, every 5 in Low Power Mode, and never while LOKI is in the background.
                     // Changes made on this iPhone go out on their own, about 2 seconds after.
                     var wait = 30.0
@@ -73,7 +88,7 @@ struct LOKIApp: App {
                             continue
                         }
                         let fresh = await HouseholdSync.shared.pullNow()
-                        wait = fresh > 0 ? 30 : min(wait * 2, 180)
+                        wait = fresh > 0 ? 30 : min(wait * 2, 90)
                     }
                 }
         }
@@ -189,6 +204,30 @@ enum Keyboard {
 enum TabSwipe {
     /// Settings switch, in Accessibility: "Swipe between tabs".
     static let enabledKey = "a11y.tabSwipe"
+
+    /// When a finger last moved clearly sideways across a page.
+    static var lastSideways = Date.distantPast
+
+    /// True right after a sideways swipe. A swipe that starts and ends on a big card would otherwise
+    /// also count as a tap on it (that's how Waffles' history opened when swiping from Dogs to Today).
+    static var recentlySwiped: Bool { Date().timeIntervalSince(lastSideways) < 0.4 }
+}
+
+/// A NavigationLink that ignores the "tap" at the end of a sideways swipe between tabs.
+struct SwipeSafeLink<Destination: View, Label: View>: View {
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            guard !TabSwipe.recentlySwiped else { return }
+            open = true
+        } label: {
+            label()
+        }
+        .navigationDestination(isPresented: $open) { destination() }
+    }
 }
 
 /// Places that use sideways swipes themselves (like swipe to delete), so tab swiping leaves them alone.
@@ -231,6 +270,7 @@ struct TabPage: ViewModifier {
                     .onChanged { value in
                         // Scrolling down tucks LOKI's bar away, scrolling up brings it back.
                         let dx = value.translation.width, dy = value.translation.height
+                        if abs(dx) > 25, abs(dx) > abs(dy) { TabSwipe.lastSideways = .now }
                         guard custom, abs(dy) > 30, abs(dy) > abs(dx) * 1.5 else { return }
                         TabBarState.shared.scrolled(down: dy < 0)
                     }

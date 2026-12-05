@@ -22,4 +22,23 @@ struct LokiWalkAttributes: ActivityAttributes {
     var kind: String
     var dogName: String
     var start: Date
+    /// One dry line for this walk, like "Reading the neighborhood news."
+    var tagline: String = ""
+
+    /// A line picked at random when the walk starts.
+    static func tagline(for kind: String) -> String {
+        let lines: [String]
+        switch kind {
+        case "jog":
+            lines = ["Zoomies, but organized.", "Outrunning the mail carrier.", "Tongue out, ears back.",
+                     "Cardio for two.", "Faster than the squirrel. Almost."]
+        case "play":
+            lines = ["Fetch. Repeat. Fetch.", "The ball is the meaning of life.", "Chaos, lovingly logged.",
+                     "Tug of war champion, warming up.", "Zero chill detected."]
+        default:
+            lines = ["Reading the neighborhood news.", "Sniffing every blade of grass.", "Professional hydrant inspector.",
+                     "Slow walk, good smells.", "Leash-powered adventure.", "Checking pee-mail."]
+        }
+        return lines.randomElement() ?? ""
+    }
 }

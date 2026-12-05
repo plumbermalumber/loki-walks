@@ -1,36 +1,16 @@
 import Foundation
 import WatchConnectivity
 
-/// Says a line out loud from the watch, through whatever you're listening on:
-/// if AirPods or headphones are playing on the iPhone, the iPhone says it there.
-/// Otherwise the watch says it.
+/// Says a line out loud for the watch, but never through the watch's own little speaker
+/// (it sounds rough). The iPhone says it instead: through its headphones (wired or Bluetooth,
+/// like AirPods) when they're connected, otherwise its own speaker, which follows the silent
+/// switch. Without the iPhone nearby the line stays silent; the on-screen message and the tap
+/// on your wrist still happen.
 enum Announcer {
     static func say(_ text: String, enabled: Bool) {
-        guard enabled, !text.isEmpty else { return }
-        guard WCSession.isSupported() else { Voice.say(text); return }
+        guard enabled, !text.isEmpty, WCSession.isSupported() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isReachable else { Voice.say(text); return }
-        let gate = Once()
-        let once: (@escaping () -> Void) -> Void = { gate.run($0) }
-        session.sendMessage([SyncKeys.speak: text], replyHandler: { reply in
-            once { if (reply["spoke"] as? Bool) != true { Voice.say(text) } }
-        }, errorHandler: { _ in
-            once { Voice.say(text) }
-        })
-        // If the iPhone is slow to answer, don't leave the moment silent.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { once { Voice.say(text) } }
-    }
-
-    /// Makes sure the line is said only once, whichever answer comes first.
-    private final class Once {
-        private let lock = NSLock()
-        private var done = false
-        func run(_ action: () -> Void) {
-            lock.lock()
-            let first = !done
-            done = true
-            lock.unlock()
-            if first { action() }
-        }
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage([SyncKeys.speak: text], replyHandler: { _ in }, errorHandler: { _ in })
     }
 }

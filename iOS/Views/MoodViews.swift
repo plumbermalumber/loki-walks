@@ -95,7 +95,7 @@ struct MoodCard: View {
     private func log(_ mood: DogMood) {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
             context.insert(MoodEntry(dogID: dog.id, mood: mood))
-            try? context.save()
+            DataController.shared.save()
         }
         justLogged = mood
     }
@@ -282,7 +282,7 @@ struct MoodHistoryView: View {
             ForEach(entries.prefix(60)) { entry in
                 SwipeDeleteRow {
                     context.delete(entry)
-                    try? context.save()
+                    DataController.shared.save()
                 } content: {
                     HStack(alignment: .top, spacing: 10) {
                         Text(entry.mood.emoji).font(.title3).frame(width: 28)

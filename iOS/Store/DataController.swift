@@ -94,9 +94,8 @@ final class DataController {
     /// Logs a mood for each dog, now.
     func logMood(_ mood: DogMood, dogIDs: [UUID], note: String = "", date: Date = .now) {
         for id in dogIDs { context.insert(MoodEntry(dogID: id, mood: mood, date: date, note: note)) }
-        try? context.save()
-        Reminders.reschedule()
-        WidgetWriter.refresh()
+        // save() also sends it to the household, the watch and the widgets.
+        save()
     }
 
     func moods() -> [MoodEntry] {
@@ -115,7 +114,7 @@ final class DataController {
         guard pounds > 0 else { return }
         context.insert(WeightEntry(dogID: dogID, pounds: pounds, date: date))
         if let dog = dogs().first(where: { $0.id == dogID }) { dog.weightLb = pounds }
-        try? context.save()
+        save()
     }
 
     /// The usual group: everyone at first, then whoever came along last time.

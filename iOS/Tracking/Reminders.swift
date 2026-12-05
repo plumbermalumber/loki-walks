@@ -18,7 +18,7 @@ enum Reminders {
             case .weekly: return "Weekly recap"
             case .bathroom: return "Potty pattern"
             case .mood: return "Mood check-in"
-            case .vaccines: return "Vaccine reminders"
+            case .vaccines: return "Vet and vaccine reminders"
             case .birthdays: return "Birthdays"
             }
         }
@@ -32,7 +32,7 @@ enum Reminders {
             case .weekly: return "Sunday evening: how the week went."
             case .bathroom: return "When it's been longer than usual since the last pee or poop, based on the last two weeks you logged."
             case .mood: return "\"How's Biscuit feeling?\" Answer right from the notification. Skipped if you already logged one."
-            case .vaccines: return "A week before a vaccine is due."
+            case .vaccines: return "A week before a vaccine is due, and the evening before a vet visit."
             case .birthdays: return "The morning of your dog's birthday."
             }
         }
@@ -276,6 +276,13 @@ enum Reminders {
                     add("loki.vaccine.\(shot.id.uuidString)", at: at(weekBefore, 10),
                         "\(dog.name)'s \(shot.name) is due next week",
                         "Due \(due.formatted(date: .abbreviated, time: .omitted)). Time to call the vet (and hide the treats until after).")
+                }
+                // The evening before a vet visit.
+                if let visit = dog.nextVetVisit, let dayBefore = calendar.date(byAdding: .day, value: -1, to: visit) {
+                    let place = dog.vetName.isEmpty ? "" : " at \(dog.vetName)"
+                    add("loki.vet.\(dog.id.uuidString)", at: at(dayBefore, 18),
+                        "\(dog.name)'s vet visit is tomorrow",
+                        "\(visit.formatted(date: .omitted, time: .shortened))\(place). Bring your questions (and a treat for after).")
                 }
             }
         }

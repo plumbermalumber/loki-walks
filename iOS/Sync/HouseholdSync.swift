@@ -179,7 +179,7 @@ final class HouseholdSync {
         guard isSharing, !applyingRemote else { return }
         pending?.cancel()
         pending = Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             await syncNow()
         }

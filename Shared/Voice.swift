@@ -2,7 +2,7 @@ import AVFoundation
 
 /// Says short lines out loud: "Pee logged. Hydrant secured." or "10 minutes of play."
 /// iPhone: through AirPods or headphones when they're connected, otherwise the speaker,
-/// which follows the silent switch. Apple Watch: through its speaker or connected AirPods.
+/// which follows the silent switch. The watch never uses its own speaker: it hands lines to the iPhone.
 /// Other audio (music, podcasts) dips for a moment instead of stopping.
 enum Voice {
     private static let synth = AVSpeechSynthesizer()

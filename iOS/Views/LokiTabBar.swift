@@ -19,6 +19,28 @@ final class TabBarState {
     }
 }
 
+/// Follows a page's scrolling for LOKI's own bar. Reads the real scroll position (iOS 18 and later),
+/// which is steadier than watching finger drags, so it works on every page, including Today.
+struct TucksTabBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
+                if new < 24 {
+                    TabBarState.shared.scrolled(down: false)
+                } else if abs(new - old) > 4 {
+                    TabBarState.shared.scrolled(down: new > old)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func tucksTabBar() -> some View { modifier(TucksTabBar()) }
+}
+
 struct TabItemInfo: Identifiable {
     let tag: Int
     let title: String

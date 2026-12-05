@@ -127,6 +127,25 @@ struct RewardsView: View {
         }
     }
 
+    /// Three badges per row, laid out all at once. A lazy grid kept guessing the page's height while
+    /// you scrolled, which made the page jump back up before you reached the bottom.
+    private func badgeGrid(_ badges: [Badge], earned: [Badge: Date], art: (image: Image?, cutout: Bool)) -> some View {
+        let rows = stride(from: 0, to: badges.count, by: 3).map { Array(badges[$0..<min($0 + 3, badges.count)]) }
+        return VStack(spacing: 14) {
+            ForEach(rows, id: \.self) { row in
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(row) { badge in
+                        badgeCell(badge, earned: earned, art: art)
+                            .frame(maxWidth: .infinity)
+                    }
+                    ForEach(0..<(3 - row.count), id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                    }
+                }
+            }
+        }
+    }
+
     private func badgesCard(earned: [Badge: Date], art: (image: Image?, cutout: Bool)) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -135,27 +154,15 @@ struct RewardsView: View {
                 Spacer()
                 Text("\(earned.count) of \(Badge.allCases.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
-                ForEach(Badge.allCases.filter { !$0.isSpecialDay && !$0.isChallenge }) { badge in
-                    badgeCell(badge, earned: earned, art: art)
-                }
-            }
+            badgeGrid(Badge.allCases.filter { !$0.isSpecialDay && !$0.isChallenge }, earned: earned, art: art)
             Text("Daily challenge").font(.subheadline.weight(.bold)).padding(.top, 6)
             Text("Earned by playing the Daily challenge on Today. Close answers count too.")
                 .font(.caption).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
-                ForEach(Badge.allCases.filter { $0.isChallenge }) { badge in
-                    badgeCell(badge, earned: earned, art: art)
-                }
-            }
+            badgeGrid(Badge.allCases.filter { $0.isChallenge }, earned: earned, art: art)
             Text("Special days").font(.subheadline.weight(.bold)).padding(.top, 6)
             Text("One day a year each. Miss it, and it's back next year.")
                 .font(.caption).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
-                ForEach(Badge.allCases.filter { $0.isSpecialDay }) { badge in
-                    badgeCell(badge, earned: earned, art: art)
-                }
-            }
+            badgeGrid(Badge.allCases.filter { $0.isSpecialDay }, earned: earned, art: art)
         }
         .padding(16)
         .glassCard()

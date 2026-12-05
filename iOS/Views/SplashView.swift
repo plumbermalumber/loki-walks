@@ -102,25 +102,25 @@ struct SplashView: View {
         .task { await play() }
     }
 
-    /// The glass: a thick slab of frosted Liquid Glass with rounded edges, floating just inside the
-    /// screen. The app underneath is softened by the frost and bends at the slab's rim, where real
+    /// The glass: a thick slab of frosted Liquid Glass covering the whole screen, edge to edge. The app underneath is softened by the frost and bends at the slab's rim, where real
     /// glass refracts. A band of light sweeps across it once. Frosted material before iOS 26.
     @State private var sheen = false
 
     @ViewBuilder
     private var frost: some View {
         GeometryReader { geo in
-            let slab = RoundedRectangle(cornerRadius: 54, style: .continuous)
+            // Edge to edge, with corners that follow the screen's own rounded corners.
+            let slab = RoundedRectangle(cornerRadius: 56, style: .continuous)
             ZStack {
                 Color.black.opacity(0.12)
                 if LiquidGlass.supported {
                     if #available(iOS 26.0, *) {
                         Color.clear
                             .glassEffect(.regular.tint(Color.lokiMint.opacity(0.1)), in: slab)
-                            .padding(10)
+                            
                     }
                 } else {
-                    slab.fill(.ultraThinMaterial).padding(10)
+                    slab.fill(.ultraThinMaterial)
                 }
                 // Light catching the glass: a soft band that sweeps across once.
                 LinearGradient(colors: [.clear, .white.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
@@ -128,13 +128,13 @@ struct SplashView: View {
                     .rotationEffect(.degrees(20))
                     .offset(x: sheen ? geo.size.width : -geo.size.width)
                     .blendMode(.plusLighter)
-                    .mask(slab.padding(10))
+                    .mask(slab)
                     .allowsHitTesting(false)
                 // A bright rim, like the edge of a pane catching the light.
                 slab
                     .strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05), .white.opacity(0.2)],
                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
-                    .padding(10)
+                    
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .onAppear {

@@ -117,6 +117,7 @@ struct TodayView: View {
                                     case .rewards: rewardsCard(dog)
                                     case .mood: MoodCard(dog: dog) { showingMood = true }
                                     case .weight: WeightCard(dog: dog)
+                                    case .care: CareCard(dog: dog)
                                     }
                                 }
                                 // Cards drift in one after another.
@@ -130,6 +131,8 @@ struct TodayView: View {
                     .padding(.bottom, 24)
                     .animation(.spring(response: 0.5, dampingFraction: 0.85), value: orderRaw)
                 }
+                // Scrolling down tucks the tab bar away, scrolling up brings it back.
+                .tucksTabBar()
             }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView(showsDone: true) } }
@@ -192,6 +195,13 @@ struct TodayView: View {
                 if !UserDefaults.standard.bool(forKey: "today.defaults.49") {
                     UserDefaults.standard.set(true, forKey: "today.defaults.49")
                     if hiddenRaw.isEmpty { hiddenRaw = TodayCard.defaultHidden }
+                }
+                // One time: the new Shots and vet visits card starts off, a tap away in Customize Today.
+                if !UserDefaults.standard.bool(forKey: "today.defaults.50") {
+                    UserDefaults.standard.set(true, forKey: "today.defaults.50")
+                    var off = TodayCard.hiddenSet(hiddenRaw)
+                    off.insert(.care)
+                    hiddenRaw = TodayCard.allCases.filter { off.contains($0) }.map(\.rawValue).joined(separator: ",")
                 }
             }
         }
@@ -539,7 +549,10 @@ struct TodayView: View {
     }
 
     private func bathroomTile(_ type: BathroomType, last: Date?, today: Int, forecast: BathroomForecast?) -> some View {
-        Button { historyFocus = type == .pee ? .pee : .poop } label: {
+        Button {
+            guard !TabSwipe.recentlySwiped else { return }
+            historyFocus = type == .pee ? .pee : .poop
+        } label: {
             bathroomTileBody(type, last: last, today: today, forecast: forecast)
         }
             .buttonStyle(.plain)
@@ -720,7 +733,7 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, challenge, progress, bathroom, rewards, week, log, mood, weight
+    case start, challenge, progress, bathroom, rewards, week, log, mood, weight, care
 
     static let storageKey = "todayOrder"
     /// Cards taken off Today, still there to add back.
@@ -736,7 +749,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
     }
     static let defaultOrder = "start,challenge,progress,bathroom,week,log"
     /// Off to start with, a tap away in Customize Today: a calmer first look.
-    static let defaultHidden = "week,log,weight"
+    static let defaultHidden = "week,log,weight,care"
 
     var id: String { rawValue }
 
@@ -751,6 +764,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .rewards: return "Streak and badges"
         case .mood: return "Mood"
         case .weight: return "Weight"
+        case .care: return "Shots and vet visits"
         }
     }
 
@@ -765,6 +779,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .rewards: return "medal.fill"
         case .mood: return "heart.fill"
         case .weight: return "scalemass.fill"
+        case .care: return "cross.case.fill"
         }
     }
 

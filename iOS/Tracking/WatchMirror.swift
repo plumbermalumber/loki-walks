@@ -89,7 +89,8 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         let attributes = LokiWalkAttributes(kindTitle: latest.kind.title, symbol: latest.kind.symbol,
                                             kind: latest.kind.rawValue,
                                             dogName: latest.dogName.isEmpty ? "On your watch" : latest.dogName,
-                                            start: latest.start)
+                                            start: latest.start,
+                                            tagline: LokiWalkAttributes.tagline(for: latest.kind.rawValue))
         do {
             liveActivity = try ActivityKit.Activity<LokiWalkAttributes>.request(attributes: attributes, content: .init(state: state(latest), staleDate: nil),
                                                 pushType: nil)

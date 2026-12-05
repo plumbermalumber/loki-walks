@@ -126,7 +126,8 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     private func startLiveActivity(_ kind: ActivityKind, dogNames: String) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled, let startDate else { return }
         let attributes = LokiWalkAttributes(kindTitle: kind.title, symbol: kind.symbol, kind: kind.rawValue,
-                                            dogName: dogNames, start: startDate)
+                                            dogName: dogNames, start: startDate,
+                                            tagline: LokiWalkAttributes.tagline(for: kind.rawValue))
         let state = LokiWalkAttributes.ContentState(distanceText: kind.tracksDistance ? Format.distance(0, metric: metric) : "")
         liveActivity = try? ActivityKit.Activity<LokiWalkAttributes>.request(attributes: attributes, content: .init(state: state, staleDate: nil), pushType: nil)
     }

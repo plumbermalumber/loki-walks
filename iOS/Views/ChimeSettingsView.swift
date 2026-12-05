@@ -44,7 +44,7 @@ struct ChimeSettingsView: View {
 
                 card("Say it out loud", "speaker.wave.2.fill", tint: .lokiSky) {
                     Toggle("Voice", isOn: Binding(get: { settings.speaks }, set: { settings.voice = $0 }))
-                    Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" When AirPods are in, it comes through them, even for walks on your watch. Otherwise the speaker, and the silent switch keeps it quiet.")
+                    Text("LOKI says logs and reminders out loud, like \"Pee logged. Hydrant secured.\" or \"10 minutes of play.\" It plays on your iPhone, through AirPods or other headphones when they're connected, otherwise the speaker (the silent switch keeps it quiet). Walks on your watch speak through your iPhone too, never the watch's own speaker.")
                         .font(.caption).foregroundStyle(.secondary)
                     if settings.speaks {
                         VoicePicker(name: $settings.voiceName)

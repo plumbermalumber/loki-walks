@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// "Start a walk", then "Start a jog", then "Start a play session", rolling over every couple of seconds,
 /// so it's clear the button leads to all three.
@@ -120,5 +121,92 @@ struct ContactsView: View {
         let digits = phone.filter { $0.isNumber || $0 == "+" }
         guard !digits.isEmpty else { return nil }
         return URL(string: "\(scheme):\(digits)")
+    }
+}
+
+/// Today's card for what's coming up at the vet: shots due soon (or overdue) and the next visit.
+/// Off to start with; add it in Customize Today. Reminders for these are in Settings, Notifications.
+struct CareCard: View {
+    let dog: Dog
+    @Query(sort: \Vaccine.given, order: .reverse) private var vaccines: [Vaccine]
+    @State private var addingShot = false
+
+    private struct Item: Identifiable {
+        let id: String
+        let title: String
+        let date: Date
+        let symbol: String
+        let tint: Color
+    }
+
+    /// The latest record of each shot that has a due date, then the next vet visit, soonest first.
+    private var items: [Item] {
+        var seen = Set<String>()
+        var list: [Item] = []
+        for shot in vaccines where shot.dogID == dog.id {
+            let key = shot.name.lowercased()
+            guard !seen.contains(key), let due = shot.due else { continue }
+            seen.insert(key)
+            list.append(Item(id: shot.id.uuidString, title: shot.name, date: due, symbol: "syringe.fill",
+                             tint: due < .now ? .lokiCoral : .lokiMint))
+        }
+        if let visit = dog.nextVetVisit, visit > .now {
+            list.append(Item(id: "vet", title: dog.vetName.isEmpty ? "Vet visit" : dog.vetName, date: visit,
+                             symbol: "stethoscope", tint: .lokiSky))
+        }
+        return Array(list.sorted { $0.date < $1.date }.prefix(4))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "cross.case.fill").accessibilityHidden(true)
+                Text("Shots and vet visits").font(.subheadline.weight(.bold))
+                Spacer(minLength: 0)
+                Button { addingShot = true } label: {
+                    Image(systemName: "plus").font(.subheadline.weight(.bold))
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .glassOrb()
+                .accessibilityLabel("Add a shot")
+            }
+            .foregroundStyle(Color.lokiMint)
+
+            if items.isEmpty {
+                Text("Nothing coming up. Add a shot with +, or a vet visit on \(dog.name)'s Dogs page.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(items) { item in
+                    HStack(spacing: 10) {
+                        Image(systemName: item.symbol)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(item.tint)
+                            .frame(width: 24)
+                        Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(when(item.date))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(item.date < .now ? Color.lokiCoral : .secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .glassCard(radius: 24)
+        .sheet(isPresented: $addingShot) { NavigationStack { VaccineEditView(dog: dog) } }
+    }
+
+    private func when(_ date: Date) -> String {
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: date)).day ?? 0
+        switch days {
+        case ..<0: return "Overdue, \(date.formatted(.dateTime.month(.abbreviated).day()))"
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case 2...13: return "In \(days) days"
+        default: return date.formatted(.dateTime.month(.abbreviated).day())
+        }
     }
 }

@@ -110,6 +110,8 @@ struct VetView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 20)
                 }
+                // Scrolling down tucks the tab bar away, scrolling up brings it back.
+                .tucksTabBar()
             }
             .navigationTitle("Share")
             .toolbar(.hidden, for: .navigationBar)

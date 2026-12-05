@@ -402,6 +402,26 @@ final class PassSync {
 /// Every LOKI link goes through here: household invites and sitter passes.
 @MainActor
 enum InviteRouter {
+    /// The question shown before an invite link does anything.
+    static func title(for url: URL?) -> String {
+        url?.host == "pass" ? "Accept this dog-sitting pass?" : "Join this household?"
+    }
+
+    static func confirm(for url: URL?) -> String {
+        url?.host == "pass" ? "Accept" : "Join"
+    }
+
+    @MainActor
+    static func message(for url: URL?) -> String {
+        if url?.host == "pass" {
+            let name = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+                .queryItems?.first(where: { $0.name == "n" })?.value ?? "A dog"
+            return "\(String(name.prefix(40))) will stay on this iPhone until the pass ends, and what you log for them goes back to their owner. Only accept passes from people you know."
+        }
+        let already = HouseholdSync.shared.isSharing ? " This replaces the household you're in now." : ""
+        return "Everyone in it will see your dogs, walks, weights and shots.\(already) Only join if this link came from someone you know."
+    }
+
     @discardableResult
     static func open(_ url: URL) async -> Bool {
         if url.host == "pass" { return await PassSync.shared.accept(url) }
