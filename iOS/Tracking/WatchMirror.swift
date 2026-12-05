@@ -161,7 +161,10 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
                               metric: UserDefaults.standard.bool(forKey: Units.key), paused: false,
                               dogIDs: picked?.dogIDs)
         let title = "LOKI \(latest?.kind.title.lowercased() ?? "walk")"
-        Task { @MainActor in AirPodsPresses.shared.start(title: title) }
+        Task { @MainActor in
+            AirPodsPresses.shared.start(title: title)
+            HeadGestures.shared.start()
+        }
         // Give the watch a moment to send the dog's name, then show it either way.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.session != nil else { return }
@@ -240,7 +243,10 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
             Task { @MainActor in HouseholdSync.shared.walkEnded() }
         }
         Task { @MainActor in
-            if !PhoneTracker.shared.isActive { AirPodsPresses.shared.stop() }
+            if !PhoneTracker.shared.isActive {
+                AirPodsPresses.shared.stop()
+                HeadGestures.shared.stop()
+            }
         }
         pees = 0
         poops = 0

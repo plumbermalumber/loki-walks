@@ -78,6 +78,7 @@ struct WatchWalkView: View {
         )
         .onAppear {
             AirPodsPresses.shared.start(title: "LOKI \(kind.title.lowercased())")
+            HeadGestures.shared.start()
         }
         // Asked the watch to start, and nothing after 15 seconds: say so, and offer the iPhone.
         .task(id: mirror.starting) {

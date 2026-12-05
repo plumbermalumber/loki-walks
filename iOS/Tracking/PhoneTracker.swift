@@ -69,7 +69,10 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogs: dogNames) }
         scheduleChimes()
         // AirPods press to log, if it's switched on.
-        Task { @MainActor in AirPodsPresses.shared.start(title: "LOKI \(kind.title.lowercased())") }
+        Task { @MainActor in
+            AirPodsPresses.shared.start(title: "LOKI \(kind.title.lowercased())")
+            HeadGestures.shared.start()
+        }
     }
 
     // MARK: Timer chime
@@ -196,6 +199,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
             Task { @MainActor in
                 HouseholdSync.shared.walkEnded()
                 AirPodsPresses.shared.stop()
+                HeadGestures.shared.stop()
             }
         }
         endLiveActivity()

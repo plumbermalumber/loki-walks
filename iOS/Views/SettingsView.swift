@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var watchStatus: WatchLauncher.Status?
     @State private var cloud: CloudCheck.Status = .checking
     @AppStorage(AirPodsPresses.key) private var airPodsPresses = false
+    @AppStorage(HeadGestures.key) private var headGestures = false
     @State private var weatherResult: String?
     @State private var checkingWeather = false
 
@@ -99,6 +100,22 @@ struct SettingsView: View {
                     }
                     .tint(.lokiLilac)
                     Text("During a walk, press an AirPods stem once to log a pee, twice for a poop. LOKI says it back. It can't work while music or a podcast plays, since the presses go to that app then. Works with most wired and Bluetooth headphones too.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Divider().opacity(0.3)
+                    Toggle(isOn: $headGestures) {
+                        HStack(spacing: 6) {
+                            Text("Nod or shake").font(.headline)
+                            Text("BETA")
+                                .font(.caption2.weight(.heavy)).tracking(1)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.lokiLilac.opacity(0.25), in: Capsule())
+                        }
+                    }
+                    .tint(.lokiLilac)
+                    .onChange(of: headGestures) { _, on in
+                        if on { HeadGestures.shared.askPermission() } else { HeadGestures.shared.stop() }
+                    }
+                    Text("Works with music playing. During a walk, nod twice to log a pee, shake your head twice for a poop. Make each one quick and clear. LOKI says it back so you know it worked. Needs AirPods Pro, AirPods Max, AirPods (3rd generation) or newer. Motion data stays on this iPhone. It's new, so it may now and then mistake a head turn for a shake.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 

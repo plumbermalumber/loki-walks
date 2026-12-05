@@ -6,8 +6,9 @@ import Foundation
 @MainActor
 enum LiveLog {
     /// `lockScreen`: also light up the lock screen with "Pee logged", for taps made there.
+    /// `alwaysSay`: say it out loud even if spoken lines are off (a nod or shake has no other way to confirm).
     @discardableResult
-    static func bathroom(_ type: BathroomType, lockScreen: Bool) -> (badge: Badge, dogName: String)? {
+    static func bathroom(_ type: BathroomType, lockScreen: Bool, alwaysSay: Bool = false) -> (badge: Badge, dogName: String)? {
         let tracker = PhoneTracker.shared
         let mirror = WatchMirror.shared
         let onWatch = !tracker.isActive && mirror.latest != nil
@@ -27,7 +28,7 @@ enum LiveLog {
             Task { await mirror.send(PhoneCommand(logged: type)) }
         }
         if lockScreen { LiveFeedback.confirm(type) }
-        Voice.say(Quips.spoken(type), enabled: ChimeSettings.load().speaks)
+        Voice.say(Quips.spoken(type), enabled: alwaysSay || ChimeSettings.load().speaks)
         return reward
     }
 }
