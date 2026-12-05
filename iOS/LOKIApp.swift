@@ -105,6 +105,10 @@ struct LOKIApp: App {
                 await importer.refresh()
             }
             Task {
+                try? await Task.sleep(for: wait + .seconds(8))
+                await FunnyLines.refreshIfDue()
+            }
+            Task {
                 try? await Task.sleep(for: wait)
                 await HouseholdSync.shared.syncNow()
                 await PassSync.shared.syncNow()

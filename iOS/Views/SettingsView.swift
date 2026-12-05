@@ -13,6 +13,8 @@ struct SettingsView: View {
     @AppStorage("walkerName") private var walkerName = ""
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
     @AppStorage(BathroomForecast.showKey) private var pottyForecast = false
+    @AppStorage(FunnyLines.key) private var funnyLines = true
+    @AppStorage(WalkWeather.aiKey) private var weatherAI = true
     @AppStorage(WalkWeather.alertsKey) private var weatherAlerts = true
     @AppStorage(Breeder.key) private var breeder = false
     @State private var watchStatus: WatchLauncher.Status?
@@ -41,6 +43,19 @@ struct SettingsView: View {
                         }
                         .tint(.lokiLilac)
                         Text("Shows an estimate on Today's bathroom card, from your dog's last two weeks. Off by default.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Toggle(isOn: $weatherAI) {
+                            Text("Weather heads up on walks").font(.subheadline.weight(.semibold))
+                        }
+                        .tint(.lokiLilac)
+                        Text("On the iPhone's live screen, one line about the next hour, written from Apple Weather's forecast. Labeled AI.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Toggle(isOn: $funnyLines) {
+                            Text("Fresh funny lines").font(.subheadline.weight(.semibold))
+                        }
+                        .tint(.lokiLilac)
+                        .onChange(of: funnyLines) { _, _ in PhoneSync.shared.pushSnapshot() }
+                        Text("New silly lines under Walk, Jog, Play, Pee & Poop and Mood on the watch, written about once a day.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     NavigationLink { PromiseView(focusAI: true) } label: {

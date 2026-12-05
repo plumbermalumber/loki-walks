@@ -254,6 +254,9 @@ struct ChallengeView: View {
     /// Badges this challenge just unlocked, shown with the score.
     @State private var newBadges: [Badge] = []
     @State private var finished = false
+    /// The full reward screen, one badge at a time, like after a walk.
+    @State private var rewardQueue: [Badge] = []
+    @AppStorage(DogArt.animateKey) private var animatePhotos = true
 
     private var total: Int { savedScore ?? grades.reduce(0) { $0 + $1.points } }
 
@@ -290,6 +293,22 @@ struct ChallengeView: View {
             }
         }
         .task { await load() }
+        .fullScreenCover(isPresented: Binding(get: { !rewardQueue.isEmpty }, set: { if !$0 { rewardQueue = [] } })) {
+            if let badge = rewardQueue.first {
+                let art = rewardArt
+                RewardScreen(badge: badge, dogName: dog.name, art: art.image, artIsCutout: art.cutout) {
+                    withAnimation { _ = rewardQueue.removeFirst() }
+                }
+                .id(badge)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var rewardArt: (image: Image?, cutout: Bool) {
+        guard let photo = dog.photo else { return (nil, false) }
+        if animatePhotos, let lifted = DogArt.shared.cutout(for: dog) { return (Image(uiImage: lifted), true) }
+        return (UIImage(data: photo).map { Image(uiImage: $0) }, false)
     }
 
     private var header: some View {
@@ -564,6 +583,8 @@ struct ChallengeView: View {
     private func advance() {
         guard index + 1 < questions.count else {
             withAnimation { finished = true }
+            // Each badge it unlocked gets the full reward screen.
+            rewardQueue = newBadges
             return
         }
         withAnimation {

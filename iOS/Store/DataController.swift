@@ -323,6 +323,7 @@ final class DataController {
                              chime: ChimeSettings.load(),
                              names: CustomNames.all,
                              theme: UserDefaults.standard.string(forKey: AppTheme.key),
-                             watchOrder: WatchScreen.order().map(\.rawValue))
+                             watchOrder: WatchScreen.order().map(\.rawValue),
+                             taglines: FunnyLines.saved)
     }
 }

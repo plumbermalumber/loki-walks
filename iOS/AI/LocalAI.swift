@@ -153,6 +153,46 @@ enum LocalAI {
         throw Failure.unavailable
     }
 
+    /// A few tiny funny captions for a watch page (2 to 5 words each). Anything too long,
+    /// empty or odd is dropped. Used by FunnyLines.
+    static func funnyLines(about topic: String, examples: [String]) async throws -> [String] {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), isAvailable {
+            let session = LanguageModelSession(instructions: """
+                You write tiny, funny, kind captions for a dog app on Apple Watch.
+                Each caption is 2 to 5 words and under 28 characters. No emoji, quotes, hashtags or numbering.
+                Nothing rude, gross or mean. Write 6 captions, one per line, and nothing else.
+                """)
+            let response = try await session.respond(to: "Topic: \(topic). The style is like: \(examples.prefix(4).joined(separator: "; ")).")
+            let trims = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"-•*0123456789.)"))
+            return response.content.split(separator: "\n")
+                .map { $0.trimmingCharacters(in: trims) }
+                .filter { (3...28).contains($0.count) && !$0.contains(":") }
+        }
+        #endif
+        throw Failure.unavailable
+    }
+
+    /// One short heads up about the next hour of weather for a walk, from Apple Weather's
+    /// forecast facts only. It never adds numbers or conditions of its own.
+    static func weatherTake(facts: String, activity: String) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), isAvailable {
+            let session = LanguageModelSession(instructions: """
+                You give a dog walker one short, friendly heads up about the next hour of weather.
+                Use only the forecast facts given. Never invent numbers, times or conditions.
+                Mention paws, water, shade or a towel only when the facts call for it (heat, cold, rain).
+                One sentence, at most 18 words. No emoji.
+                """)
+            let response = try await session.respond(to: "Activity: \(activity). Forecast: \(facts)")
+            let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"")))
+            guard !text.isEmpty, text.count <= 160, !text.contains("\n") else { throw Failure.unavailable }
+            return text
+        }
+        #endif
+        throw Failure.unavailable
+    }
+
     /// Two or three plain sentences about a dog's recent history, for anyone who'd rather
     /// read or hear a summary than read a chart (great with VoiceOver).
     static func summarize(facts: String) async throws -> String {

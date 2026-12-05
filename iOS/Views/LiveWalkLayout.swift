@@ -30,6 +30,13 @@ struct LiveWalkLayout: View {
     let onEnd: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Pee and Poop use the theme color, the same as on the watch.
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
+    @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(WalkWeather.aiKey) private var weatherAI = true
+    /// The optional AI heads up about the next hour.
+    @State private var aiTake: String?
     @State private var pulse = false
     @State private var baseMinutes = 0
 
@@ -41,7 +48,7 @@ struct LiveWalkLayout: View {
             // Only the ring and the numbers redraw each second. The header and buttons stay put.
             VStack(spacing: 16) {
                 header
-                weatherChip
+                weatherCard
                 if let replacement {
                     Spacer(minLength: 0)
                     replacement
@@ -109,26 +116,68 @@ struct LiveWalkLayout: View {
         }
     }
 
-    /// The temperature and sky right now, from Apple Weather. "--°" until it answers.
-    private var weatherChip: some View {
+    /// The weather now and over the next hour, from Apple Weather, so you know what's coming.
+    /// "--°" until it answers. With AI on, one labeled line puts the next hour in plain words.
+    private var weatherCard: some View {
         let weather = WalkWeather.shared
         let temp = weather.temperatureText(metric: metric)
-        return HStack(spacing: 6) {
-            Image(systemName: weather.symbol ?? "cloud.sun.fill")
-                .symbolRenderingMode(.multicolor)
-            Text(temp ?? "--°")
-                .font(.subheadline.weight(.heavy)).monospacedDigit()
-                .foregroundStyle(temp == nil ? Color.secondary : Color.primary)
-            if let name = weather.conditionName {
-                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    .lineLimit(1)
+        let later = weather.laterText(metric: metric)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: weather.symbol ?? "cloud.sun.fill")
+                    .font(.system(size: 30))
+                    .symbolRenderingMode(.multicolor)
+                    .frame(width: 38)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(temp ?? "--°")
+                        .font(.title2.weight(.heavy)).monospacedDigit()
+                        .foregroundStyle(temp == nil ? Color.secondary : Color.primary)
+                    Text(weather.conditionName ?? "Checking the sky…")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if let later {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("IN AN HOUR").font(.caption2.weight(.heavy)).tracking(1).foregroundStyle(.secondary)
+                        HStack(spacing: 5) {
+                            Image(systemName: weather.laterSymbol ?? "cloud.fill").symbolRenderingMode(.multicolor)
+                            Text(later).font(.headline.weight(.heavy)).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            if let rain = weather.rainOutlook {
+                let dry = rain.hasPrefix("No") || rain.hasPrefix("Dry")
+                Label(rain, systemImage: dry ? "sun.max.fill" : "cloud.rain.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(dry ? Color.lokiButter : Color.lokiSky)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            if let aiTake, aiEnabled, weatherAI {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "sparkles").font(.caption.weight(.bold)).foregroundStyle(Color.lokiLilac)
+                    Text(aiTake).font(.caption.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text("AI").font(.caption2.weight(.heavy)).foregroundStyle(Color.lokiLilac)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.lokiLilac.opacity(0.18), in: Capsule())
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("AI guess: \(aiTake)")
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 7)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(temp.map { "\(weather.conditionName ?? "Weather"), \($0)" } ?? "Weather loading")
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        // A new forecast: a new AI line (only with AI on). It only rewords Apple Weather's numbers.
+        .task(id: weather.forecastAt) {
+            guard aiEnabled, weatherAI, LocalAI.isAvailable,
+                  let facts = weather.forecastFacts(metric: metric) else { return }
+            aiTake = try? await LocalAI.weatherTake(facts: facts, activity: kind.title.lowercased())
+        }
     }
 
     private var title: String {
@@ -256,8 +305,8 @@ struct LiveWalkLayout: View {
     /// Pee, poop and end, in one glass tray.
     private var buttons: some View {
         HStack(spacing: 24) {
-            RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: 76, floater: "drop.fill", action: onPee)
-            RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: 76, poop: true, floater: "poop", action: onPoop)
+            RoundIconButton(symbol: "drop.fill", tint: accent, label: "Log a pee", size: 76, floater: "drop.fill", action: onPee)
+            RoundIconButton(symbol: "circle", tint: accent, label: "Log a poop", size: 76, poop: true, floater: "poop", action: onPoop)
             RoundIconButton(symbol: endSymbol, tint: endTint, label: endLabel, size: 76, action: onEnd)
         }
         .frame(maxWidth: .infinity)

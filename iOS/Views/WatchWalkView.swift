@@ -39,9 +39,13 @@ struct WatchWalkView: View {
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large)
                 Text("Saving your walk…").font(.title3.weight(.heavy))
-                Button("Close") { mirror.closeSummary() }
-                    .buttonStyle(TintedButtonStyle(tint: .secondary))
             }
+        }
+        // If the watch never sends the summary, this closes on its own.
+        .task {
+            try? await Task.sleep(for: .seconds(25))
+            guard !Task.isCancelled, mirror.latest == nil, mirror.ended == nil else { return }
+            mirror.closeSummary()
         }
     }
 

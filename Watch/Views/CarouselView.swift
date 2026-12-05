@@ -77,19 +77,19 @@ struct WatchPageLayout<Content: View>: View {
                 .onChange(of: dimmed) { _, down in breathing(!down) }
                 .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .font(.system(size: 25, weight: .heavy, design: .rounded))
                 .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(tagline)
-                .font(.system(size: 14))
+                .font(.system(size: 15.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
             content()
-                .padding(.top, 4)
+                .padding(.top, 1)
         }
         .padding(.horizontal, 8)
     }
@@ -117,9 +117,11 @@ struct MoodPage: View {
     private var loggedToday: Bool {
         lastAt > 0 && Calendar.current.isDateInToday(Date(timeIntervalSince1970: lastAt))
     }
+    /// A new funny line each time the page shows.
+    @State private var line = Taglines.random("mood")
     private var tagline: String {
         if loggedToday, let last { return "Today: \(last.title.lowercased())" }
-        return "How's the pup feeling?"
+        return line
     }
 
     var body: some View {
@@ -130,9 +132,10 @@ struct MoodPage: View {
                     .multilineTextAlignment(.center)
             } else {
                 Button("Log mood") { showingRing = true }
-                    .buttonStyle(TintedButtonStyle(tint: accent))
+                    .buttonStyle(TintedButtonStyle(tint: accent, height: 42))
             }
         }
+        .onAppear { line = Taglines.random("mood", extra: model.snapshot.taglines?["mood"]) }
         .sheet(isPresented: $showingRing) { MoodRingView() }
     }
 }
@@ -310,9 +313,12 @@ struct ActivityPage: View {
     @Environment(WatchModel.self) private var model
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
+    /// A new funny line each time the page shows.
+    @State private var line = ""
 
     var body: some View {
-        WatchPageLayout(symbol: kind.symbol, motion: PageGlyph.Motion(kind), title: kind.title, tagline: kind.tagline, accent: accent) {
+        WatchPageLayout(symbol: kind.symbol, motion: PageGlyph.Motion(kind), title: kind.title,
+                        tagline: line.isEmpty ? kind.tagline : line, accent: accent) {
             if model.snapshot.dogs.isEmpty {
                 Text("Add a dog on your iPhone first.")
                     .font(.footnote.weight(.semibold))
@@ -321,7 +327,7 @@ struct ActivityPage: View {
                 HStack(spacing: 8) {
                     ForEach(BathroomType.allCases) { type in
                         Button(type.title) { model.logBathroom(type) }
-                            .buttonStyle(TintedButtonStyle(tint: accent))
+                            .buttonStyle(TintedButtonStyle(tint: accent, height: 42))
                     }
                 }
             } else {
@@ -332,10 +338,11 @@ struct ActivityPage: View {
                         model.start(kind)
                     }
                 }
-                .buttonStyle(TintedButtonStyle(tint: accent))
+                .buttonStyle(TintedButtonStyle(tint: accent, height: 42))
                 .accessibilityLabel("Start \(kind.title)")
             }
         }
+        .onAppear { line = Taglines.random(kind.rawValue, extra: model.snapshot.taglines?[kind.rawValue]) }
     }
 }
 

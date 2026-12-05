@@ -172,6 +172,8 @@ struct WatchSnapshot: Codable {
     var theme: String? = nil
     /// The order of the watch's screens, set on the iPhone. Raw values of WatchScreen.
     var watchOrder: [String]? = nil
+    /// Fresh funny lines for the watch pages, written on the iPhone by on-device AI (when on).
+    var taglines: [String: [String]]? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }

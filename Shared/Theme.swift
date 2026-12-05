@@ -308,13 +308,14 @@ struct GlassCard: ViewModifier {
 /// Tinted glass pill button, like the watch Start button.
 struct TintedButtonStyle: ButtonStyle {
     var tint: Color = .lokiMint
+    var height: CGFloat = 48
     @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
             .font(.headline)
             .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: height)
         return Group {
             if liquid && LiquidGlass.supported {
                 if #available(iOS 26.0, watchOS 26.0, *) {
