@@ -30,6 +30,9 @@ final class FlickDetector {
     private var inPeak = false
     private var peakStart = Date.distantPast
     private var peakTwist = 0.0
+    /// The last moment the wrist was twisting hard. A real flick often twists a split
+    /// second before the jolt peaks, so a twist just before counts too.
+    private var lastTwistAt = Date.distantPast
     private var firstAt: Date?
     private var quietUntil = Date.distantPast
 
@@ -63,6 +66,7 @@ final class FlickDetector {
         inPeak = false
         peakTwist = 0
         firstAt = nil
+        lastTwistAt = .distantPast
     }
 
     private func check(_ data: CMDeviceMotion, at now: Date) {
@@ -71,6 +75,7 @@ final class FlickDetector {
         let r = data.rotationRate
         let spin = (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot()
 
+        if spin >= twist { lastTwistAt = now }
         // A first flick that never got a partner: forget it.
         if let first = firstAt, !inPeak, now.timeIntervalSince(first) > window { firstAt = nil }
         // Just logged one: ignore the wrist settling down.
@@ -79,10 +84,13 @@ final class FlickDetector {
         if inPeak {
             peakTwist = max(peakTwist, spin)
             // The jolt is over once it drops well below the threshold.
-            guard g < jolt * 0.45 else { return }
+            guard g < jolt * 0.5 else { return }
             inPeak = false
             // Too long to be a snap of the wrist (a stumble, a long pull): not a flick.
-            guard now.timeIntervalSince(peakStart) < 0.45, peakTwist >= twist else { return }
+            guard now.timeIntervalSince(peakStart) < 0.5 else { return }
+            // It has to twist too: during the jolt, or just before it.
+            let twisted = peakTwist >= twist || peakStart.timeIntervalSince(lastTwistAt) < 0.2
+            guard twisted else { return }
             counted(at: peakStart)
             return
         }

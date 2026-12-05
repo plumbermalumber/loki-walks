@@ -21,6 +21,9 @@ final class WatchModel: NSObject {
     var metric: Bool { snapshot.metric ?? false }
     var selectedDogIDs: Set<UUID> = []
     var summary: Summary?
+    /// True from End until the summary is ready, so the walk screen stays up in between
+    /// (instead of flashing the home pages).
+    private(set) var wrapping = false
     var toast: String?
     /// A walk or jog that ended with no pee or poop logged. Asked about right after the summary.
     var pottyAsk: ActivityRecord?
@@ -152,7 +155,10 @@ final class WatchModel: NSObject {
     }
 
     func finish() async {
+        guard !wrapping else { return }
         flicks.stop()
+        wrapping = true
+        defer { wrapping = false }
         guard let result = await workout.end(saveToHealth: saveToHealth) else { return }
         let dogs = selectedDogs
         let record = ActivityRecord(

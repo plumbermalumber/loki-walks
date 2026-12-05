@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 /// After a session: a reward first if one was unlocked (about 4 seconds, or tap Next), then
 /// always the summary, which closes itself after 10 seconds. The count runs whether or not you're
@@ -13,6 +14,8 @@ struct SummaryView: View {
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     @State private var popped = false
     @State private var shine = false
+    /// The summary's ring fills once the summary shows (not while the reward is up).
+    @State private var ringFilled = false
     /// When the current part (reward or summary) started, and when it ends on its own.
     @State private var opened = Date()
     /// One of the 8-bit shows, different each time.
@@ -39,11 +42,50 @@ struct SummaryView: View {
         ZStack {
             if showingReward {
                 RewardBurst(tint: badgeColor)
+                    .transition(.opacity)
             } else {
                 // 8-bit fun across the whole screen. Characters wrap from one edge to the other.
-                ScreenRomp(style: romp, tint: accent, animating: popped && !reduceMotion)
+                ScreenRomp(style: romp, tint: accent, animating: !reduceMotion)
+                    .transition(.opacity)
             }
 
+            content
+                .id(showingReward)
+                .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.85)),
+                                        removal: .opacity.combined(with: .scale(scale: 1.1))))
+        }
+        .background(GlowBackground(colors: [tint, tint.opacity(0.5), .clear], strength: 1.1))
+        .animation(.easeInOut(duration: 0.45), value: tint)
+        .onTapGesture { tapped() }
+        .accessibilityAction(named: "Close") { close() }
+        .onAppear {
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
+            }
+        }
+        // The count keeps going with the wrist down. If the watch slept through the end,
+        // it moves on the moment you look again.
+        .task(id: showingReward) {
+            opened = .now
+            if !showingReward {
+                try? await Task.sleep(for: .seconds(0.3))
+                withAnimation(.easeOut(duration: 1)) { ringFilled = true }
+            }
+            let ends = opened.addingTimeInterval(limit)
+            while !Task.isCancelled, Date() < ends {
+                try? await Task.sleep(for: .seconds(min(0.5, max(0.05, ends.timeIntervalSinceNow))))
+            }
+            guard !Task.isCancelled else { return }
+            advance()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, Date().timeIntervalSince(opened) >= limit { advance() }
+        }
+    }
+
+    /// The reward or the summary, whichever is up.
+    private var content: some View {
             VStack(spacing: 5) {
                 if showingReward, let reward = summary.reward {
                     rewardBadge(reward.badge, size: 66)
@@ -86,36 +128,13 @@ struct SummaryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scaleEffect(popped ? 1 : 0.9)
             .opacity(popped ? 1 : 0)
-        }
-        .background(GlowBackground(colors: [tint, tint.opacity(0.5), .clear], strength: 1.1))
-        .onTapGesture { tapped() }
-        .accessibilityAction(named: "Close") { close() }
-        .onAppear {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
-            }
-        }
-        // The count keeps going with the wrist down. If the watch slept through the end,
-        // it moves on the moment you look again.
-        .task(id: showingReward) {
-            opened = .now
-            let ends = opened.addingTimeInterval(limit)
-            while !Task.isCancelled, Date() < ends {
-                try? await Task.sleep(for: .seconds(min(0.5, max(0.05, ends.timeIntervalSinceNow))))
-            }
-            guard !Task.isCancelled else { return }
-            advance()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, Date().timeIntervalSince(opened) >= limit { advance() }
-        }
     }
 
     /// Time's up: from the reward on to the summary, from the summary closed.
     private func advance() {
         if showingReward {
-            withAnimation(.easeInOut(duration: 0.4)) { showingReward = false }
+            WKInterfaceDevice.current().play(.click)
+            withAnimation(.easeInOut(duration: 0.45)) { showingReward = false }
         } else {
             close()
         }
@@ -177,11 +196,10 @@ struct SummaryView: View {
             Circle().strokeBorder(accent.opacity(0.35), lineWidth: 1)
             Circle()
                 .inset(by: 1.5)
-                .trim(from: 0, to: popped ? max(0.01, progress) : 0)
+                .trim(from: 0, to: ringFilled ? max(0.01, progress) : 0)
                 .stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .shadow(color: accent.opacity(0.7), radius: 3)
-                .animation(.easeOut(duration: 1).delay(0.2), value: popped)
             Text("\(summary.todayMinutes)")
                 .font(.system(size: 24, weight: .heavy, design: .rounded))
                 .foregroundStyle(accent)

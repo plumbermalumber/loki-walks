@@ -213,6 +213,9 @@ enum SyncKeys {
     static let background = "background"
     /// The dogs picked on the iPhone for a walk it's starting on the watch.
     static let startDogs = "startDogs"
+    /// A walk just started on the watch (a MirrorUpdate), sent straight away so the iPhone's
+    /// live screen comes up even when the workout copy for the lock screen is slow to arrive.
+    static let walkLive = "walkLive"
 }
 
 enum JSONCoding {

@@ -196,14 +196,32 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     /// Wakes LOKI on the iPhone with a copy of this workout, so the iPhone can show the
     /// running timer on its lock screen. Nothing else changes if the iPhone isn't around.
     private func mirrorToPhone(_ session: HKWorkoutSession) {
+        tellPhoneWalkStarted()
         Task {
-            do {
-                try await session.startMirroringToCompanionDevice()
-                await MainActor.run { self.sendToPhone(force: true) }
-            } catch {
-                // No iPhone nearby or it's turned off. The walk carries on as normal.
+            // Tried twice: the first try sometimes fails while the iPhone is waking up.
+            for attempt in 0..<2 {
+                do {
+                    try await session.startMirroringToCompanionDevice()
+                    await MainActor.run { self.sendToPhone(force: true) }
+                    return
+                } catch {
+                    // No iPhone nearby or it's turned off. The walk carries on as normal.
+                    guard attempt == 0 else { return }
+                    try? await Task.sleep(for: .seconds(3))
+                    guard self.session === session else { return }
+                }
             }
         }
+    }
+
+    /// If LOKI is open on the iPhone, tells it right away so its live screen comes up.
+    private func tellPhoneWalkStarted() {
+        let phone = WCSession.default
+        guard phone.activationState == .activated, phone.isReachable, let kind, let startDate else { return }
+        let update = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
+                                  distanceMeters: 0, metric: metric, paused: false, dogIDs: dogIDs)
+        guard let data = try? JSONCoding.encoder.encode(update) else { return }
+        phone.sendMessage([SyncKeys.walkLive: data], replyHandler: { _ in }, errorHandler: { _ in })
     }
 
     /// Sends the latest distance and pause state to the iPhone, at most every 15 seconds.

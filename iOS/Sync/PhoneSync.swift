@@ -72,6 +72,13 @@ final class PhoneSync: NSObject, WCSessionDelegate {
             }
             return
         }
+        // A walk just started on the watch: bring up the live screen.
+        if let data = message[SyncKeys.walkLive] as? Data,
+           let update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: data) {
+            DispatchQueue.main.async { WatchMirror.shared.walkStartedOnWatch(update) }
+            replyHandler([:])
+            return
+        }
         guard let text = message[SyncKeys.speak] as? String else { replyHandler([:]); return }
         Voice.say(text)
         replyHandler(["spoke": true])

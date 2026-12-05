@@ -47,6 +47,11 @@ struct WatchRootView: View {
             if model.workout.isActive {
                 ActiveSessionView()
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if model.wrapping {
+                // The moment between End and the summary: just the glow, no flash of the home pages.
+                GlowBackground(colors: [AppTheme.currentAccent, .clear, .clear], strength: 1.0)
+                    .overlay { ProgressView() }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let summary = model.summary {
                 SummaryView(summary: summary)
                     .transition(.opacity)
@@ -61,6 +66,7 @@ struct WatchRootView: View {
         .overlay { ToastView() }
         .animation(.easeInOut(duration: 0.35), value: model.workout.isActive)
         .animation(.easeInOut(duration: 0.35), value: model.summary == nil)
+        .animation(.easeInOut(duration: 0.35), value: model.wrapping)
         .animation(.easeInOut(duration: 0.35), value: model.pottyAsk == nil)
     }
 }

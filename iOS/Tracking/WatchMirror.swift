@@ -72,6 +72,18 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
                               metric: UserDefaults.standard.bool(forKey: Units.key), paused: false, dogIDs: dogIDs)
     }
 
+    /// The watch said a walk just started. Shows the live screen now. The workout copy arrives
+    /// a moment later and connects End and the log buttons to the watch.
+    func walkStartedOnWatch(_ update: MirrorUpdate) {
+        guard session == nil, !PhoneTracker.shared.isActive, ended == nil else { return }
+        // Already showing this walk (started from here).
+        if let latest, !starting, abs(latest.start.timeIntervalSince(update.start)) < 5 { return }
+        starting = false
+        hidden = false
+        shownAt = .now
+        latest = update
+    }
+
     /// The watch never answered: forget the walk that was about to start.
     func cancelStart() {
         guard starting, session == nil else { return }
@@ -153,7 +165,9 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         mirrored.delegate = self
         toldHousehold = false
         // Started from this iPhone: keep the names picked here until the watch sends its own.
-        let picked = starting ? latest : nil
+        // Or already heard about from the watch: keep its names too.
+        let sameWalk = latest.map { abs($0.start.timeIntervalSince(start)) < 5 } ?? false
+        let picked = starting || sameWalk ? latest : nil
         starting = false
         hidden = false
         latest = MirrorUpdate(kind: WorkoutKind.kind(for: mirrored.workoutConfiguration.activityType),

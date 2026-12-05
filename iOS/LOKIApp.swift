@@ -112,12 +112,27 @@ struct LOKIApp: App {
     }
 }
 
+/// Closes whatever sheet is open over the app, so a full screen page can come up.
+enum SheetCloser {
+    /// True if something was open (it's closing now, give it a moment).
+    @MainActor
+    static func closeAll() -> Bool {
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .first
+        guard let root, root.presentedViewController != nil else { return false }
+        root.dismiss(animated: true)
+        return true
+    }
+}
+
 /// Remembers which dog the phone is showing.
 enum Selection {
     static let key = "selectedDogID"
 }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @State private var tab = 0
     @State private var passes = PassSync.shared
@@ -129,6 +144,23 @@ struct RootView: View {
     @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
     private var tabCount: Int { aiEnabled ? 4 : 3 }
     private var showsWatchWalk: Bool { watchWalk.needsScreen && !tracker.isActive }
+    /// The watch walk screen is up. Follows showsWatchWalk, but only once any open sheet
+    /// (Settings, a dog's page...) has closed, because iOS can't show it on top of one.
+    @State private var watchCoverUp = false
+
+    /// Brings the watch walk screen up or down. If a sheet is open, closes it first.
+    private func syncWatchCover(_ show: Bool) {
+        guard show else { watchCoverUp = false; return }
+        guard !watchCoverUp else { return }
+        if SheetCloser.closeAll() {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(0.7))
+                if showsWatchWalk { watchCoverUp = true }
+            }
+        } else {
+            watchCoverUp = true
+        }
+    }
 
     private var tabItems: [TabItemInfo] {
         var items = [TabItemInfo(tag: 0, title: "Today", symbol: "sun.max"),
@@ -189,8 +221,15 @@ struct RootView: View {
                 Button("OK") { passes.notice = nil }
             }
             // A walk running on the Apple Watch gets the same live screen here, on any tab.
-            .fullScreenCover(isPresented: Binding(get: { showsWatchWalk }, set: { if !$0 && watchWalk.latest != nil { watchWalk.hidden = true } })) {
+            .fullScreenCover(isPresented: Binding(get: { watchCoverUp }, set: { up in
+                watchCoverUp = up
+                if !up && watchWalk.latest != nil { watchWalk.hidden = true }
+            })) {
                 WatchWalkView()
+            }
+            .onChange(of: showsWatchWalk, initial: true) { _, show in syncWatchCover(show) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { syncWatchCover(showsWatchWalk) }
             }
         }
     }
