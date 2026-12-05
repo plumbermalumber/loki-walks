@@ -49,6 +49,51 @@ struct CarouselView: View {
     }
 }
 
+/// Every page on the watch, laid out the same way so the text is the same size on each:
+/// a big round icon, a title, a line (always room for two), then the page's button.
+struct WatchPageLayout<Content: View>: View {
+    let symbol: String
+    let motion: PageGlyph.Motion
+    let title: String
+    let tagline: String
+    let accent: Color
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            PageGlyph(symbol: symbol, tint: accent, motion: motion)
+                .frame(width: 62, height: 62)
+                .glassCircle(tint: accent, fallback: .ultraThinMaterial)
+                .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
+                // A slow, gentle "breathing" so the screen feels alive.
+                .scaleEffect(breathe ? 1.05 : 1)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
+                }
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(tagline)
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .minimumScaleFactor(0.85)
+            content()
+                .padding(.top, 4)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// Looks like the other pages: a big round icon, a title, a line, and a "Log mood" button.
 /// The button opens the emoji ring.
 struct MoodPage: View {
@@ -71,37 +116,16 @@ struct MoodPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            PageGlyph(symbol: "face.smiling.inverse", tint: accent, motion: .wiggle)
-                .frame(width: 62, height: 62)
-                .glassCircle(tint: accent, fallback: .ultraThinMaterial)
-                .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
-                .scaleEffect(breathe ? 1.05 : 1)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
-                }
-                .accessibilityHidden(true)
-            Text("Mood")
-                .font(.title2.weight(.heavy))
-                .foregroundStyle(accent)
-            Text(tagline)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
+        WatchPageLayout(symbol: "face.smiling.inverse", motion: .wiggle, title: "Mood", tagline: tagline, accent: accent) {
             if model.snapshot.dogs.isEmpty {
                 Text("Add a dog on your iPhone first.")
                     .font(.footnote.weight(.semibold))
                     .multilineTextAlignment(.center)
-                    .padding(.top, 4)
             } else {
                 Button("Log mood") { showingRing = true }
                     .buttonStyle(TintedButtonStyle(tint: accent))
-                    .padding(.top, 4)
             }
         }
-        .padding(.horizontal, 8)
         .sheet(isPresented: $showingRing) { MoodRingView() }
     }
 }
@@ -147,17 +171,17 @@ struct MoodRingView: View {
                     .offset(x: cos(angle.radians) * rx, y: sin(angle.radians) * ry)
                     .accessibilityLabel(mood.title)
                 }
-                VStack(spacing: 0) {
+                VStack(spacing: 1) {
                     Text(picked?.title ?? "Tap a face")
-                        .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
-                        .foregroundStyle(picked?.color ?? .secondary)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .font(.system(size: size * 0.13, weight: .heavy, design: .rounded))
+                        .foregroundStyle(picked?.color ?? .primary)
+                        .lineLimit(1).minimumScaleFactor(0.5)
                     Text(model.shortDogLabel)
-                        .font(.system(size: size * 0.065, weight: .semibold))
+                        .font(.system(size: size * 0.09, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(1).minimumScaleFactor(0.5)
                 }
-                .frame(width: size * 0.4)
+                .frame(width: size * 0.48)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             // Sits a touch high, so the ring looks centered on the round-cornered screen.
@@ -278,33 +302,11 @@ struct ActivityPage: View {
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     var body: some View {
-        VStack(spacing: 6) {
-            PageGlyph(symbol: kind.symbol, tint: accent, motion: PageGlyph.Motion(kind))
-                .frame(width: 62, height: 62)
-                .glassCircle(tint: accent, fallback: .ultraThinMaterial)
-                .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
-                // A slow, gentle "breathing" so the screen feels alive.
-                .scaleEffect(breathe ? 1.05 : 1)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
-                }
-                .accessibilityHidden(true)
-            Text(kind.title)
-                .font(.title2.weight(.heavy))
-                .foregroundStyle(accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(kind.tagline)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
+        WatchPageLayout(symbol: kind.symbol, motion: PageGlyph.Motion(kind), title: kind.title, tagline: kind.tagline, accent: accent) {
             if model.snapshot.dogs.isEmpty {
                 Text("Add a dog on your iPhone first.")
                     .font(.footnote.weight(.semibold))
                     .multilineTextAlignment(.center)
-                    .padding(.top, 4)
             } else if kind == .bathroom {
                 HStack(spacing: 8) {
                     ForEach(BathroomType.allCases) { type in
@@ -312,7 +314,6 @@ struct ActivityPage: View {
                             .buttonStyle(TintedButtonStyle(tint: accent))
                     }
                 }
-                .padding(.top, 4)
             } else {
                 Button("Start") {
                     Task {
@@ -321,12 +322,10 @@ struct ActivityPage: View {
                         model.start(kind)
                     }
                 }
-                    .buttonStyle(TintedButtonStyle(tint: accent))
-                    .padding(.top, 4)
-                    .accessibilityLabel("Start \(kind.title)")
+                .buttonStyle(TintedButtonStyle(tint: accent))
+                .accessibilityLabel("Start \(kind.title)")
             }
         }
-        .padding(.horizontal, 8)
     }
 }
 
@@ -368,7 +367,7 @@ struct DogPickerView: View {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
             } footer: {
-                Text("During a walk or jog, raise your wrist like you're checking the time, then twist it quickly twice to log a poop. Arm swing at your side is ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer, while the screen is awake.")
+                Text("During a walk or jog, snap your wrist sharply twice, like shaking down a thermometer, to log a poop. Your arm can be anywhere. A strong double buzz says it's logged. Normal arm swing and a single tug on the leash are ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer, while the screen is awake.")
             }
             Section {
                 Toggle("Rain and storm alerts", isOn: $weatherAlerts)

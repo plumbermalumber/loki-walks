@@ -115,9 +115,11 @@ struct TodayView: View {
                                     case .week: weekCard(dog)
                                     case .log: logCard
                                     case .rewards: rewardsCard(dog)
-                                    case .mood: MoodCard(dog: dog) { showingMood = true }
+                                    case .mood: MoodCard(dog: dog) { if !TabSwipe.recentlySwiped { showingMood = true } }
                                     case .weight: WeightCard(dog: dog)
                                     case .care: CareCard(dog: dog)
+                                    case .meds: MedsCard(dog: dog)
+                                    case .grooming: GroomingCard(dog: dog)
                                     }
                                 }
                                 // Cards drift in one after another.
@@ -203,6 +205,13 @@ struct TodayView: View {
                     UserDefaults.standard.set(true, forKey: "today.defaults.50")
                     var off = TodayCard.hiddenSet(hiddenRaw)
                     off.insert(.care)
+                    hiddenRaw = TodayCard.allCases.filter { off.contains($0) }.map(\.rawValue).joined(separator: ",")
+                }
+                // One time: the new Medicine and Grooming cards start off, a tap away in Customize Today.
+                if !UserDefaults.standard.bool(forKey: "today.defaults.56") {
+                    UserDefaults.standard.set(true, forKey: "today.defaults.56")
+                    var off = TodayCard.hiddenSet(hiddenRaw)
+                    off.formUnion([.meds, .grooming])
                     hiddenRaw = TodayCard.allCases.filter { off.contains($0) }.map(\.rawValue).joined(separator: ",")
                 }
             }
@@ -735,7 +744,7 @@ struct PlayNoteView: View {
 
 /// The parts of Today a person can reorder.
 enum TodayCard: String, CaseIterable, Identifiable {
-    case start, challenge, progress, bathroom, rewards, week, log, mood, weight, care
+    case start, challenge, progress, bathroom, rewards, week, log, mood, weight, care, meds, grooming
 
     static let storageKey = "todayOrder"
     /// Cards taken off Today, still there to add back.
@@ -751,7 +760,7 @@ enum TodayCard: String, CaseIterable, Identifiable {
     }
     static let defaultOrder = "start,challenge,progress,bathroom,week,log"
     /// Off to start with, a tap away in Customize Today: a calmer first look.
-    static let defaultHidden = "week,log,weight,care"
+    static let defaultHidden = "week,log,weight,care,meds,grooming"
 
     var id: String { rawValue }
     var onToday: String { "on." + rawValue }
@@ -769,6 +778,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .mood: return "Mood"
         case .weight: return "Weight"
         case .care: return "Shots and vet visits"
+        case .meds: return "Medicine"
+        case .grooming: return "Grooming and care"
         }
     }
 
@@ -784,6 +795,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
         case .mood: return "heart.fill"
         case .weight: return "scalemass.fill"
         case .care: return "cross.case.fill"
+        case .meds: return "pills.fill"
+        case .grooming: return "bubbles.and.sparkles.fill"
         }
     }
 

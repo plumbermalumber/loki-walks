@@ -1,17 +1,16 @@
 import CoreMotion
 import Foundation
 
-/// Spots sharp wrist flicks (quick twists of the forearm) during a walk or jog.
-/// Two flicks the same way within about a second report 2. One flick reports 1.
+/// Spots a double wrist flick (two sharp snaps of the wrist, like shaking down a thermometer)
+/// during a walk or jog, with the arm in any position. Reports 2 for a double flick.
 /// Off unless turned on in the watch settings. Runs only while a walk or jog is going.
 ///
-/// How it tells a flick from normal arm swing: flicks only count with the wrist raised, screen up,
-/// like checking the time. A swinging arm hangs at your side with the screen facing sideways, so
-/// walking and jogging can't set it off, however hard the arms pump. With the wrist up, a flick is
-/// a fast spin around the axis that runs along the forearm. Each flick is one peak:
-/// it starts when the spin passes the threshold and ends when it settles back down, so the
-/// wrist snapping back (a spin the other way) is never counted as a second flick, and two
-/// quick flicks are never merged into one.
+/// How it tells a flick from normal arm swing: a flick is a short, violent jolt, both a burst of
+/// speed and a fast twist at the same moment. A swinging arm moves smoothly, well under the jolt
+/// needed, even when jogging (which needs a harder jolt). One flick snaps out and back, which
+/// can look like two jolts close together, so jolts closer than a quarter second count as one.
+/// Two jolts between a quarter second and a second apart are a double flick. A single jolt
+/// (a tug on the leash, a bump) never logs anything.
 final class FlickDetector {
     private let motion = CMMotionManager()
     private let queue: OperationQueue = {
@@ -22,22 +21,22 @@ final class FlickDetector {
         return q
     }()
     private var handler: ((Int) -> Void)?
-    private var threshold = 7.0
+    /// In g, the jolt needed. Normal walking arm swing stays well under 1.
+    private var jolt = 1.9
+    /// In radians per second, the twist that has to come with the jolt.
+    private var twist = 3.0
 
     // Read and written only on `queue`.
     private var inPeak = false
-    private var peakSign: Double = 0
-    private var direction: Double = 0
-    private var count = 0
-    private var firstAt = Date.distantPast
-    private var lastPeakEnd = Date.distantPast
-    /// The last moment the screen was facing up (wrist raised).
-    private var lastUp = Date.distantPast
+    private var peakStart = Date.distantPast
+    private var peakTwist = 0.0
+    private var firstAt: Date?
+    private var quietUntil = Date.distantPast
 
-    /// How long after the first flick a second one still counts.
+    /// Jolts closer than this are one flick (out and back).
+    private let merge = 0.25
+    /// The second flick has to come within this long of the first.
     private let window = 1.1
-    /// Two peaks closer than this are one wobbly flick.
-    private let minGap = 0.12
 
     var isRunning: Bool { motion.isDeviceMotionActive }
 
@@ -45,17 +44,13 @@ final class FlickDetector {
         guard motion.isDeviceMotionAvailable else { return }
         stop()
         handler = onFlicks
-        // In radians per second. With the wrist up the arm is fairly still, so a quick twist of
-        // about 5 counts (a jog bounces more, so 6.5 there).
-        threshold = jogging ? 6.5 : 5
+        jolt = jogging ? 2.6 : 1.9
+        twist = jogging ? 4.0 : 3.0
         queue.addOperation { [weak self] in self?.clear() }
-        motion.deviceMotionUpdateInterval = 1.0 / 50
+        motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
             guard let self, let data else { return }
-            let now = Date()
-            // Screen facing up: gravity points out the back of the watch.
-            if data.gravity.z < -0.45 { self.lastUp = now }
-            self.check(data.rotationRate, at: now)
+            self.check(data, at: Date())
         }
     }
 
@@ -66,51 +61,53 @@ final class FlickDetector {
 
     private func clear() {
         inPeak = false
-        peakSign = 0
-        direction = 0
-        count = 0
+        peakTwist = 0
+        firstAt = nil
     }
 
-    private func check(_ rate: CMRotationRate, at now: Date) {
-        // The forearm runs along the watch's x axis (from 9 o'clock to 3 o'clock).
-        let twist = abs(rate.x)
-        let other = max(abs(rate.y), abs(rate.z))
+    private func check(_ data: CMDeviceMotion, at now: Date) {
+        let a = data.userAcceleration
+        let g = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
+        let r = data.rotationRate
+        let spin = (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot()
 
-        // A waiting flick that never got a partner: report it once the window has passed.
-        if count > 0, !inPeak, now.timeIntervalSince(firstAt) > window {
-            report(count)
-        }
+        // A first flick that never got a partner: forget it.
+        if let first = firstAt, !inPeak, now.timeIntervalSince(first) > window { firstAt = nil }
+        // Just logged one: ignore the wrist settling down.
+        guard now >= quietUntil else { return }
 
         if inPeak {
-            // The peak ends when the spin settles to under half the threshold.
-            if twist < threshold * 0.5 {
-                inPeak = false
-                lastPeakEnd = now
-            }
+            peakTwist = max(peakTwist, spin)
+            // The jolt is over once it drops well below the threshold.
+            guard g < jolt * 0.45 else { return }
+            inPeak = false
+            // Too long to be a snap of the wrist (a stumble, a long pull): not a flick.
+            guard now.timeIntervalSince(peakStart) < 0.35, peakTwist >= twist else { return }
+            counted(at: peakStart)
             return
         }
 
-        guard twist > threshold, twist > other * 1.3 else { return }
-        // Arm down (swinging at your side): never a flick. The twist itself tips the screen,
-        // so "up" counts if it was up a moment ago.
-        guard now.timeIntervalSince(lastUp) < 0.7 else { return }
+        guard g > jolt else { return }
         inPeak = true
-        guard now.timeIntervalSince(lastPeakEnd) > minGap else { return }
-        let sign: Double = rate.x > 0 ? 1 : -1
-        if count == 0 {
-            direction = sign
-            firstAt = now
-            count = 1
-        } else if sign == direction {
-            count += 1
-            report(count)
-        }
-        // A spin the other way is the wrist coming back. Not a flick.
+        peakStart = now
+        peakTwist = spin
     }
 
-    private func report(_ flicks: Int) {
-        let value = min(flicks, 2)
-        clear()
-        DispatchQueue.main.async { [weak self] in self?.handler?(value) }
+    /// One flick, counted from when its jolt began.
+    private func counted(at start: Date) {
+        guard let first = firstAt else {
+            firstAt = start
+            return
+        }
+        let gap = start.timeIntervalSince(first)
+        // Out and back of the same flick.
+        guard gap >= merge else { return }
+        guard gap <= window else {
+            firstAt = start
+            return
+        }
+        firstAt = nil
+        quietUntil = Date().addingTimeInterval(1.5)
+        DispatchQueue.main.async { [weak self] in self?.handler?(2) }
     }
 }

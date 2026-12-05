@@ -26,7 +26,11 @@ struct MoodCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button(action: onOpen) {
+            Button {
+                // The end of a swipe between tabs is not a tap here.
+                guard !TabSwipe.recentlySwiped else { return }
+                onOpen()
+            } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "heart.fill").accessibilityHidden(true)
                     Text("Mood").font(.subheadline.weight(.bold))
@@ -56,7 +60,10 @@ struct MoodCard: View {
 
             HStack(spacing: 0) {
                 ForEach(DogMood.allCases) { mood in
-                    Button { log(mood) } label: {
+                    Button {
+                        guard !TabSwipe.recentlySwiped else { return }
+                        log(mood)
+                    } label: {
                         VStack(spacing: 4) {
                             Text(mood.emoji)
                                 .font(.system(size: 22))

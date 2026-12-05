@@ -129,7 +129,7 @@ struct BadgeDetailView: View {
 }
 
 /// The looping movement for each kind of badge. Locked badges move slower.
-private struct MotionModifier: ViewModifier {
+struct MotionModifier: ViewModifier {
     let motion: BadgeMotion
     let on: Bool
     let slow: Bool

@@ -42,7 +42,6 @@ struct SummaryView: View {
             } else {
                 // 8-bit fun across the whole screen. Characters wrap from one edge to the other.
                 ScreenRomp(style: romp, tint: accent, animating: popped && !reduceMotion)
-                PawTrailCountdown(tint: accent, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
             }
 
             VStack(spacing: 5) {
@@ -74,9 +73,14 @@ struct SummaryView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                Button(showingReward ? "Next" : "Done") { tapped() }
-                    .buttonStyle(TintedButtonStyle(tint: tint))
-                    .padding(.top, 2)
+                // The seconds left, so it's clear it closes on its own.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let left = max(0, Int((limit - context.date.timeIntervalSince(opened)).rounded(.up)))
+                    Button(showingReward ? "Next" : "Done (\(left))") { tapped() }
+                        .buttonStyle(TintedButtonStyle(tint: tint))
+                        .monospacedDigit()
+                }
+                .padding(.top, 2)
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

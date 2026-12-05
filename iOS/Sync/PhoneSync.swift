@@ -80,9 +80,15 @@ final class PhoneSync: NSObject, WCSessionDelegate {
         guard let data = userInfo[SyncKeys.activity] as? Data,
               let record = try? JSONCoding.decoder.decode(ActivityRecord.self, from: data) else { return }
         Task { @MainActor in
-            DataController.shared.insert(record)
-            // A finished walk from the watch: close its lock screen timer, in case the end signal was missed.
-            if record.kind != .bathroom { WatchMirror.shared.watchWalkArrived(start: record.start) }
+            guard record.kind != .bathroom else {
+                DataController.shared.insert(record)
+                return
+            }
+            // A finished walk from the watch: save it (with any new reward), close its lock screen
+            // timer in case the end signal was missed, and show the summary here too.
+            let reward = DataController.shared.finish(record)
+            WatchMirror.shared.watchWalkArrived(start: record.start)
+            WatchMirror.shared.showSummary(PhoneSummary(record: record, reward: reward))
         }
     }
 }

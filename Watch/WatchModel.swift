@@ -203,11 +203,16 @@ final class WatchModel: NSObject {
         }
     }
 
-    /// Two quick flicks log a poop right away, with the small popup and a buzz.
-    /// A single flick does nothing, since arms swing a lot on a walk. (A pee is Double Tap.)
+    /// Two quick flicks log a poop right away, with the small popup and a strong double buzz,
+    /// so it's clear without looking. A single flick does nothing. (A pee is Double Tap.)
     private func flicked(_ count: Int) {
         guard workout.isActive, count >= 2 else { return }
         logBathroom(.poop)
+        // A stronger buzz than a tap, felt even mid stride: a long one, then a short one.
+        WKInterfaceDevice.current().play(.notification)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            WKInterfaceDevice.current().play(.directionUp)
+        }
     }
 
     func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil, at now: Date = Date()) {

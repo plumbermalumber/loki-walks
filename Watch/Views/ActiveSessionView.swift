@@ -2,11 +2,12 @@ import SwiftUI
 
 /// The live walk, all on one screen and sized to fill it: who and what on top,
 /// a big timer, big distance and the weather (or heart rate), then three big round buttons: pee, poop, end.
-/// On a walk or jog, turn the Digital Crown down for the second screen: the way back to where you started.
+/// On a walk or jog, tap the distance for the way back to where you started.
 struct ActiveSessionView: View {
     @Environment(WatchModel.self) private var model
     @State private var ending = false
     @State private var showingDogs = false
+    @State private var showingWayBack = false
     @AppStorage(WalkWeather.heartKey) private var showHeart = false
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var weather: WalkWeather { WalkWeather.shared }
@@ -16,17 +17,7 @@ struct ActiveSessionView: View {
     var body: some View {
         let kind = model.workout.kind ?? .walk
 
-        Group {
-            if kind.tracksDistance {
-                TabView {
-                    livePage(kind)
-                    WayHomePage(accent: accent)
-                }
-                .tabViewStyle(.verticalPage)
-            } else {
-                livePage(kind)
-            }
-        }
+        livePage(kind)
         .overlay(alignment: .top) {
             if let text = model.workout.chimeText {
                 ToastLabel(text: text, compact: true)
@@ -38,6 +29,7 @@ struct ActiveSessionView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
         .background(GlowBackground(colors: [accent, accent.opacity(0.5), .clear], strength: 1.1))
         .sheet(isPresented: $showingDogs) { DogPickerView() }
+        .sheet(isPresented: $showingWayBack) { WayHomePage(accent: accent) }
     }
 
     private func livePage(_ kind: ActivityKind) -> some View {
@@ -82,17 +74,26 @@ struct ActiveSessionView: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         if kind.tracksDistance {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text(Format.distanceValue(model.workout.distanceMeters, metric: model.metric))
-                                    .font(.system(size: h * 0.16, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .animation(.snappy, value: Int(model.workout.distanceMeters / 10))
-                                Text(Format.distanceUnit(metric: model.metric).uppercased())
-                                    .font(.system(size: h * 0.07, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                            // Tap the distance for the way back to where you started.
+                            Button { showingWayBack = true } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text(Format.distanceValue(model.workout.distanceMeters, metric: model.metric))
+                                        .font(.system(size: h * 0.16, weight: .bold, design: .rounded))
+                                        .monospacedDigit()
+                                        .contentTransition(.numericText())
+                                        .animation(.snappy, value: Int(model.workout.distanceMeters / 10))
+                                    Text(Format.distanceUnit(metric: model.metric).uppercased())
+                                        .font(.system(size: h * 0.07, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "location.north.circle.fill")
+                                        .font(.system(size: h * 0.08, weight: .bold))
+                                        .foregroundStyle(accent)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .accessibilityElement(children: .combine)
+                            .accessibilityHint("Shows the way back to where you started")
                         }
                         // Shown from the first second, with "--" until the sensor or the weather
                         // answers, so nothing pops in a few seconds after you start.

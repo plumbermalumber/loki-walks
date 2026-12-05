@@ -2,6 +2,7 @@ import Foundation
 import HealthKit
 import ActivityKit
 import Observation
+import UIKit
 
 /// When a walk, jog or play session starts on the Apple Watch, the watch wakes LOKI on the
 /// iPhone with a mirrored copy of the workout. This shows it on the iPhone's lock screen and
@@ -22,6 +23,37 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     private var startingDogIDs: [UUID] = []
     /// Closed on the iPhone ("Close"). The walk goes on on the watch.
     var hidden = false
+    /// The walk just ended on the watch and LOKI is open here: waiting a few seconds for the
+    /// finished walk to arrive, so the live screen can turn into the summary.
+    private(set) var wrapping = false
+    /// The finished watch walk, shown as the summary on the iPhone too.
+    var ended: PhoneSummary?
+
+    /// The live screen (or its summary) should be up.
+    var needsScreen: Bool { isLive || wrapping || ended != nil }
+
+    /// The finished walk from the watch arrived. If LOKI is open and the walk just ended,
+    /// the iPhone shows the summary too (the watch shows its own).
+    @MainActor
+    func showSummary(_ summary: PhoneSummary) {
+        let fresh = Date().timeIntervalSince(summary.record.end) < 180
+        let open = UIApplication.shared.applicationState == .active
+        wrapping = false
+        // The same walk can arrive twice. Show it once.
+        guard fresh, open, !PhoneTracker.shared.isActive, shownID != summary.record.id else { return }
+        shownID = summary.record.id
+        shownAt = .now
+        ended = summary
+    }
+
+    /// The summary was closed.
+    func closeSummary() {
+        ended = nil
+        wrapping = false
+    }
+
+    @ObservationIgnored private var shownID: UUID?
+    @ObservationIgnored private var shownAt = Date.distantPast
 
     /// True while a walk is running on the watch (or about to), for the iPhone's live screen.
     var isLive: Bool { latest != nil && !hidden }
@@ -193,6 +225,16 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     }
 
     private func finish() {
+        // Was on screen: hold it for a moment, until the finished walk arrives for the summary.
+        // Always called on the main thread.
+        let open = MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+        if latest != nil, !hidden, !starting, open, ended == nil, Date().timeIntervalSince(shownAt) > 30 {
+            wrapping = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(10))
+                self.wrapping = false
+            }
+        }
         if toldHousehold {
             toldHousehold = false
             Task { @MainActor in HouseholdSync.shared.walkEnded() }

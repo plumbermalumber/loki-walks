@@ -128,7 +128,7 @@ struct RootView: View {
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
     @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
     private var tabCount: Int { aiEnabled ? 4 : 3 }
-    private var showsWatchWalk: Bool { watchWalk.isLive && !tracker.isActive }
+    private var showsWatchWalk: Bool { watchWalk.needsScreen && !tracker.isActive }
 
     private var tabItems: [TabItemInfo] {
         var items = [TabItemInfo(tag: 0, title: "Today", symbol: "sun.max"),
@@ -214,7 +214,7 @@ enum TabSwipe {
 
     /// True right after a sideways swipe. A swipe that starts and ends on a big card would otherwise
     /// also count as a tap on it (that's how Waffles' history opened when swiping from Dogs to Today).
-    static var recentlySwiped: Bool { Date().timeIntervalSince(lastSideways) < 0.4 }
+    static var recentlySwiped: Bool { Date().timeIntervalSince(lastSideways) < 0.7 }
 }
 
 /// A NavigationLink that ignores the "tap" at the end of a sideways swipe between tabs.
@@ -304,6 +304,8 @@ struct TabPage: ViewModifier {
                               !NoTabSwipeZones.contains(value.startLocation, tab: index) else { return }
                         let next = selection + (dx < 0 ? 1 : -1)
                         guard (0..<count).contains(next) else { return }
+                        // The finger lifts on the new page: that lift is not a tap on what's under it.
+                        TabSwipe.lastSideways = .now
                         var instant = Transaction()
                         instant.disablesAnimations = true
                         Keyboard.dismiss()

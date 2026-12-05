@@ -5,7 +5,7 @@ import Foundation
 /// Nothing is ever sent before 8 AM or after 9 PM.
 enum Reminders {
     enum Kind: String, CaseIterable, Identifiable {
-        case daily, goal, streak, idle, weekly, bathroom, mood, vaccines, birthdays
+        case daily, goal, streak, idle, weekly, bathroom, mood, vaccines, care, birthdays
 
         var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum Reminders {
             case .bathroom: return "Potty pattern"
             case .mood: return "Mood check-in"
             case .vaccines: return "Vet and vaccine reminders"
+            case .care: return "Care and medicine"
             case .birthdays: return "Birthdays"
             }
         }
@@ -33,6 +34,7 @@ enum Reminders {
             case .bathroom: return "When it's been longer than usual since the last pee or poop, based on the last two weeks you logged."
             case .mood: return "\"How's Biscuit feeling?\" Answer right from the notification. Skipped if you already logged one."
             case .vaccines: return "A week before a vaccine is due, and the evening before a vet visit."
+            case .care: return "When a nail trim, brushing, grooming or a medicine is due, at the time you set for each."
             case .birthdays: return "The morning of your dog's birthday."
             }
         }
@@ -284,6 +286,39 @@ enum Reminders {
                         "\(dog.name)'s vet visit is tomorrow",
                         "\(visit.formatted(date: .omitted, time: .shortened))\(place). Bring your questions (and a treat for after).")
                 }
+            }
+        }
+
+        // Care: nail trims, brushing, grooming and medicine, each when it's next due.
+        // Something not done yet gets one more reminder at the next reminder time.
+        if isOn(.care) {
+            let logs = DataController.shared.careLogs()
+            for item in DataController.shared.careItems() where item.reminds && !item.paused {
+                guard let dog = dogs.first(where: { $0.id == item.dogID }) else { continue }
+                var when = CareSchedule.nextDue(item, in: logs, calendar: calendar)
+                if when <= now {
+                    if item.everyHours < 24 {
+                        when = now.addingTimeInterval(3600)
+                    } else {
+                        let time = at(now, item.remindMinutes / 60, item.remindMinutes % 60)
+                        when = time > now ? time : (calendar.date(byAdding: .day, value: 1, to: time) ?? time)
+                    }
+                }
+                let (title, body): (String, String) = {
+                    switch item.kind {
+                    case .medication:
+                        let dose = item.dose.trimmingCharacters(in: .whitespaces)
+                        return ("Time for \(dog.name)'s \(item.title)",
+                                (dose.isEmpty ? "" : "\(dose). ") + "Tap Given in LOKI once it's done, so nobody gives it twice.")
+                    case .teeth:
+                        return ("Brush \(dog.name)'s teeth", "Thirty seconds a side. Fresh breath for everyone.")
+                    case .nails:
+                        return ("\(dog.name)'s nails are due a trim", "Click, click on the floor? That's the sign. Treats ready.")
+                    case .grooming:
+                        return ("\(dog.name) is due for grooming", "Time to book the groomer, or get the brush out.")
+                    }
+                }()
+                add("loki.care.\(item.id.uuidString)", at: when, title, body)
             }
         }
 

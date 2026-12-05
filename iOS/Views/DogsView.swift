@@ -7,6 +7,8 @@ struct DogsView: View {
     @AppStorage(Units.key) private var metric = false
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @Query private var vaccines: [Vaccine]
+    @Query(sort: \CareItem.createdAt) private var careItems: [CareItem]
+    @Query(sort: \CareLog.date, order: .reverse) private var careLogs: [CareLog]
     @State private var showingAdd = false
     @State private var showingSettings = false
     @State private var showingReorder = false
@@ -235,14 +237,25 @@ struct DogsView: View {
         }
         if let visit = dog.nextVetVisit, visit > .now {
             lines.append(CardNote(text: "Vet \(visit.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))",
-                                  symbol: "stethoscope", urgent: false))
+                                  symbol: "stethoscope", urgent: false, rotates: true))
         }
         let shots = vaccines.filter { $0.dogID == dog.id }
         if let overdue = shots.filter({ $0.isOverdue }).min(by: { ($0.due ?? .now) < ($1.due ?? .now) }) {
-            lines.append(CardNote(text: "\(overdue.name) overdue", symbol: "syringe.fill", urgent: true))
+            lines.append(CardNote(text: "\(overdue.name) overdue", symbol: "syringe.fill", urgent: true, rotates: true))
         } else if let soon = shots.compactMap({ s in s.due.map { (s.name, $0) } }).filter({ $0.1 > .now }).min(by: { $0.1 < $1.1 }) {
             lines.append(CardNote(text: "\(soon.0) due \(soon.1.formatted(.dateTime.month(.abbreviated).day()))",
-                                  symbol: "syringe", urgent: false))
+                                  symbol: "syringe", urgent: false, rotates: true))
+        }
+        if !dog.vetName.isEmpty {
+            lines.append(CardNote(text: dog.vetName, symbol: "cross.case.fill", urgent: false, rotates: true))
+        }
+        // Grooming, nails, teeth and medicine, what needs doing first.
+        let care = careItems.filter { $0.dogID == dog.id && !$0.paused }
+            .map { (item: $0, due: CareSchedule.nextDue($0, in: careLogs)) }
+            .sorted { $0.due < $1.due }
+        for entry in care.prefix(4) {
+            let line = CareSchedule.cardText(entry.item, in: careLogs)
+            lines.append(CardNote(text: line.text, symbol: entry.item.kind.symbol, urgent: line.urgent, rotates: true))
         }
         return lines
     }
@@ -270,12 +283,13 @@ struct DogsView: View {
                     Label("Add a birthday, weight and vet visit", systemImage: "square.and.pencil")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                ForEach(lines, id: \.text) { line in
+                ForEach(lines.filter { !$0.rotates }, id: \.text) { line in
                     Label(line.text, systemImage: line.symbol)
                         .font(.subheadline.weight(line.urgent ? .bold : .medium))
                         .foregroundStyle(line.urgent ? Color.lokiCoral : Color.primary.opacity(0.85))
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
+                RotatingNotes(lines: lines.filter(\.rotates))
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
@@ -416,6 +430,7 @@ struct DogEditView: View {
     @AppStorage(Units.key) private var metric = false
     @Query(sort: \WeightEntry.date) private var allWeights: [WeightEntry]
     @Query(sort: \Vaccine.given, order: .reverse) private var allVaccines: [Vaccine]
+    @Query(sort: \CareItem.createdAt) private var allCareItems: [CareItem]
 
     private var advice: GoalAdvice { Goals.suggestion(size: size, birthday: hasBirthday ? birthday : nil) }
 
@@ -557,6 +572,15 @@ struct DogEditView: View {
                     }
 
                     if let dog { vaccineSection(dog) }
+
+                    if let dog {
+                        let tracked = allCareItems.filter { $0.dogID == dog.id }
+                        fold("care", "Grooming, care and medicine", "bubbles.and.sparkles.fill", tint: .lokiLilac,
+                             summary: tracked.isEmpty ? "Nails, teeth, grooming, medicine" : "\(tracked.count) kept track of",
+                             footer: "Tap the circle when it's done. Starts from what vets suggest, and reminds you when it's due.") {
+                            CareList(dog: dog)
+                        }
+                    }
 
                     if let dog {
                         fold("records", "Vet records", "doc.text.fill", tint: .lokiSky, summary: recordsSummary(dog),
@@ -746,7 +770,7 @@ struct DogEditView: View {
 
     // MARK: Folding cards
 
-    private static let foldIDs = ["about", "weight", "goals", "health", "feeding", "contacts", "vaccines", "records"]
+    private static let foldIDs = ["about", "weight", "goals", "health", "feeding", "contacts", "vaccines", "care", "records"]
 
     private var openSections: Set<String> { Set(openRaw.split(separator: ",").map(String.init)) }
 
@@ -1776,4 +1800,43 @@ struct CardNote {
     let text: String
     let symbol: String
     let urgent: Bool
+    /// Health and care news: shown one at a time, taking turns every few seconds.
+    var rotates = false
+}
+
+/// The dog card's health and care news, one line at a time, changing every few seconds:
+/// the next vet visit, a shot that's due, grooming, nails, medicine.
+struct RotatingNotes: View {
+    let lines: [CardNote]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let seconds = 3.5
+
+    var body: some View {
+        if lines.count <= 1 {
+            ForEach(lines, id: \.text) { note($0) }
+        } else {
+            TimelineView(.periodic(from: .now, by: Self.seconds)) { context in
+                let index = Int(context.date.timeIntervalSinceReferenceDate / Self.seconds) % lines.count
+                ZStack(alignment: .leading) {
+                    note(lines[index])
+                        .id(index)
+                        .transition(reduceMotion ? .opacity
+                                    : .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                                  removal: .move(edge: .top).combined(with: .opacity)))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .animation(.easeInOut(duration: 0.45), value: index)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(lines.map(\.text).joined(separator: ". "))
+        }
+    }
+
+    private func note(_ line: CardNote) -> some View {
+        Label(line.text, systemImage: line.symbol)
+            .font(.subheadline.weight(line.urgent ? .bold : .medium))
+            .foregroundStyle(line.urgent ? Color.lokiCoral : Color.primary.opacity(0.85))
+            .lineLimit(1).minimumScaleFactor(0.8)
+    }
 }
