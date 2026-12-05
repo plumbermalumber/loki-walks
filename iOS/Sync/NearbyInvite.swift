@@ -18,6 +18,12 @@ final class NearbyInvite: NSObject {
     /// Someone nearby wants to join; waiting for Allow or Not now.
     private(set) var asking: MCPeerID?
     private(set) var status: String?
+    /// A nearby iPhone that's sharing, offered as a "Join Martin?" popup the moment it's found.
+    var offer: MCPeerID?
+    /// Set when joining worked ("You're in!" popup): the name of the person who shared.
+    var joinedFrom: String?
+    @ObservationIgnored private var declined: Set<MCPeerID> = []
+    @ObservationIgnored private var askedPeer: MCPeerID?
 
     private static let service = "lokiwalks"
     @ObservationIgnored private var me = MCPeerID(displayName: "LOKI")
@@ -63,6 +69,8 @@ final class NearbyInvite: NSObject {
 
     func ask(_ peer: MCPeerID) {
         guard let session, let browser else { return }
+        askedPeer = peer
+        if offer == peer { offer = nil }
         browser.invitePeer(peer, to: session, withContext: nil, timeout: 45)
         status = "Asked \(peer.displayName). They need to tap Allow."
     }
@@ -85,8 +93,17 @@ final class NearbyInvite: NSObject {
         answer = nil
         asking = nil
         found = []
+        offer = nil
+        declined = []
+        askedPeer = nil
         mode = .idle
         status = nil
+    }
+
+    /// "Not now" on the Join popup: don't offer that iPhone again while looking.
+    func decline(_ peer: MCPeerID) {
+        declined.insert(peer)
+        if offer == peer { offer = nil }
     }
 
     fileprivate func connected(_ peer: MCPeerID) {
@@ -104,6 +121,7 @@ final class NearbyInvite: NSObject {
         status = "Got the invite. Joining…"
         Task {
             let ok = await InviteRouter.open(url)
+            if ok { joinedFrom = askedPeer?.displayName ?? "them" }
             let problem = url.host == "pass" ? PassSync.shared.problem : HouseholdSync.shared.problem
             status = ok ? (url.host == "pass" ? "Got it! The dog will show up in a moment." : "You're in! Their dogs will show up in a moment.") : (problem ?? "That didn't work. Try the QR code.")
             browser?.stopBrowsingForPeers()
@@ -133,11 +151,16 @@ extension NearbyInvite: MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         Task { @MainActor in
             if !self.found.contains(peerID) { self.found.append(peerID) }
+            // Pop up "Join Martin?" right away, instead of a button that's easy to miss.
+            if self.offer == nil, self.askedPeer == nil, !self.declined.contains(peerID) { self.offer = peerID }
         }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
-        Task { @MainActor in self.found.removeAll { $0 == peerID } }
+        Task { @MainActor in
+            self.found.removeAll { $0 == peerID }
+            if self.offer == peerID { self.offer = nil }
+        }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {

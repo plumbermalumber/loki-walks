@@ -135,7 +135,8 @@ final class DataController {
     // MARK: Household sharing
 
     /// Adds or updates a record that came from someone else in the household.
-    func applyRemote(kind: String, json: Data) {
+    /// `household`: set when it came through household sharing (not a sitter pass).
+    func applyRemote(kind: String, json: Data, household: UUID? = nil) {
         let decoder = JSONCoding.decoder
         switch kind {
         case "dog":
@@ -144,6 +145,10 @@ final class DataController {
             let existing = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first
             let dog = existing ?? { let d = Dog(name: p.name); d.id = p.id; context.insert(d); return d }()
             p.apply(to: dog)
+            // Came from someone else in a household: remembered, so it can leave if sharing stops.
+            if existing == nil, let household {
+                dog.sharedFrom = household.uuidString
+            }
         case "activity":
             guard let r = try? decoder.decode(ActivityRecord.self, from: json) else { return }
             let id = r.id
@@ -194,6 +199,33 @@ final class DataController {
         for w in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where w.dogID == id { context.delete(w) }
         for v in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where v.dogID == id { context.delete(v) }
         if let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first { context.delete(dog) }
+        save(fromSync: true)
+    }
+
+    /// Dogs that came to this iPhone from others in that household.
+    func sharedDogs(from household: UUID) -> [Dog] {
+        let key = household.uuidString
+        return dogs().filter { $0.sharedFrom == key }
+    }
+
+    /// Sharing stopped and the person chose Remove: the dogs that came from the household leave
+    /// this iPhone, with their history. Walks shared with this iPhone's own dogs stay, without them.
+    func removeSharedDogs(from household: UUID) {
+        let leaving = Set(sharedDogs(from: household).map(\.id))
+        guard !leaving.isEmpty else { return }
+        for a in (try? context.fetch(FetchDescriptor<Activity>())) ?? [] where !leaving.isDisjoint(with: a.dogIDs) {
+            let kept = a.dogIDs.filter { !leaving.contains($0) }
+            if kept.isEmpty { context.delete(a) } else { a.dogIDs = kept }
+        }
+        for w in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where leaving.contains(w.dogID) { context.delete(w) }
+        for v in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where leaving.contains(v.dogID) { context.delete(v) }
+        for dog in dogs() where leaving.contains(dog.id) { context.delete(dog) }
+        save(fromSync: true)
+    }
+
+    /// Sharing stopped and the person chose Keep: the dogs become theirs like any other.
+    func keepSharedDogs(from household: UUID) {
+        for dog in sharedDogs(from: household) { dog.sharedFrom = "" }
         save(fromSync: true)
     }
 

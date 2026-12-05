@@ -137,6 +137,7 @@ struct RootView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @State private var tab = 0
     @State private var passes = PassSync.shared
+    @State private var household = HouseholdSync.shared
     @State private var watchWalk = WatchMirror.shared
     @State private var tracker = PhoneTracker.shared
     @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
@@ -220,6 +221,20 @@ struct RootView: View {
             }
             .alert(passes.notice ?? "", isPresented: Binding(get: { passes.notice != nil }, set: { if !$0 { passes.notice = nil } })) {
                 Button("OK") { passes.notice = nil }
+            }
+            // The other person stopped sharing (or removed this iPhone): their dogs stay or go.
+            .alert("Sharing ended", isPresented: Binding(get: { household.endedHousehold != nil },
+                                                         set: { if !$0 { household.endedHousehold = nil } })) {
+                Button("Remove \(DogNames.label(household.endedHousehold?.names ?? []))", role: .destructive) {
+                    if let ended = household.endedHousehold { DataController.shared.removeSharedDogs(from: ended.id) }
+                    household.endedHousehold = nil
+                }
+                Button("Keep them") {
+                    if let ended = household.endedHousehold { DataController.shared.keepSharedDogs(from: ended.id) }
+                    household.endedHousehold = nil
+                }
+            } message: {
+                Text("\(DogNames.label(household.endedHousehold?.names ?? [])) came from the household. Remove them from this iPhone, or keep them and their history? Your own dogs stay either way.")
             }
             // A walk running on the Apple Watch gets the same live screen here, on any tab.
             .fullScreenCover(isPresented: Binding(get: { watchCoverUp }, set: { up in

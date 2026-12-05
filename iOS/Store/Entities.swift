@@ -89,6 +89,9 @@ final class Dog {
     var nextVetVisit: Date?
     var visitingUntil: Date?
     var visitingFrom: String = ""
+    /// The household this dog came from (another person's dog shared with this iPhone), or "".
+    /// Used only to offer removing it when sharing stops.
+    var sharedFrom: String = ""
 
     var isVisiting: Bool { visitingUntil != nil }
 

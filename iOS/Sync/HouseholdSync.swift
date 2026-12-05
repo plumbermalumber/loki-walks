@@ -152,16 +152,33 @@ final class HouseholdSync {
     }
 
     /// Stops sharing on this iPhone. Everything already here stays here.
-    func leave() async {
+    /// Stops sharing. If this iPhone started the household, it ends for everyone (the others
+    /// get asked whether to keep this iPhone's dogs). `removeTheirDogs`: dogs that came from the
+    /// others leave this iPhone too. This iPhone's own dogs always stay.
+    func leave(removeTheirDogs: Bool) async {
         guard let client, let membership else { return }
-        if let user = try? await client.auth.session.user.id {
+        let household = membership.householdID
+        if canRemovePeople {
+            _ = try? await client.rpc("close_household", params: ["h": household]).execute()
+        } else if let user = try? await client.auth.session.user.id {
             _ = try? await client.from("household_members").delete()
-                .eq("household_id", value: membership.householdID.uuidString)
+                .eq("household_id", value: household.uuidString)
                 .eq("user_id", value: user.uuidString)
                 .execute()
         }
         forget()
+        if removeTheirDogs { DataController.shared.removeSharedDogs(from: household) }
     }
+
+    /// Names of the dogs that came to this iPhone from the others in the household.
+    var sharedInDogNames: [String] {
+        guard let membership else { return [] }
+        return DataController.shared.sharedDogs(from: membership.householdID).map(\.name)
+    }
+
+    /// Sharing ended from the other side (they stopped, or removed this iPhone): their dogs,
+    /// waiting for "Remove or keep?" on this iPhone.
+    var endedHousehold: (id: UUID, names: [String])?
 
     private func forget() {
         stopLive()
@@ -200,8 +217,14 @@ final class HouseholdSync {
                 let back = try await joinOnServer(membership.householdID, code: membership.joinCode,
                                                   name: UserDefaults.standard.string(forKey: "walkerName") ?? "")
                 if !back {
+                    let household = membership.householdID
                     forget()
-                    problem = "You're no longer in this household. Everything already on this iPhone stays here."
+                    let names = DataController.shared.sharedDogs(from: household).map(\.name)
+                    if names.isEmpty {
+                        problem = "You're no longer in this household. Everything already on this iPhone stays here."
+                    } else {
+                        endedHousehold = (household, names)
+                    }
                     return
                 }
             }
@@ -296,7 +319,7 @@ final class HouseholdSync {
                     DataController.shared.deleteRemote(id: row.id)
                     fingerprints[id] = "deleted"
                 } else if let json = try? Self.open(row.payload, key) {
-                    DataController.shared.applyRemote(kind: row.kind, json: json)
+                    DataController.shared.applyRemote(kind: row.kind, json: json, household: membership.householdID)
                     fingerprints[id] = Self.fingerprint(json)
                 }
                 if let stamp = row.updated_at { since = stamp }

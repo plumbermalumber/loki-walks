@@ -67,10 +67,43 @@ struct HouseholdView: View {
         } message: {
             Text("They'll see and track all your shared dogs. Only allow someone you're standing next to.")
         }
-        .confirmationDialog("Stop sharing on this iPhone? Your dogs and history stay here; you just stop getting updates.",
-                            isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Stop sharing", role: .destructive) { Task { await sync.leave() } }
+        .alert("Join \(nearby.offer?.displayName ?? "them")?",
+               isPresented: Binding(get: { nearby.offer != nil && nearby.asking == nil },
+                                    set: { if !$0, let peer = nearby.offer { nearby.decline(peer) } })) {
+            Button("Join") { if let peer = nearby.offer { nearby.ask(peer) } }
+            Button("Not now", role: .cancel) { if let peer = nearby.offer { nearby.decline(peer) } }
+        } message: {
+            Text("\(nearby.offer?.displayName ?? "They") is sharing nearby. They'll get a popup to let you in.")
         }
+        .alert("You're in!", isPresented: Binding(get: { nearby.joinedFrom != nil }, set: { if !$0 { nearby.joinedFrom = nil } })) {
+            Button("OK") { nearby.joinedFrom = nil }
+        } message: {
+            Text("You joined \(nearby.joinedFrom ?? "them"). Their dogs will show up in a moment.")
+        }
+        .sensoryFeedback(.success, trigger: nearby.joinedFrom != nil)
+        .confirmationDialog(sync.canRemovePeople
+                                ? "Stop sharing for everyone? You started this household, so it ends for everyone in it."
+                                : "Stop sharing on this iPhone? You'll stop getting their updates, and they'll stop getting yours.",
+                            isPresented: $confirmLeave, titleVisibility: .visible) {
+            if sync.sharedInDogNames.isEmpty {
+                Button("Stop sharing", role: .destructive) { Task { await sync.leave(removeTheirDogs: false) } }
+            } else {
+                Button("Stop and remove \(DogNames.label(sync.sharedInDogNames))", role: .destructive) {
+                    Task { await sync.leave(removeTheirDogs: true) }
+                }
+                Button("Stop and keep \(DogNames.label(sync.sharedInDogNames))") {
+                    Task { await sync.leave(removeTheirDogs: false) }
+                }
+            }
+        } message: {
+            Text("Your own dogs and history always stay on this iPhone.")
+        }
+    }
+
+    private func syncedText(at now: Date) -> String {
+        guard let last = sync.lastSynced else { return "Not yet" }
+        if now.timeIntervalSince(last) < 60 { return "Just now" }
+        return last.formatted(.relative(presentation: .named, unitsStyle: .wide))
     }
 
     private var startSection: some View {
@@ -264,18 +297,18 @@ struct HouseholdView: View {
                 HStack {
                     Text("Last synced")
                     Spacer()
-                    if sync.isSyncing {
-                        ProgressView()
-                    } else {
-                        Text(sync.lastSynced.map { $0.formatted(.relative(presentation: .named)) } ?? "Not yet")
+                    // Calm: updates once a minute, and the quick background checks don't flash a spinner.
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        Text(syncedText(at: context.date))
                             .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
                 Toggle("Tell me when someone heads out", isOn: $walkNotices)
                 Button("Sync now") { Task { await sync.syncNow() } }
                 Button("Stop sharing", role: .destructive) { confirmLeave = true }
             } footer: {
-                Text("Changes show up within seconds while LOKI is open. Heads out notices say when someone starts a walk, jog or play.\n\nStop sharing takes this iPhone out of the household. Your dogs and history stay here; you just stop getting their updates, and they stop getting yours.")
+                Text("Changes show up within seconds while LOKI is open. Heads out notices say when someone starts a walk, jog or play.\n\nStop sharing takes this iPhone out of the household (if you started it, it ends for everyone). You choose whether their dogs stay on this iPhone. Your own dogs always stay.")
             }
             .glassRows()
         }
