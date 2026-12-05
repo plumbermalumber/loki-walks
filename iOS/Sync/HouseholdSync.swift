@@ -190,6 +190,9 @@ final class HouseholdSync {
         fingerprints = [:]
         saveFingerprints()
         UserDefaults.standard.removeObject(forKey: lastPullKey)
+        // A new household later starts with nothing shared until you pick again.
+        for dog in DataController.shared.dogs() where dog.shareWithHousehold { dog.shareWithHousehold = false }
+        DataController.shared.save(fromSync: true)
     }
 
     // MARK: Syncing
@@ -316,9 +319,13 @@ final class HouseholdSync {
                     continue
                 }
                 if row.deleted {
-                    DataController.shared.deleteRemote(id: row.id)
+                    // Skipped: this iPhone's own delete coming back, or something the others
+                    // can't remove here (your own dogs, and anything about dogs you don't share).
+                    if fingerprints[id] != "deleted" && DataController.shared.householdMayDelete(row.id) {
+                        DataController.shared.deleteRemote(id: row.id)
+                    }
                     fingerprints[id] = "deleted"
-                } else if let json = try? Self.open(row.payload, key) {
+                } else if let json = try? Self.open(row.payload, key), fingerprints[id] != Self.fingerprint(json) {
                     DataController.shared.applyRemote(kind: row.kind, json: json, household: membership.householdID)
                     fingerprints[id] = Self.fingerprint(json)
                 }
@@ -356,19 +363,20 @@ final class HouseholdSync {
         let context = DataController.shared.context
         let encoder = JSONCoding.encoder
         var out: [String: (kind: String, json: Data)] = [:]
-        // Dogs staying on a sitter pass belong to someone else: never shared with this household.
-        let visiting = Set(((try? context.fetch(FetchDescriptor<Dog>())) ?? []).filter(\.isVisiting).map(\.id))
-        for dog in (try? context.fetch(FetchDescriptor<Dog>())) ?? [] where !dog.isVisiting {
+        // Only dogs you switched on (and dogs that came from the household) go out, with their
+        // walks, weights and shots. Private dogs and sitter-pass visitors never do.
+        let dogs = ((try? context.fetch(FetchDescriptor<Dog>())) ?? []).filter(\.inHousehold)
+        let shared = Set(dogs.map(\.id))
+        for dog in dogs {
             if let json = try? encoder.encode(DogPayload(dog)) { out[dog.id.uuidString] = ("dog", json) }
         }
-        for activity in (try? context.fetch(FetchDescriptor<Activity>())) ?? []
-        where !activity.dogIDs.allSatisfy({ visiting.contains($0) }) || activity.dogIDs.isEmpty {
+        for activity in (try? context.fetch(FetchDescriptor<Activity>())) ?? [] where !shared.isDisjoint(with: activity.dogIDs) {
             if let json = try? encoder.encode(activity.record) { out[activity.id.uuidString] = ("activity", json) }
         }
-        for weight in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where !visiting.contains(weight.dogID) {
+        for weight in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where shared.contains(weight.dogID) {
             if let json = try? encoder.encode(WeightPayload(weight)) { out[weight.id.uuidString] = ("weight", json) }
         }
-        for shot in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where !visiting.contains(shot.dogID) {
+        for shot in (try? context.fetch(FetchDescriptor<Vaccine>())) ?? [] where shared.contains(shot.dogID) {
             if let json = try? encoder.encode(VaccinePayload(shot)) { out[shot.id.uuidString] = ("vaccine", json) }
         }
         return out
@@ -458,13 +466,19 @@ final class HouseholdSync {
         return made
     }
 
-    func walkStarted(_ kind: ActivityKind, dogs: String) {
+    func walkStarted(_ kind: ActivityKind, dogIDs: [UUID]?, dogs: String) {
         guard isSharing, kind != .bathroom else { return }
+        // Only walks with a shared dog send a notice, and only shared dogs are named.
+        let shared = DataController.shared.dogs().filter(\.inHousehold)
+        let going: [Dog]
+        if let dogIDs { going = shared.filter { dogIDs.contains($0.id) } } else { going = shared.filter { dogs.contains($0.name) } }
+        guard !going.isEmpty else { return }
+        let named = DogNames.label(going.map(\.name))
         if let old = liveWalkID { Task { await sendLive(old, nil) } }
         let id = UUID()
         liveWalkID = id
         let walk = LiveWalk(device: Self.deviceID, walker: UserDefaults.standard.string(forKey: "walkerName") ?? "",
-                            dogs: dogs, kind: kind.rawValue, start: .now)
+                            dogs: named, kind: kind.rawValue, start: .now)
         Task { await sendLive(id, walk) }
     }
 

@@ -92,6 +92,11 @@ final class Dog {
     /// The household this dog came from (another person's dog shared with this iPhone), or "".
     /// Used only to offer removing it when sharing stops.
     var sharedFrom: String = ""
+    /// Your own dog, shared with your household. Off until you switch it on (build 63).
+    var shareWithHousehold: Bool = false
+
+    /// Goes to the household: your dogs you chose to share, and dogs that came from it.
+    var inHousehold: Bool { !isVisiting && (shareWithHousehold || !sharedFrom.isEmpty) }
 
     var isVisiting: Bool { visitingUntil != nil }
 

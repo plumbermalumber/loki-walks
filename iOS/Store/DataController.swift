@@ -181,6 +181,25 @@ final class DataController {
         if let v = try? context.fetch(FetchDescriptor<Vaccine>(predicate: #Predicate { $0.id == id })).first { context.delete(v) }
     }
 
+    /// What another phone in the household may delete here: only things about dogs this iPhone
+    /// shares. Never one of your own dogs, and never anything about a dog you keep private.
+    func householdMayDelete(_ id: UUID) -> Bool {
+        if let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first {
+            return !dog.sharedFrom.isEmpty
+        }
+        let shared = Set(dogs().filter(\.inHousehold).map(\.id))
+        if let a = try? context.fetch(FetchDescriptor<Activity>(predicate: #Predicate { $0.id == id })).first {
+            return !shared.isDisjoint(with: a.dogIDs)
+        }
+        if let w = try? context.fetch(FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.id == id })).first {
+            return shared.contains(w.dogID)
+        }
+        if let v = try? context.fetch(FetchDescriptor<Vaccine>(predicate: #Predicate { $0.id == id })).first {
+            return shared.contains(v.dogID)
+        }
+        return true
+    }
+
     /// Marks a dog as staying here on a sitter pass.
     func markVisiting(_ id: UUID, until: Date, from name: String) {
         guard let dog = try? context.fetch(FetchDescriptor<Dog>(predicate: #Predicate { $0.id == id })).first else { return }

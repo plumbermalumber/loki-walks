@@ -243,7 +243,8 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         toldHousehold = true
         let kind = latest.kind
         let dogs = latest.dogName
-        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogs: dogs) }
+        let ids: [UUID]? = dogIDs.isEmpty ? nil : dogIDs
+        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogIDs: ids, dogs: dogs) }
     }
 
     private func finish() {

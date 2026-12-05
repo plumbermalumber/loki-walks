@@ -23,7 +23,7 @@ struct WelcomeView: View {
                 Button("Add your dog") { showingAdd = true }
                     .buttonStyle(TintedButtonStyle())
                 // A partner joining an existing household starts here instead.
-                Button("Joining someone's dogs? Connect here") { showingJoin = true }
+                Button("Joining a household or getting a sitter pass? Connect here") { showingJoin = true }
                     .font(.subheadline.weight(.semibold))
                     .padding(.top, 4)
             }

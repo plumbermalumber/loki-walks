@@ -66,7 +66,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in WalkWeather.shared.reset() }
         startLiveActivity(kind, dogNames: dogNames)
         self.dogNames = dogNames
-        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogs: dogNames) }
+        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogIDs: dogIDs, dogs: dogNames) }
         scheduleChimes()
         // AirPods press to log, if it's switched on.
         Task { @MainActor in

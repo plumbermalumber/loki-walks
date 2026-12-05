@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import CoreImage.CIFilterBuiltins
 
 /// Share your dogs with a partner, family member or dog walker.
@@ -12,6 +13,7 @@ struct HouseholdView: View {
     @State private var copied = false
     @State private var removing: HouseholdSync.Member?
     @State private var nearby = NearbyInvite.shared
+    @Query(sort: \Dog.createdAt) private var dogs: [Dog]
 
     var body: some View {
         Form {
@@ -152,7 +154,7 @@ struct HouseholdView: View {
             } header: {
                 Text("Easiest: phone to phone")
             } footer: {
-                Text("Stand next to the person who shares. Fill in your name above first so they know it's you.")
+                Text("For joining a household or getting a sitter pass. Stand next to the person who shares. Fill in your name above first so they know it's you.")
             }
             .glassRows()
             Section {
@@ -247,6 +249,22 @@ struct HouseholdView: View {
                 Text("Invite someone")
             } footer: {
                 Text("Anyone with this code or link can join, so only share it with people you trust.")
+            }
+            .glassRows()
+            Section {
+                let mine = dogs.filter { $0.sharedFrom.isEmpty && !$0.isVisiting }
+                if mine.isEmpty {
+                    Text("No dogs of yours yet.").foregroundStyle(.secondary)
+                }
+                ForEach(mine) { dog in
+                    Toggle(dog.name, isOn: Binding(
+                        get: { dog.shareWithHousehold },
+                        set: { dog.shareWithHousehold = $0; DataController.shared.save() }))
+                }
+            } header: {
+                Text("Your dogs they can see")
+            } footer: {
+                Text("Only dogs switched on here are shared, with their walks, weight and shots. New dogs start off. Turning one off takes it off the other phones. It always stays on yours.")
             }
             .glassRows()
             Section {

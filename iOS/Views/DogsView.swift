@@ -426,6 +426,8 @@ struct DogEditView: View {
 
     @State private var loaded = false
     @State private var confirmDelete = false
+    /// Your own dog, shared with your household. New dogs start off.
+    @State private var shareHousehold = false
     @State private var addingVaccine = false
     @AppStorage(Units.key) private var metric = false
     @Query(sort: \WeightEntry.date) private var allWeights: [WeightEntry]
@@ -450,6 +452,8 @@ struct DogEditView: View {
                             .padding(16)
                             .glassCard(radius: 24)
                     }
+
+                    householdCard
 
                     if let dog {
                         // The heading for the cards below, with small buttons in one row:
@@ -599,7 +603,8 @@ struct DogEditView: View {
                         }
                     }
 
-                    if dog != nil {
+                    // A dog that came from someone else can only be removed by them (or by stopping sharing).
+                    if let dog, dog.sharedFrom.isEmpty {
                         Button(role: .destructive) { confirmDelete = true } label: {
                             Text("Remove \(name.isEmpty ? "dog" : name)")
                                 .font(.subheadline.weight(.semibold))
@@ -667,7 +672,10 @@ struct DogEditView: View {
         }
         // Existing dogs save themselves when you leave the page. No Save button to forget.
         .onDisappear { if dog != nil && !removed { persist() } }
-        .confirmationDialog("Remove \(name)? Their activity history stays on this iPhone.", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(shareHousehold && HouseholdSync.shared.isSharing
+                            ? "Remove \(name)? \(name) is shared, so this also removes them from everyone in your household."
+                            : "Remove \(name)? Their activity history stays on this iPhone.",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 removed = true
                 if let dog { context.delete(dog); DataController.shared.save() }
@@ -704,6 +712,34 @@ struct DogEditView: View {
     }
 
     // MARK: Sections
+
+    /// Household sharing for this dog: a switch for your own dogs, a note for dogs from others.
+    @ViewBuilder private var householdCard: some View {
+        if HouseholdSync.shared.isSharing, !(dog?.isVisiting ?? false) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let dog, !dog.sharedFrom.isEmpty {
+                    Label("Shared with you", systemImage: "person.2.fill")
+                        .font(.headline)
+                    Text("\(name) came from your household. Only the person who added \(name) can remove them. Stop sharing to choose whether \(name) stays on this iPhone.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Toggle(isOn: $shareHousehold) {
+                        Label("Share with household", systemImage: "person.2.fill")
+                            .font(.headline)
+                    }
+                    Text(shareHousehold
+                         ? "Everyone in your household sees \(name.isEmpty ? "this dog" : name), with walks, weight and shots, and can log for them."
+                         : "Off: \(name.isEmpty ? "this dog" : name) stays only on this iPhone.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .glassCard(radius: 24)
+        }
+    }
 
     static let draftID = UUID()
 
@@ -1357,6 +1393,7 @@ struct DogEditView: View {
             goal = Double(dog.goalMinutes)
             photoData = dog.photo
             sex = dog.sex; neutered = dog.neutered; microchip = dog.microchip
+            shareHousehold = dog.shareWithHousehold
             conditions = dog.conditions; allergies = dog.allergies; medications = dog.medications
             behavior = dog.behavior; diet = dog.diet; vetName = dog.vetName; vetPhone = dog.vetPhone
             emergencyVetName = dog.emergencyVetName; emergencyVetPhone = dog.emergencyVetPhone
@@ -1430,6 +1467,9 @@ struct DogEditView: View {
         target.playGoalMinutes = Int(playGoal)
         target.peeGoal = peeGoal
         target.poopGoal = poopGoal
+        if target.sharedFrom.isEmpty && target.shareWithHousehold != shareHousehold {
+            target.shareWithHousehold = shareHousehold
+        }
         if target.hasHealthProfile && target.profileFilledAt == nil { target.profileFilledAt = .now }
         DataController.shared.logWeight(weight, for: target)
         DataController.shared.save()
