@@ -103,7 +103,7 @@ final class PassSync {
             save()
             return pass
         } catch {
-            problem = "Couldn't make the pass. Check your internet connection. If it keeps failing, run the newest update file in Supabase (see the README)."
+            problem = HouseholdSync.explain(error, doing: "Couldn't make the pass.")
             return nil
         }
     }
@@ -147,7 +147,7 @@ final class PassSync {
             if let i = passes.firstIndex(where: { $0.id == pass.id }) { passes[i].endsAt = endsAt }
             save()
         } catch {
-            problem = "Couldn't change the pass. Check your internet connection and try again."
+            problem = HouseholdSync.explain(error, doing: "Couldn't change the pass.")
         }
     }
 
@@ -212,7 +212,7 @@ final class PassSync {
             await syncNow()
             return true
         } catch {
-            problem = "Couldn't open the pass. Check your internet connection and try again."
+            problem = HouseholdSync.explain(error, doing: "Couldn't open the pass.")
             return false
         }
     }

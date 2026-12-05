@@ -299,6 +299,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     }
 
     @ObservationIgnored private var lastPhoneAsk = Date.distantPast
+    @ObservationIgnored private var finishing = false
 
     // MARK: Compass
 
@@ -352,8 +353,9 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
 
     /// Ends the session. If `saveToHealth` is false the workout is discarded,
     /// so it only lives in LOKI and does not count toward the owner's rings.
+    @MainActor
     func end(saveToHealth: Bool) async -> Result? {
-        guard let session else { return nil }
+        guard let session, endContinuation == nil else { return nil }
         self.saveToHealth = saveToHealth
         // Tell the iPhone first, so its lock screen and Dynamic Island close right away.
         if let kind, let startDate {
@@ -365,6 +367,8 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
                 Task { _ = try? await session.sendToRemoteWorkoutSession(data: data) }
             }
         }
+        // What the walk looked like at End, in case HealthKit never answers.
+        let atEnd = currentResult(end: Date())
         return await withCheckedContinuation { continuation in
             self.endContinuation = continuation
             if session.state == .ended {
@@ -374,10 +378,17 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
             }
             // Safety net: if HealthKit never confirms the end, finish anyway so End always works.
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-                guard let self, self.session === session, self.endContinuation != nil else { return }
-                self.complete(self.currentResult(end: Date()))
+                guard let self, self.endContinuation != nil else { return }
+                self.complete(self.currentResult(end: Date()) ?? atEnd)
             }
         }
+    }
+
+    /// Last resort (the watch app's own 10 second escape hatch): drop the walk session now.
+    @MainActor
+    func forceStop() {
+        if let session, session.state != .ended { session.end() }
+        complete(nil)
     }
 
     private func currentResult(end: Date) -> Result? {
@@ -396,6 +407,9 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     }
 
     private func finish(at endDate: Date) {
+        // Already wrapping up this walk (HealthKit's signal and End can both get here).
+        guard !finishing else { return }
+        finishing = true
         location.stopUpdatingLocation()
         guard let builder, let session, let result = currentResult(end: endDate) else {
             complete(nil)
@@ -431,6 +445,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     }
 
     private func reset() {
+        finishing = false
         chimeTimer?.invalidate()
         chimeTimer = nil
         chimeText = nil

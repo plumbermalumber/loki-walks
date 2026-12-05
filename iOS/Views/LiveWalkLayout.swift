@@ -170,7 +170,7 @@ struct LiveWalkLayout: View {
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Image(systemName: kind.symbol)
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 40, weight: .semibold))
                     .foregroundStyle(kind.color)
                     .symbolEffect(.pulse, isActive: !paused && !reduceMotion)
                 Text(Format.clock(elapsed))
@@ -192,47 +192,64 @@ struct LiveWalkLayout: View {
         .accessibilityLabel("\(Format.clock(elapsed)) so far. \(total) of \(goal) minutes today\(lead.map { " for \($0.name)" } ?? "").")
     }
 
-    /// Glass tiles: distance and pace (when it counts distance), plus pees and poops so far.
+    /// One glass bar, like the numbers under the timer on the watch: distance (and pace on a
+    /// jog), then pees and poops so far.
     private func stats(_ elapsed: TimeInterval) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             if kind.tracksDistance {
-                tile(Format.distanceValue(distanceMeters, metric: metric),
+                stat(Format.distanceValue(distanceMeters, metric: metric),
                      Format.distanceUnit(metric: metric).uppercased(),
                      symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: kind.color)
-                tile(pace(elapsed), metric ? "MIN/KM" : "MIN/MI", symbol: "speedometer", tint: kind.color)
+                if kind == .jog {
+                    divider
+                    stat(pace(elapsed), metric ? "MIN/KM" : "MIN/MI", symbol: "speedometer", tint: kind.color)
+                }
+                divider
             }
-            tile("\(pees)", pees == 1 ? "PEE" : "PEES", symbol: "drop.fill", tint: .lokiLilac)
-            tile("\(poops)", poops == 1 ? "POOP" : "POOPS", symbol: nil, tint: .lokiLilac)
+            stat("\(pees)", pees == 1 ? "PEE" : "PEES", symbol: "drop.fill", tint: .lokiLilac)
+            divider
+            stat("\(poops)", poops == 1 ? "POOP" : "POOPS", symbol: nil, tint: .lokiLilac)
         }
+        .padding(.vertical, 14)
+        .glassCard(radius: 26)
     }
 
-    private func tile(_ value: String, _ label: String, symbol: String?, tint: Color) -> some View {
-        VStack(spacing: 4) {
-            Group {
-                if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
-                else { PoopShape().fill(tint).frame(width: 16, height: 14) }
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.12))
+            .frame(width: 1, height: 46)
+            .accessibilityHidden(true)
+    }
+
+    private func stat(_ value: String, _ label: String, symbol: String?, tint: Color) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Group {
+                    if let symbol { Image(systemName: symbol).font(.footnote.weight(.bold)) }
+                    else { PoopShape().fill(tint).frame(width: 14, height: 12) }
+                }
+                .foregroundStyle(tint)
+                Text(label).font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(tint)
-            .frame(height: 18)
             Text(value)
-                .font(.system(size: 24, weight: .heavy, design: .rounded))
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: value)
-            Text(label).font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(.secondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .glassCard(radius: 18)
         .accessibilityElement(children: .combine)
     }
 
+    /// Minutes per mile (or km). "--" until there's enough distance, and when it's so slow it
+    /// means nothing (standing around, a store).
     private func pace(_ elapsed: TimeInterval) -> String {
         let units = distanceMeters / (metric ? 1000 : 1609.344)
         guard units > 0.05 else { return "--" }
         let perUnit = elapsed / units
+        guard perUnit < 30 * 60 else { return "--" }
         return String(format: "%d:%02d", Int(perUnit) / 60, Int(perUnit) % 60)
     }
 

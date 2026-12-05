@@ -20,7 +20,12 @@ enum LiveLog {
         } else {
             ids = DataController.shared.defaultDogIDs()
         }
-        let reward = DataController.shared.logBathroom(type, dogIDs: ids)
+        var reward = DataController.shared.logBathroom(type, dogIDs: ids)
+        // Rewards are for the end of the walk: a badge earned now waits for the summary.
+        if tracker.isActive || onWatch, let earned = reward {
+            if held == nil { held = (earned.badge, earned.dogName, .now) }
+            reward = nil
+        }
         if tracker.isActive { tracker.noteBathroom(type, push: !lockScreen) }
         if onWatch {
             mirror.noteBathroom(type)
@@ -30,5 +35,15 @@ enum LiveLog {
         if lockScreen { LiveFeedback.confirm(type) }
         Voice.say(Quips.spoken(type), enabled: alwaysSay || ChimeSettings.load().speaks)
         return reward
+    }
+
+    /// A badge earned by a pee or poop during the walk, saved for the end of it.
+    private static var held: (badge: Badge, dogName: String, at: Date)?
+
+    /// The badge held for this walk's summary, if any (only from the last few hours). Clears it.
+    static func takeHeld() -> (badge: Badge, dogName: String)? {
+        defer { held = nil }
+        guard let held, held.at > Date().addingTimeInterval(-4 * 3600) else { return nil }
+        return (held.badge, held.dogName)
     }
 }

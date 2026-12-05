@@ -105,7 +105,8 @@ final class PhoneSync: NSObject, WCSessionDelegate {
             }
             // A finished walk from the watch: save it (with any new reward), close its lock screen
             // timer in case the end signal was missed, and show the summary here too.
-            let reward = DataController.shared.finish(record)
+            let held = LiveLog.takeHeld()
+            let reward = DataController.shared.finish(record) ?? held
             WatchMirror.shared.watchWalkArrived(start: record.start)
             WatchMirror.shared.showSummary(PhoneSummary(record: record, reward: reward))
         }

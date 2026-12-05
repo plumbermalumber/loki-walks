@@ -21,9 +21,16 @@ final class WatchModel: NSObject {
     var metric: Bool { snapshot.metric ?? false }
     var selectedDogIDs: Set<UUID> = []
     var summary: Summary?
+    /// Go up by one when a pee or poop is logged without touching its button (a wrist flick, the
+    /// iPhone), so the walk screen's button bounces just like it does for a tap or Double Tap.
+    private(set) var peePulse = 0
+    private(set) var poopPulse = 0
     /// True from End until the summary is ready, so the walk screen stays up in between
     /// (instead of flashing the home pages).
     private(set) var wrapping = false
+    @ObservationIgnored private var wrapAttempt: UUID?
+    /// A badge earned during the walk (by a pee or poop), held for the end of the walk.
+    @ObservationIgnored private var walkReward: (badge: Badge, dogName: String)?
     var toast: String?
     /// A walk or jog that ended with no pee or poop logged. Asked about right after the summary.
     var pottyAsk: ActivityRecord?
@@ -83,8 +90,13 @@ final class WatchModel: NSObject {
         guard workout.isActive else { return }
         if let type = command.logged {
             sessionBathrooms.insert(type)
+            pulse(type)
             WKInterfaceDevice.current().play(.success)
             toast = Quips.bathroom(type)
+        }
+        if let c = command.weatherC, let symbol = command.weatherSymbol {
+            let name = command.weatherName ?? ""
+            Task { @MainActor in WalkWeather.shared.apply(celsius: c, symbol: symbol, condition: name) }
         }
         if command.end == true {
             Task { await finish() }
@@ -140,6 +152,7 @@ final class WatchModel: NSObject {
             workout.chime = snapshot.chime ?? ChimeSettings()
             try workout.start(kind)
             sessionBathrooms = []
+            walkReward = nil
             pottyAsk = nil
             WKInterfaceDevice.current().play(.start)
             startFlicks()
@@ -148,17 +161,31 @@ final class WatchModel: NSObject {
         }
     }
 
+    /// Always on the main thread, the same as HealthKit's "it ended" signal, so the two can
+    /// never miss each other (which used to leave the saving spinner up forever).
+    @MainActor
     func finish() async {
         guard !wrapping else { return }
         flicks.stop()
         wrapping = true
+        let attempt = UUID()
+        wrapAttempt = attempt
+        // Escape hatch: whatever happens, the spinner never stays up longer than 10 seconds.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, self.wrapping, self.wrapAttempt == attempt else { return }
+            self.workout.forceStop()
+            self.wrapping = false
+        }
         defer { wrapping = false }
         guard let result = await workout.end(saveToHealth: saveToHealth) else { return }
         let dogs = selectedDogs
         let record = ActivityRecord(
             dogIDs: dogs.map(\.id), kind: result.kind, start: result.start, end: result.end,
             activeSeconds: result.activeSeconds, distanceMeters: result.distanceMeters, source: .watch)
-        let reward = apply(record, to: dogs)
+        // A badge earned by a pee or poop during the walk shows now, with the rest.
+        let reward = apply(record, to: dogs) ?? walkReward
+        walkReward = nil
         send(record)
         WKInterfaceDevice.current().play(reward == nil ? .stop : .success)
         let stats = dogs.first.flatMap { snapshot.stats[$0.id.uuidString] }
@@ -212,11 +239,16 @@ final class WatchModel: NSObject {
             return
         }
         logBathroom(.poop)
+        pulse(.poop)
         // A stronger buzz than a tap, felt even mid stride: a long one, then a short one.
         WKInterfaceDevice.current().play(.notification)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             WKInterfaceDevice.current().play(.directionUp)
         }
+    }
+
+    private func pulse(_ type: BathroomType) {
+        if type == .pee { peePulse &+= 1 } else { poopPulse &+= 1 }
     }
 
     func logBathroom(_ type: BathroomType, dogIDs: [UUID]? = nil, at now: Date = Date()) {
@@ -229,11 +261,16 @@ final class WatchModel: NSObject {
                                     activeSeconds: 0, bathroom: type, source: .watch)
         let reward = apply(record, to: dogs, duringWalk: workout.isActive)
         send(record)
-        if let reward {
+        if let reward, workout.isActive {
+            // Rewards belong to the end of the walk: held for the summary.
+            if walkReward == nil { walkReward = reward }
+            toast = Quips.bathroom(type)
+        } else if let reward {
             toast = Quips.badge(reward.badge.title)
         } else {
             toast = Quips.bathroom(type)
         }
+
         Announcer.say(Quips.spoken(type), enabled: voiceOn)
     }
 

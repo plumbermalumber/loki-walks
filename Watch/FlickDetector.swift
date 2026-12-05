@@ -8,8 +8,8 @@ import Foundation
 /// How it tells a flick from normal arm swing: a flick is a short, violent jolt, both a burst of
 /// speed and a fast twist at the same moment. A swinging arm moves smoothly, well under the jolt
 /// needed, even when jogging (which needs a harder jolt). One flick snaps out and back, which
-/// can look like two jolts close together, so jolts closer than 0.18 seconds count as one.
-/// Two jolts up to 1.3 seconds apart are a double flick. The first one ticks lightly on the
+/// can look like two jolts close together, so jolts closer than 0.2 seconds count as one.
+/// Two jolts up to 1 second apart are a double flick. The first one ticks lightly on the
 /// wrist. A single jolt (a tug on the leash, a bump) never logs anything.
 final class FlickDetector {
     private let motion = CMMotionManager()
@@ -21,32 +21,31 @@ final class FlickDetector {
         return q
     }()
     private var handler: ((Int) -> Void)?
-    /// In g, the jolt needed. Normal walking arm swing stays well under 1.
-    private var jolt = 1.4
-    /// In radians per second, the twist that has to come with the jolt.
-    private var twist = 2.0
+    /// In g, the jolt needed. Walking arm swing stays under 1, a heel strike or leash tug
+    /// can reach about 2. A deliberate flick goes well past 3.
+    private var jolt = 2.5
+    /// In radians per second, the twist that has to come with the jolt. Arm swing turns the
+    /// wrist at 2 to 3; a flick snaps it at 8 or more.
+    private var twist = 5.0
 
     // Read and written only on `queue`.
     private var inPeak = false
     private var peakStart = Date.distantPast
     private var peakTwist = 0.0
-    /// The last moment the wrist was twisting hard. A real flick often twists a split
-    /// second before the jolt peaks, so a twist just before counts too.
-    private var lastTwistAt = Date.distantPast
     private var firstAt: Date?
     private var quietUntil = Date.distantPast
 
     /// Jolts closer than this are one flick (out and back).
-    private let merge = 0.18
+    private let merge = 0.2
     /// The second flick has to come within this long of the first.
-    private let window = 1.3
+    private let window = 1.0
 
     func start(jogging: Bool, onFlicks: @escaping (Int) -> Void) {
         guard motion.isDeviceMotionAvailable else { return }
         stop()
         handler = onFlicks
-        jolt = jogging ? 2.2 : 1.4
-        twist = jogging ? 3.0 : 2.0
+        jolt = jogging ? 3.2 : 2.5
+        twist = jogging ? 6.5 : 5.0
         queue.addOperation { [weak self] in self?.clear() }
         motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
@@ -64,7 +63,6 @@ final class FlickDetector {
         inPeak = false
         peakTwist = 0
         firstAt = nil
-        lastTwistAt = .distantPast
     }
 
     private func check(_ data: CMDeviceMotion, at now: Date) {
@@ -73,7 +71,6 @@ final class FlickDetector {
         let r = data.rotationRate
         let spin = (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot()
 
-        if spin >= twist { lastTwistAt = now }
         // A first flick that never got a partner: forget it.
         if let first = firstAt, !inPeak, now.timeIntervalSince(first) > window { firstAt = nil }
         // Just logged one: ignore the wrist settling down.
@@ -82,13 +79,12 @@ final class FlickDetector {
         if inPeak {
             peakTwist = max(peakTwist, spin)
             // The jolt is over once it drops well below the threshold.
-            guard g < jolt * 0.5 else { return }
+            guard g < jolt * 0.4 else { return }
             inPeak = false
             // Too long to be a snap of the wrist (a stumble, a long pull): not a flick.
-            guard now.timeIntervalSince(peakStart) < 0.5 else { return }
-            // It has to twist too: during the jolt, or just before it.
-            let twisted = peakTwist >= twist || peakStart.timeIntervalSince(lastTwistAt) < 0.2
-            guard twisted else { return }
+            guard now.timeIntervalSince(peakStart) < 0.3 else { return }
+            // It has to twist hard at the same moment.
+            guard peakTwist >= twist else { return }
             counted(at: peakStart)
             return
         }

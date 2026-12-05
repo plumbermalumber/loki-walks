@@ -13,6 +13,9 @@ struct RoundIconButton: View {
     var floater: String? = nil
     /// Apple Watch Double Tap (pinch twice) presses this button.
     var doubleTap = false
+    /// Goes up when the same thing was logged another way (a wrist flick, the iPhone), so the
+    /// button gives the same bounce and floating icon as a tap.
+    var pulse = 0
     var action: () -> Void
 
     @State private var taps = 0
@@ -28,12 +31,7 @@ struct RoundIconButton: View {
 
     var body: some View {
         Button {
-            taps += 1
-            if !reduceMotion {
-                ripple = false
-                withAnimation(.easeOut(duration: 0.6)) { ripple = true }
-                if floater != nil { launchFloater() }
-            }
+            celebrate()
             action()
         } label: {
             ZStack {
@@ -75,6 +73,16 @@ struct RoundIconButton: View {
         .buttonStyle(PressScaleStyle())
         .modifier(DoubleTapShortcut(enabled: doubleTap))
         .accessibilityLabel(label)
+        .onChange(of: pulse) { _, _ in celebrate() }
+    }
+
+    /// The bounce, ripple and floating icon of a press.
+    private func celebrate() {
+        taps += 1
+        guard !reduceMotion else { return }
+        ripple = false
+        withAnimation(.easeOut(duration: 0.6)) { ripple = true }
+        if floater != nil { launchFloater() }
     }
 
     private func launchFloater() {

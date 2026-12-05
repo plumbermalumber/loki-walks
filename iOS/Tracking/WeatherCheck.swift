@@ -44,6 +44,11 @@ final class WeatherCheck: NSObject, CLLocationManagerDelegate {
         guard status == .authorizedWhenInUse || status == .authorizedAlways,
               let place = await locate(), let found = await WalkWeather.lookUp(place) else { return }
         WalkWeather.shared.apply(celsius: found.celsius, symbol: found.symbol, condition: found.condition)
+        // A walk running on the watch gets it too, over the walk's own link to the watch.
+        if WatchMirror.shared.isConnected {
+            _ = await WatchMirror.shared.send(PhoneCommand(weatherC: found.celsius, weatherSymbol: found.symbol,
+                                                           weatherName: found.condition))
+        }
     }
 
     private func locate() async -> CLLocation? {

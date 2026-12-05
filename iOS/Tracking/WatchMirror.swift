@@ -179,6 +179,11 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
             AirPodsPresses.shared.start(title: title)
             HeadGestures.shared.start()
         }
+        // The watch can't always get the weather itself: look it up here and send it over.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            await WeatherCheck.shared.updateWalkWeather()
+        }
         // Give the watch a moment to send the dog's name, then show it either way.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.session != nil else { return }

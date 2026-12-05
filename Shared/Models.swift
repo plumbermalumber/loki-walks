@@ -197,6 +197,11 @@ struct PhoneCommand: Codable {
     var end: Bool? = nil
     /// A pee or poop was logged on the iPhone (or AirPods): the watch counts it so it doesn't ask later.
     var logged: BathroomType? = nil
+    /// The weather where the iPhone is (the same walk), for the watch's walk screen. The watch
+    /// can't always look it up itself.
+    var weatherC: Double? = nil
+    var weatherSymbol: String? = nil
+    var weatherName: String? = nil
 }
 
 enum SyncKeys {

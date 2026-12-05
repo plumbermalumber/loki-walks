@@ -134,11 +134,11 @@ struct ActiveSessionView: View {
                     HStack(spacing: gap) {
                         // Double Tap (pinch twice, Apple Watch Series 9 and Ultra 2 or later) logs a pee.
                         RoundIconButton(symbol: "drop.fill", tint: accent, label: "Log a pee", size: button,
-                                        floater: "drop.fill", doubleTap: true) {
+                                        floater: "drop.fill", doubleTap: true, pulse: model.peePulse) {
                             model.logBathroom(.pee)
                         }
                         RoundIconButton(symbol: "circle", tint: accent, label: "Log a poop", size: button,
-                                        poop: true, floater: "poop") {
+                                        poop: true, floater: "poop", pulse: model.poopPulse) {
                             model.logBathroom(.poop)
                         }
                         RoundIconButton(symbol: "stop.fill", tint: .lokiCoral, label: "End", size: button) {

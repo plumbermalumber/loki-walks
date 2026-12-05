@@ -104,7 +104,7 @@ final class HouseholdSync {
             members.removeAll { $0.user_id == member.user_id }
             problem = nil
         } catch {
-            problem = "Couldn't remove them. Check your internet connection. If it keeps failing, run the newest update file in Supabase (see the README)."
+            problem = Self.explain(error, doing: "Couldn't remove them.")
         }
     }
 
@@ -120,7 +120,7 @@ final class HouseholdSync {
             remember(Membership(householdID: created.id, joinCode: created.join_code, key: key))
             await syncNow()
         } catch {
-            problem = "Couldn't start sharing. Check your internet connection and try again."
+            problem = Self.explain(error, doing: "Couldn't start sharing.")
         }
     }
 
@@ -146,7 +146,7 @@ final class HouseholdSync {
             await syncNow()
             return true
         } catch {
-            problem = "Couldn't join. Check your internet connection and try again."
+            problem = Self.explain(error, doing: "Couldn't join.")
             return false
         }
     }
@@ -234,7 +234,7 @@ final class HouseholdSync {
             lastSynced = .now
             problem = nil
         } catch {
-            problem = "Sync didn't finish. It'll try again next time LOKI opens."
+            problem = Self.explain(error, doing: "Sync didn't finish. It'll try again next time LOKI opens.")
         }
     }
 
@@ -496,6 +496,39 @@ final class HouseholdSync {
     // MARK: Helpers
 
     enum SyncError: Error { case server }
+
+    /// Turns a failure into words that say what to fix, instead of always blaming the internet.
+    /// The details go to the person only, never anywhere else.
+    nonisolated static func explain(_ error: Error, doing: String) -> String {
+        if !SupabaseConfig.isSet {
+            return "\(doing) Sharing isn't set up in this build of LOKI."
+        }
+        if let url = error as? URLError {
+            switch url.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+                return "\(doing) This iPhone isn't online right now. Try again on Wi-Fi or cellular."
+            case .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+                return "\(doing) The sharing server didn't answer. If you run LOKI's Supabase project, check that it isn't paused."
+            default:
+                break
+            }
+        }
+        let text = (String(describing: error) + " " + error.localizedDescription).lowercased()
+        if text.contains("anonymous") {
+            return "\(doing) The sharing server has anonymous sign-ins turned off. In Supabase: Authentication, Sign In / Providers, turn on Anonymous sign-ins."
+        }
+        if text.contains("pgrst202") || text.contains("could not find the function") || text.contains("does not exist") {
+            return "\(doing) The sharing server is missing a setup step. Run LOKI's Supabase files (schema, then updates 2 to 5) in the SQL Editor."
+        }
+        if text.contains("paused") || text.contains("project not found") {
+            return "\(doing) The sharing server is paused. In Supabase, open the LOKI project and tap Restore."
+        }
+        if text.contains("rate limit") || text.contains("429") {
+            return "\(doing) Too many tries in a row. Wait a minute and try again."
+        }
+        let detail = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(doing) \(detail.isEmpty ? "Try again in a moment." : "Details: " + String(detail.prefix(160)))"
+    }
 
     func signIn() async throws {
         guard let client else { throw SyncError.server }

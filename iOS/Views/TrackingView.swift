@@ -301,7 +301,8 @@ struct TrackingFlowView: View {
             onEnd: {
                 let name = walkerName.trimmingCharacters(in: .whitespaces)
                 guard let record = tracker.end(walker: name.isEmpty ? nil : name) else { return }
-                let reward = DataController.shared.finish(record)
+                let held = LiveLog.takeHeld()
+                let reward = DataController.shared.finish(record) ?? held
                 summary = PhoneSummary(record: record, reward: reward)
             }
         )
