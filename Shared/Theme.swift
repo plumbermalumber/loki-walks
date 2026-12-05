@@ -43,6 +43,11 @@ extension Badge {
         case .sayCheese, .openBook: return .lokiPeach
         case .weighToGo, .scaleModel: return .lokiGold
         case .shotCaller, .boosterClub: return .lokiMint
+        default:
+            // Daily challenge badges take turns through the palette, so the section looks varied.
+            let palette: [Color] = [.lokiLilac, .lokiSky, .lokiMint, .lokiPeach, .lokiButter, .lokiGold, .lokiCoral]
+            let index = Badge.allCases.firstIndex(of: self) ?? 0
+            return palette[index % palette.count]
         }
     }
 }
