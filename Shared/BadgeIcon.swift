@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every badge is a dog (or paw) wearing its own little emblem, and every badge
+/// Every badge has its own picture in the middle and its own little emblem, and every badge
 /// moves in its own way: the dog does one move and the emblem does another,
 /// and no two badges share the same pair.
 struct BadgeIcon: View {
@@ -39,8 +39,9 @@ struct BadgeIcon: View {
                 .grayscale(earned ? 0 : 1)
                 .opacity(earned ? 1 : 0.6)
         } else {
-            Image(systemName: badge.dogBase)
-                .font(.system(size: size * 0.42, weight: .semibold))
+            Image(systemName: badge.hero)
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(earned ? hue : Color.secondary)
         }
     }
@@ -173,14 +174,115 @@ extension Badge {
         return moves[(order / DogMoveStyle.allCases.count + order) % moves.count]
     }
 
-    /// The dog itself, or a paw for streaks and logging habits.
-    var dogBase: String {
+    /// The big picture in the middle of the badge. Every badge has its own, and none repeats its
+    /// corner emblem: a toilet for Number Two, a horse for Horseshoes, popcorn for Double Feature.
+    var hero: String {
         switch self {
-        case .streak3, .streak5, .streak7, .streak30, .streak100, .streak365, .perfectWeek, .perfectMonth,
-             .pupparazzi, .dearDiary, .clockwork, .firstSteps:
-            return "pawprint.fill"
-        default:
-            return "dog.fill"
+        case .firstSteps: return "figure.walk"
+        case .zoomies: return "figure.run"
+        case .gameOn: return "soccerball"
+        case .numberTwo: return "toilet.fill"
+        case .firstMile: return "flag.checkered"
+        case .tenMiles: return "signpost.right.fill"
+        case .fiftyMiles: return "road.lanes"
+        case .hundredMiles: return "airplane"
+        case .streak3: return "flame"
+        case .streak5: return "bolt.fill"
+        case .streak7: return "7.circle.fill"
+        case .streak30: return "sun.horizon.fill"
+        case .streak100: return "fireworks"
+        case .streak365: return "rosette"
+        case .perfectWeek: return "star.square.fill"
+        case .perfectMonth: return "seal.fill"
+        case .pupparazzi: return "camera.aperture"
+        case .dearDiary: return "pencil.and.scribble"
+        case .clockwork: return "alarm.fill"
+        case .earlyBird: return "bird.fill"
+        case .lunchBreak: return "takeoutbag.and.cup.and.straw.fill"
+        case .goldenHour: return "sun.haze.fill"
+        case .nightPatrol: return "flashlight.on.fill"
+        case .scenicRoute: return "tree.fill"
+        case .doubleFeature: return "popcorn.fill"
+        case .weekendWarrior: return "figure.hiking"
+        case .varietyPack: return "dice.fill"
+        case .packLeader: return "person.3.fill"
+        case .fetchMarathon: return "stopwatch.fill"
+        case .proFetcher: return "baseball.fill"
+        case .centurion: return "figure.walk.motion"
+        case .multitasker: return "square.stack.3d.up.fill"
+        case .hydrantHistorian: return "spigot.fill"
+        case .scoopTroop: return "trash.fill"
+        case .sayCheese: return "photo.on.rectangle.angled"
+        case .openBook: return "book.fill"
+        case .weighToGo: return "dumbbell.fill"
+        case .scaleModel: return "chart.xyaxis.line"
+        case .shotCaller: return "cross.case.fill"
+        case .boosterClub: return "bandage.fill"
+        case .birthday: return "balloon.2.fill"
+        case .newLeash: return "house.fill"
+        case .puppyLove: return "heart.circle.fill"
+        case .petDay: return "hands.sparkles.fill"
+        case .earthDay: return "leaf.arrow.triangle.circlepath"
+        case .dogDay: return "dog.fill"
+        case .halloween: return "theatermasks.fill"
+        case .thanksgiving: return "carrot.fill"
+        case .christmas: return "snowflake"
+        case .quiz1: return "questionmark.circle.fill"
+        case .quiz3: return "lightbulb.fill"
+        case .quiz7: return "lightbulb.max.fill"
+        case .quiz14: return "brain"
+        case .quiz30: return "studentdesk"
+        case .quiz50: return "books.vertical.fill"
+        case .quiz100: return "text.book.closed.fill"
+        case .quiz200: return "building.columns.fill"
+        case .quiz365: return "infinity"
+        case .quizRun3: return "link"
+        case .quizRun7: return "calendar.circle.fill"
+        case .quizRun14: return "calendar.day.timeline.left"
+        case .quizRun30: return "repeat.circle.fill"
+        case .quizRun60: return "bolt.heart.fill"
+        case .quizRun100: return "battery.100.bolt"
+        case .quizRun365: return "globe"
+        case .perfect1: return "target"
+        case .perfect5: return "scope"
+        case .perfect10: return "medal"
+        case .perfect25: return "trophy"
+        case .perfect50: return "crown.fill"
+        case .perfect100: return "star.circle.fill"
+        case .perfectRun3: return "checkmark.seal.fill"
+        case .perfectRun7: return "checkmark.shield.fill"
+        case .exact10: return "smallcircle.filled.circle"
+        case .exact50: return "plus.viewfinder"
+        case .exact100: return "camera.metering.spot"
+        case .exact250: return "location.north.circle.fill"
+        case .exact500: return "diamond.fill"
+        case .close10: return "hand.raised.fingers.spread.fill"
+        case .close50: return "hands.clap.fill"
+        case .close100: return "arrow.triangle.merge"
+        case .knowPoop: return "hourglass"
+        case .knowPee: return "drop.triangle.fill"
+        case .knowWalks: return "figure.walk.circle.fill"
+        case .knowLongest: return "ruler.fill"
+        case .knowDistance: return "point.topleft.down.curvedto.point.bottomright.up.fill"
+        case .knowVaccine: return "shield.lefthalf.filled"
+        case .knowVet: return "waveform.path.ecg"
+        case .knowWeight: return "chart.bar.fill"
+        case .knowMood: return "eyes"
+        case .knowBirthday: return "gift.fill"
+        case .masterPoop: return "sparkles"
+        case .masterPee: return "humidity.fill"
+        case .masterWalks: return "map.fill"
+        case .masterWeight: return "gauge.with.dots.needle.67percent"
+        case .masterMood: return "theatermask.and.paintbrush.fill"
+        case .knowItAll: return "brain.head.profile"
+        case .comeback: return "arrow.counterclockwise.circle.fill"
+        case .quizEarly: return "cup.and.saucer.fill"
+        case .quizLate: return "moon.zzz.fill"
+        case .quizWeekend: return "sofa.fill"
+        case .horseshoes: return "figure.equestrian.sports"
+        case .packProfessor: return "person.2.fill"
+        case .quizBirthday: return "party.popper.fill"
+        case .quizMonth: return "calendar.badge.plus"
         }
     }
 }

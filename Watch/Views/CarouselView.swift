@@ -135,8 +135,11 @@ struct MoodRingView: View {
                             .font(.system(size: orb * 0.82))
                             .rotationEffect(.degrees(alive ? (frame % 2 == 0 ? -8 : 8) : 0))
                             .frame(width: orb, height: orb)
-                            .background(Circle().fill(mood.color.opacity(picked == mood ? 0.9 : (alive ? 0.4 : 0.22))))
                             .clipShape(Circle())
+                            // Each face sits in its own drop of glass, tinted with the mood's color.
+                            .glassCircle(tint: mood.color,
+                                         fallback: mood.color.opacity(picked == mood ? 0.9 : (alive ? 0.4 : 0.22)),
+                                         strength: picked == mood ? 0.8 : (alive ? 0.45 : 0.25))
                             .scaleEffect(picked == mood ? 1.2 : (alive ? 1.08 : 1))
                             .animation(.spring(response: 0.25, dampingFraction: 0.5), value: frame)
                     }
@@ -157,8 +160,9 @@ struct MoodRingView: View {
                 .frame(width: size * 0.4)
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            // Sits a touch high, so the ring looks centered on the round-cornered screen.
+            .offset(y: -geo.size.height * 0.03)
         }
-        .ignoresSafeArea(edges: .bottom)
         .sensoryFeedback(.selection, trigger: picked)
         .task { await liven() }
     }

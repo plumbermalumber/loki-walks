@@ -65,24 +65,29 @@ struct ActiveSessionView: View {
                             }
                             .accessibilityElement(children: .combine)
                         }
-                        if !showHeart, let temp = weather.temperatureText(metric: model.metric) {
+                        // Shown from the first second, with "--" until the sensor or the weather
+                        // answers, so nothing pops in a few seconds after you start.
+                        if !showHeart {
+                            let temp = weather.temperatureText(metric: model.metric)
                             HStack(alignment: .firstTextBaseline, spacing: 3) {
                                 Image(systemName: weather.symbol ?? "cloud.sun.fill")
                                     .font(.system(size: h * 0.075))
                                     .symbolRenderingMode(.multicolor)
-                                Text(temp)
+                                    .opacity(temp == nil ? 0.4 : 1)
+                                Text(temp ?? "--°")
                                     .font(.system(size: h * 0.1, weight: .bold, design: .rounded))
                                     .monospacedDigit()
+                                    .foregroundStyle(temp == nil ? Color.secondary : Color.primary)
                             }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(weather.conditionName ?? "Weather"), \(temp)")
-                        } else if model.workout.heartRate > 0 {
+                            .accessibilityLabel(temp.map { "\(weather.conditionName ?? "Weather"), \($0)" } ?? "Weather loading")
+                        } else {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Image(systemName: "heart.fill")
                                     .font(.system(size: h * 0.06))
                                     .foregroundStyle(Color.lokiCoral)
                                     .symbolEffect(.pulse)
-                                Text("\(Int(model.workout.heartRate))")
+                                Text(model.workout.heartRate > 0 ? "\(Int(model.workout.heartRate))" : "--")
                                     .font(.system(size: h * 0.1, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                             }

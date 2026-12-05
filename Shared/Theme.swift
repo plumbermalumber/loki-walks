@@ -180,8 +180,17 @@ enum LiquidGlass {
         return false
     }
 
-    /// Switched on in Appearance and available here.
-    static var isOn: Bool { supported && UserDefaults.standard.bool(forKey: key) }
+    /// On by default on the watch, where it's the whole look. Off by default on the iPhone (Appearance).
+    static var defaultOn: Bool {
+        #if os(watchOS)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// Switched on and available here.
+    static var isOn: Bool { supported && (UserDefaults.standard.object(forKey: key) as? Bool ?? defaultOn) }
 }
 
 /// Frosted dark glass card, or real Liquid Glass when that's switched on.
@@ -190,7 +199,7 @@ struct GlassCard: ViewModifier {
     /// Stronger edges when the person turns on Increase Contrast.
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(AppTheme.outlinesKey) private var outlines = false
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func body(content: Content) -> some View {
         let strong = contrast == .increased || outlines
@@ -211,7 +220,7 @@ struct GlassCard: ViewModifier {
 /// Tinted glass pill button, like the watch Start button.
 struct TintedButtonStyle: ButtonStyle {
     var tint: Color = .lokiMint
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
@@ -242,7 +251,7 @@ struct GlassSegmented<Value: Hashable>: View {
     let title: (Value) -> String
     var tint: Color = .lokiMint
 
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
     @Namespace private var thumb
     @State private var width: CGFloat = 1
     @State private var dragging = false
@@ -317,12 +326,13 @@ struct GlassSegmented<Value: Hashable>: View {
 struct GlassCircle<S: ShapeStyle>: ViewModifier {
     let tint: Color
     let fallback: S
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    var strength: Double = 0.3
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func body(content: Content) -> some View {
         if liquid && LiquidGlass.supported {
             if #available(iOS 26.0, watchOS 26.0, *) {
-                content.glassEffect(.regular.tint(tint.opacity(0.3)).interactive(), in: Circle())
+                content.glassEffect(.regular.tint(tint.opacity(strength)).interactive(), in: Circle())
             } else {
                 content.background(fallback, in: Circle())
             }
@@ -334,7 +344,7 @@ struct GlassCircle<S: ShapeStyle>: ViewModifier {
 
 struct GlassOrb: ViewModifier {
     var tint: Color = .lokiMint
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func body(content: Content) -> some View {
         if liquid && LiquidGlass.supported {
@@ -354,7 +364,7 @@ struct GlassOrb: ViewModifier {
 
 /// A pill-shaped button background: real Liquid Glass when that's on, frosted otherwise.
 struct GlassChip: ViewModifier {
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     func body(content: Content) -> some View {
         if liquid && LiquidGlass.supported {
@@ -374,7 +384,7 @@ struct GlassChip: ViewModifier {
 #if os(iOS)
 /// The background of a settings-style list row: Liquid Glass when that's on, LOKI's frosted glass otherwise.
 struct GlassRowBackground: View {
-    @AppStorage(LiquidGlass.key) private var liquid = false
+    @AppStorage(LiquidGlass.key) private var liquid = LiquidGlass.defaultOn
 
     var body: some View {
         if liquid && LiquidGlass.supported {
@@ -399,7 +409,9 @@ extension View {
     func glassChip() -> some View { modifier(GlassChip()) }
     func glassOrb(tint: Color = .lokiMint) -> some View { modifier(GlassOrb(tint: tint)) }
     /// A round backing: tinted Liquid Glass when it's on, otherwise `fallback`.
-    func glassCircle<S: ShapeStyle>(tint: Color, fallback: S) -> some View { modifier(GlassCircle(tint: tint, fallback: fallback)) }
+    func glassCircle<S: ShapeStyle>(tint: Color, fallback: S, strength: Double = 0.3) -> some View {
+        modifier(GlassCircle(tint: tint, fallback: fallback, strength: strength))
+    }
 }
 
 enum Format {

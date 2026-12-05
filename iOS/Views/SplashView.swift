@@ -52,6 +52,8 @@ struct SplashView: View {
                 // tinted with your theme. At the end the frost melts away and the app is just there.
                 frost
                     .opacity(opening ? 0 : 1)
+                    // The slab lifts toward you as it melts away.
+                    .scaleEffect(opening && !reduceMotion ? 1.08 : 1)
 
                 ZStack {
                     ForEach(0..<trail.count, id: \.self) { index in
@@ -100,23 +102,45 @@ struct SplashView: View {
         .task { await play() }
     }
 
-    /// The glass. Clear Liquid Glass on iOS 26, a light frost before that,
-    /// both tinted with the chosen theme so the splash always matches the app.
+    /// The glass: a thick slab of frosted Liquid Glass with rounded edges, floating just inside the
+    /// screen. The app underneath is softened by the frost and bends at the slab's rim, where real
+    /// glass refracts. A band of light sweeps across it once. Frosted material before iOS 26.
+    @State private var sheen = false
+
     @ViewBuilder
     private var frost: some View {
-        ZStack {
-            // Clear glass, like the iPhone Lock Screen: the app shows right through it, softly bent.
-            if LiquidGlass.supported {
-                if #available(iOS 26.0, *) {
-                    Color.clear.glassEffect(.clear.tint(Color.lokiMint.opacity(0.05)), in: Rectangle())
+        GeometryReader { geo in
+            let slab = RoundedRectangle(cornerRadius: 54, style: .continuous)
+            ZStack {
+                Color.black.opacity(0.12)
+                if LiquidGlass.supported {
+                    if #available(iOS 26.0, *) {
+                        Color.clear
+                            .glassEffect(.regular.tint(Color.lokiMint.opacity(0.1)), in: slab)
+                            .padding(10)
+                    }
+                } else {
+                    slab.fill(.ultraThinMaterial).padding(10)
                 }
-            } else {
-                Rectangle().fill(.ultraThinMaterial).opacity(0.6)
+                // Light catching the glass: a soft band that sweeps across once.
+                LinearGradient(colors: [.clear, .white.opacity(0.16), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: geo.size.width * 0.5)
+                    .rotationEffect(.degrees(20))
+                    .offset(x: sheen ? geo.size.width : -geo.size.width)
+                    .blendMode(.plusLighter)
+                    .mask(slab.padding(10))
+                    .allowsHitTesting(false)
+                // A bright rim, like the edge of a pane catching the light.
+                slab
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.05), .white.opacity(0.2)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+                    .padding(10)
             }
-            GlowBackground(colors: [.lokiMint, .lokiSky, .lokiPeach], strength: 0.9)
-                .opacity(0.3)
-                .blendMode(.plusLighter)
-            Color.black.opacity(0.14)
+            .frame(width: geo.size.width, height: geo.size.height)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 2.2).delay(0.6)) { sheen = true }
+            }
         }
         .ignoresSafeArea()
     }
