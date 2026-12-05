@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// Share tab, Sitter: lend a dog to a sitter who has LOKI. Explains itself in plain words.
+/// Share tab, Sitter: lend one or more dogs to a sitter who has LOKI. Explains itself in plain words.
 struct LendToSitterCard: View {
-    let dog: Dog
+    let dogs: [Dog]
 
     @State private var passes = PassSync.shared
     @State private var until = LendToSitterCard.defaultEnd
     @State private var working = false
-    @State private var handing: PassSync.Pass?
+    @State private var handing: PassGroup?
     @State private var showHow = false
-    @State private var newEnd = Date.now
 
     static var defaultEnd: Date {
         let cal = Calendar.current
@@ -17,24 +16,33 @@ struct LendToSitterCard: View {
         return cal.date(bySettingHour: 18, minute: 0, second: 0, of: day) ?? day
     }
 
+    /// The chosen dogs not already with a sitter.
+    private var free: [Dog] { dogs.filter { passes.lent($0.id) == nil } }
+    private var names: String { DogNames.label(free.map(\.name)) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "house.and.flag.fill").font(.title2).foregroundStyle(Color.lokiMint)
                     .accessibilityHidden(true)
-                Text("Lend \(dog.name) to a sitter").font(.headline)
+                Text(free.isEmpty ? "With your sitter" : "Lend \(names) to a sitter").font(.headline)
+                    .lineLimit(2)
             }
-            if let pass = passes.lent(dog.id) {
-                active(pass)
-            } else {
-                Text("Does your sitter have LOKI? Lend them \(dog.name) for the stay.")
+            ForEach(dogs.filter { passes.lent($0.id) != nil }) { dog in
+                if let pass = passes.lent(dog.id) {
+                    LentPassRow(dog: dog, pass: pass) { handing = PassGroup(passes: passes.together(pass)) }
+                }
+            }
+            if !free.isEmpty {
+                Text(free.count == 1 ? "Does your sitter have LOKI? Lend them \(names) for the stay."
+                     : "Does your sitter have LOKI? Lend them all \(free.count) for the stay, with one pass.")
                     .font(.subheadline)
                 DisclosureGroup("How it works", isExpanded: $showHow) {
                     VStack(alignment: .leading, spacing: 8) {
-                        bullet("doc.text.fill", "They get \(dog.name)'s care sheet in their LOKI: food, meds, vet, vaccines and the usual routine.")
+                        bullet("doc.text.fill", "They get each dog's care sheet in their LOKI: food, meds, vet, vaccines and the usual routine.")
                         bullet("arrow.uturn.backward.circle.fill", "Every walk, pee and poop they log comes straight back to you.")
-                        bullet("eye.slash.fill", "They only see \(dog.name). Not your other dogs, not your history beyond the last 60 days.")
-                        bullet("timer", "When the time's up, \(dog.name) leaves their phone on their own, after one last update to you.")
+                        bullet("eye.slash.fill", "They only see the dogs you lend. Not your other dogs, not your history beyond the last 60 days.")
+                        bullet("timer", "When the time's up, the dogs leave their phone on their own, after one last update to you.")
                         bullet("lock.fill", "Locked on your phone before it's sent. Our server can't read it.")
                     }
                     .padding(.top, 6)
@@ -44,11 +52,13 @@ struct LendToSitterCard: View {
                 Button {
                     working = true
                     Task {
-                        handing = await passes.lend(dog, until: until)
+                        let made = await passes.lend(free, until: until)
+                        if !made.isEmpty { handing = PassGroup(passes: made) }
                         working = false
                     }
                 } label: {
-                    Label(working ? "Making the pass…" : "Make a sitter pass", systemImage: "ticket.fill")
+                    Label(working ? "Making the pass…" : (free.count == 1 ? "Make a sitter pass" : "Make one pass for \(free.count) dogs"),
+                          systemImage: "ticket.fill")
                 }
                 .buttonStyle(TintedButtonStyle())
                 .disabled(working)
@@ -59,34 +69,8 @@ struct LendToSitterCard: View {
         }
         .padding(16)
         .glassCard()
-        .sheet(item: $handing) { pass in
-            NavigationStack { PassHandoverView(pass: pass) }
-        }
-    }
-
-    @ViewBuilder
-    private func active(_ pass: PassSync.Pass) -> some View {
-        Label("With your sitter until \(pass.endsAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.lokiMint)
-        Text("Their walks and bathroom breaks show up in your log as they happen.")
-            .font(.caption).foregroundStyle(.secondary)
-        Button { handing = pass } label: {
-            Label("Show the pass again", systemImage: "qrcode")
-        }
-        DatePicker("Back home", selection: $newEnd, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
-            .onAppear { newEnd = pass.endsAt }
-        if abs(newEnd.timeIntervalSince(pass.endsAt)) > 59 {
-            Button {
-                Task { await passes.change(pass, endsAt: newEnd) }
-            } label: {
-                Label("Change to \(newEnd.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar.badge.clock")
-            }
-        }
-        Button(role: .destructive) {
-            Task { await passes.change(pass, endsAt: .now) }
-        } label: {
-            Label("\(dog.name) is home: end the pass", systemImage: "house.fill")
+        .sheet(item: $handing) { group in
+            NavigationStack { PassHandoverView(passes: group.passes) }
         }
     }
 
@@ -100,9 +84,57 @@ struct LendToSitterCard: View {
     }
 }
 
+/// Passes handed over together.
+struct PassGroup: Identifiable {
+    let passes: [PassSync.Pass]
+    var id: UUID { passes.first?.id ?? UUID() }
+}
+
+/// One dog that's with the sitter: until when, show the pass again, change the time, or bring them home.
+struct LentPassRow: View {
+    let dog: Dog
+    let pass: PassSync.Pass
+    var showAgain: () -> Void
+
+    @State private var newEnd = Date.now
+    private var passes: PassSync { PassSync.shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("\(dog.name) is with your sitter until \(pass.endsAt.formatted(date: .abbreviated, time: .shortened))",
+                  systemImage: "checkmark.seal.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.lokiMint)
+            Text("Their walks and bathroom breaks show up in your log as they happen.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button(action: showAgain) {
+                Label("Show the pass again", systemImage: "qrcode")
+            }
+            DatePicker("Back home", selection: $newEnd, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                .onAppear { newEnd = pass.endsAt }
+            if abs(newEnd.timeIntervalSince(pass.endsAt)) > 59 {
+                Button {
+                    Task { await passes.change(pass, endsAt: newEnd) }
+                } label: {
+                    Label("Change to \(newEnd.formatted(date: .abbreviated, time: .shortened))", systemImage: "calendar.badge.clock")
+                }
+            }
+            Button(role: .destructive) {
+                Task { await passes.change(pass, endsAt: .now) }
+            } label: {
+                Label("\(dog.name) is home: end the pass", systemImage: "house.fill")
+            }
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
 /// Hand the pass to the sitter: phone to phone, QR code, or a text or email.
 struct PassHandoverView: View {
-    let pass: PassSync.Pass
+    let passes: [PassSync.Pass]
+    private var names: String { DogNames.label(passes.map(\.dogName)) }
+    private var plural: Bool { passes.count > 1 }
 
     @Environment(\.dismiss) private var dismiss
     @State private var nearby = NearbyInvite.shared
@@ -111,12 +143,12 @@ struct PassHandoverView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Text("Give \(pass.dogName)'s pass to your sitter")
+                Text(plural ? "Give the pass for \(names) to your sitter" : "Give \(names)'s pass to your sitter")
                     .font(.title3.weight(.heavy)).multilineTextAlignment(.center)
                 Text("They need LOKI on their iPhone first. Any one of these works.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
-                if let url = PassSync.shared.link(pass) {
+                if let url = PassSync.shared.link(passes) {
                     step("1", "Next to each other") {
                         if nearby.mode == .sharing {
                             Label(nearby.status ?? "Waiting…", systemImage: "antenna.radiowaves.left.and.right")
@@ -147,13 +179,13 @@ struct PassHandoverView: View {
                     }
                     step("3", "Or send it") {
                         ShareLink(item: url,
-                                  subject: Text("\(pass.dogName)'s sitter pass"),
-                                  message: Text("Here's \(pass.dogName)'s sitter pass for LOKI. Open it on your iPhone with LOKI installed:")) {
+                                  subject: Text("Sitter pass for \(names)"),
+                                  message: Text("Here's the sitter pass for \(names) on LOKI. Open it on your iPhone with LOKI installed:")) {
                             Label("Text or email the pass", systemImage: "paperplane.fill")
                         }
                     }
                 }
-                Text("Anyone with this pass can see \(pass.dogName)'s care sheet until it ends, so only give it to your sitter.")
+                Text("Anyone with this pass can see \(plural ? "these dogs' care sheets" : "\(names)'s care sheet") until it ends, so only give it to your sitter.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(20)
@@ -167,7 +199,7 @@ struct PassHandoverView: View {
             Button("Allow") { nearby.respond(allow: true) }
             Button("Not now", role: .cancel) { nearby.respond(allow: false) }
         } message: {
-            Text("They'll get \(pass.dogName)'s care sheet until the pass ends. Only allow your sitter.")
+            Text("They'll get \(plural ? "the care sheets for \(names)" : "\(names)'s care sheet") until the pass ends. Only allow your sitter.")
         }
     }
 

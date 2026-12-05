@@ -61,13 +61,14 @@ struct VetView: View {
                         }
                         GlassSegmented(options: ShareAudience.allCases, selection: $audience, title: { $0.title }, tint: .lokiLilac)
                             .accessibilityLabel("Who it's for")
-                        if audience == .sitter, let dog, !dog.isVisiting {
-                            // Sitter has LOKI: lend the dog. No LOKI: the care sheet PDF below.
-                            LendToSitterCard(dog: dog)
+                        if dogs.count > 1 { dogPicker }
+                        let lendable = chosen.filter { !$0.isVisiting }
+                        if audience == .sitter, !lendable.isEmpty {
+                            // Sitter has LOKI: lend the dogs. No LOKI: the care sheet PDF below.
+                            LendToSitterCard(dogs: lendable)
                             Text("No LOKI? Send a care sheet instead")
                                 .font(.headline).padding(.top, 6)
                         }
-                        if dogs.count > 1 { dogPicker }
                         GlassSegmented(options: [7, 30, 90, 365], selection: $days,
                                        title: { $0 == 365 ? "1 year" : "\($0) days" }, tint: .lokiSky)
                             .accessibilityLabel("Range")

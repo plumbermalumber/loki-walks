@@ -27,6 +27,8 @@ final class PassSync {
         var role: Role
         /// Owner side: the sitter has opened the pass at least once.
         var sitterJoined: Bool? = nil
+        /// Passes made together (several dogs, one stay) share this, so they're handed over as one.
+        var group: UUID? = nil
         var id: UUID { householdID }
         var isOver: Bool { endsAt <= .now }
     }
@@ -55,8 +57,34 @@ final class PassSync {
 
     // MARK: Owner
 
-    /// Creates a pass for one dog until a set time. Returns it, ready to hand over.
-    func lend(_ dog: Dog, until: Date) async -> Pass? {
+    /// Lends several dogs for the same stay: one pass each (so each dog stays private to its own pass),
+    /// handed over together with one link. Returns the passes made.
+    func lend(_ dogs: [Dog], until: Date) async -> [Pass] {
+        let group = UUID()
+        var made: [Pass] = []
+        for dog in dogs {
+            guard var pass = await makePass(dog, until: until) else { break }
+            pass.group = group
+            if let i = passes.firstIndex(where: { $0.id == pass.id }) { passes[i].group = group }
+            made.append(pass)
+        }
+        save()
+        if !made.isEmpty {
+            await syncNow()
+            problem = nil
+        }
+        return made
+    }
+
+    /// Every pass made in the same go as this one.
+    func together(_ pass: Pass) -> [Pass] {
+        guard let group = pass.group else { return [pass] }
+        let all = passes.filter { $0.group == group && $0.role == .owner }
+        return all.isEmpty ? [pass] : all
+    }
+
+    /// Creates a pass for one dog until a set time.
+    private func makePass(_ dog: Dog, until: Date) async -> Pass? {
         let sync = HouseholdSync.shared
         guard let client = sync.client else { problem = "Sharing isn't switched on in this version yet."; return nil }
         do {
@@ -73,8 +101,6 @@ final class PassSync {
             passes.removeAll { $0.role == .owner && $0.dogID == dog.id }
             passes.append(pass)
             save()
-            await syncNow()
-            problem = nil
             return pass
         } catch {
             problem = "Couldn't make the pass. Check your internet connection. If it keeps failing, run the newest update file in Supabase (see the README)."
@@ -82,20 +108,32 @@ final class PassSync {
         }
     }
 
-    /// lokiwalks://pass?h=…&c=…&d=<dog>&u=<ends>&n=<name>#k=<key>. The key never reaches a server.
-    func link(_ pass: Pass) -> URL? {
+    /// lokiwalks://pass?h=…&c=…&d=<dog>&n=<name>&u=<ends>#k=<key>. The key never reaches a server.
+    /// Several dogs: h, c, d and n repeat once per dog, and the keys are joined with dots.
+    func link(_ pass: Pass) -> URL? { link([pass]) }
+
+    func link(_ group: [Pass]) -> URL? {
+        guard let first = group.first else { return nil }
         var parts = URLComponents()
         parts.scheme = "lokiwalks"
         parts.host = "pass"
-        parts.queryItems = [
-            URLQueryItem(name: "h", value: pass.householdID.uuidString),
-            URLQueryItem(name: "c", value: pass.joinCode),
-            URLQueryItem(name: "d", value: pass.dogID.uuidString),
-            URLQueryItem(name: "u", value: String(Int(pass.endsAt.timeIntervalSince1970))),
-            URLQueryItem(name: "n", value: pass.dogName)
-        ]
-        parts.fragment = "k=" + HouseholdSync.base64URL(pass.key)
+        var items: [URLQueryItem] = []
+        for pass in group {
+            items.append(URLQueryItem(name: "h", value: pass.householdID.uuidString))
+            items.append(URLQueryItem(name: "c", value: pass.joinCode))
+            items.append(URLQueryItem(name: "d", value: pass.dogID.uuidString))
+            items.append(URLQueryItem(name: "n", value: pass.dogName))
+        }
+        items.append(URLQueryItem(name: "u", value: String(Int(first.endsAt.timeIntervalSince1970))))
+        parts.queryItems = items
+        parts.fragment = "k=" + group.map { HouseholdSync.base64URL($0.key) }.joined(separator: ".")
         return parts.url
+    }
+
+    /// The dogs' names in a pass link, for the "Accept this pass?" question.
+    static func names(in url: URL) -> [String] {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .filter { $0.name == "n" }.compactMap(\.value) ?? []
     }
 
     /// Changes when the dog comes home. Ending now sends the sitter's last logs back, then the dog leaves their phone.
@@ -115,23 +153,47 @@ final class PassSync {
 
     // MARK: Sitter
 
-    /// Opens a pass link on the sitter's iPhone: the dog moves in until the end time.
+    /// Opens a pass link on the sitter's iPhone: the dogs move in until the end time.
     @discardableResult
     func accept(_ url: URL) async -> Bool {
-        let sync = HouseholdSync.shared
         guard url.scheme == "lokiwalks", url.host == "pass",
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let items = parts.queryItems,
-              let h = items.first(where: { $0.name == "h" })?.value.flatMap(UUID.init(uuidString:)),
-              let c = items.first(where: { $0.name == "c" })?.value,
-              let d = items.first(where: { $0.name == "d" })?.value.flatMap(UUID.init(uuidString:)),
               let u = items.first(where: { $0.name == "u" })?.value.flatMap(TimeInterval.init),
-              let fragment = parts.fragment, fragment.hasPrefix("k="),
-              let key = HouseholdSync.data(base64URL: String(fragment.dropFirst(2))), key.count == 32 else {
+              let fragment = parts.fragment, fragment.hasPrefix("k=") else {
             problem = "That pass link doesn't look right. Ask for a new one."
             return false
         }
-        let name = items.first(where: { $0.name == "n" })?.value ?? "Your guest"
+        let hs = items.filter { $0.name == "h" }.map { $0.value.flatMap(UUID.init(uuidString:)) }
+        let cs = items.filter { $0.name == "c" }.map(\.value)
+        let ds = items.filter { $0.name == "d" }.map { $0.value.flatMap(UUID.init(uuidString:)) }
+        let ns = items.filter { $0.name == "n" }.map(\.value)
+        let keys = fragment.dropFirst(2).split(separator: ".").map { HouseholdSync.data(base64URL: String($0)) }
+        let count = hs.count
+        guard count > 0, count <= 20, cs.count == count, ds.count == count, keys.count == count else {
+            problem = "That pass link doesn't look right. Ask for a new one."
+            return false
+        }
+        var welcomed: [String] = []
+        for i in 0..<count {
+            guard let h = hs[i], let c = cs[i], let d = ds[i], let key = keys[i], key.count == 32 else {
+                problem = "That pass link doesn't look right. Ask for a new one."
+                return false
+            }
+            let name = (i < ns.count ? ns[i] : nil) ?? "Your guest"
+            guard await acceptOne(h: h, c: c, d: d, name: name, ends: u, key: key) else { break }
+            welcomed.append(name)
+        }
+        guard !welcomed.isEmpty else { return false }
+        let who = DogNames.label(welcomed)
+        let until = Date(timeIntervalSince1970: u).formatted(date: .abbreviated, time: .shortened)
+        notice = "\(who) \(welcomed.count == 1 ? "is" : "are") staying with you until \(until). Everything you log goes back to their owner."
+        if welcomed.count == count { problem = nil }
+        return true
+    }
+
+    private func acceptOne(h: UUID, c: String, d: UUID, name: String, ends u: TimeInterval, key: Data) async -> Bool {
+        let sync = HouseholdSync.shared
         if DataController.shared.dogs().contains(where: { $0.id == d && !$0.isVisiting }) {
             problem = "\(name) is already one of your dogs on this iPhone."
             return false
@@ -148,8 +210,6 @@ final class PassSync {
             passes.append(pass)
             save()
             await syncNow()
-            notice = "\(name) is staying with you until \(pass.endsAt.formatted(date: .abbreviated, time: .shortened)). Everything you log goes back to their owner."
-            problem = nil
             return true
         } catch {
             problem = "Couldn't open the pass. Check your internet connection and try again."
@@ -413,10 +473,10 @@ enum InviteRouter {
 
     @MainActor
     static func message(for url: URL?) -> String {
-        if url?.host == "pass" {
-            let name = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
-                .queryItems?.first(where: { $0.name == "n" })?.value ?? "A dog"
-            return "\(String(name.prefix(40))) will stay on this iPhone until the pass ends, and what you log for them goes back to their owner. Only accept passes from people you know."
+        if let url, url.host == "pass" {
+            let names = PassSync.names(in: url).map { String($0.prefix(30)) }
+            let who = names.isEmpty ? "A dog" : DogNames.label(names)
+            return "\(who) will stay on this iPhone until the pass ends, and what you log for them goes back to their owner. Only accept passes from people you know."
         }
         let already = HouseholdSync.shared.isSharing ? " This replaces the household you're in now." : ""
         return "Everyone in it will see your dogs, walks, weights and shots.\(already) Only join if this link came from someone you know."

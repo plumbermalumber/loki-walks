@@ -47,26 +47,18 @@ Works on the watch and the iPhone, no setup needed:
 
 ## Uploading to TestFlight
 
-Raise `CURRENT_PROJECT_VERSION` in `project.yml` by 1 for every upload, run `xcodegen`, pick LOKI and Any iOS Device (arm64), then Product → Archive → Distribute App → TestFlight Internal Only.
+In Xcode, pick the LOKI project, then Build Settings, and raise Current Project Version by 1 for every upload (the AI usually does this for you). Pick LOKI and Any iOS Device (arm64), then Product → Archive → Distribute App → TestFlight Internal Only.
 
 ## Build it
 
-You need a Mac with Xcode, an iPhone and an Apple Watch.
+You need a Mac with Xcode, an iPhone and an Apple Watch. No Terminal needed.
 
-1. Install [Homebrew](https://brew.sh) if you don't have it, then XcodeGen:
-   ```bash
-   brew install xcodegen
-   ```
-2. In this folder, generate the Xcode project:
-   ```bash
-   xcodegen
-   ```
-3. Open `LOKI.xcodeproj`.
-4. For both the **LOKI** and **LOKIWatch** targets, open Signing & Capabilities and pick your Team.
-   The team is already set in `project.yml`, so this is only needed if you use a different Apple account.
-5. Plug in your iPhone, choose the **LOKI** scheme and your iPhone, and press Run.
+1. Open `LOKI.xcodeproj`.
+2. Plug in your iPhone, choose the **LOKI** scheme and your iPhone, and press Run.
 
-Run `xcodegen` again whenever you pull new code.
+To get new code, use Integrate → Pull in Xcode. New Swift files show up on their own.
+
+The Info.plist and entitlements files live in `Support/`. The team (5BJ7292R66) is set in the project, so Signing only needs changing for a different Apple account.
 
 ## If the watch app won't install
 

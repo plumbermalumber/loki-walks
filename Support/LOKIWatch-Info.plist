@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>LOKI</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>LOKI uses your watch's GPS and workout sensors to measure your dog's walks. Nothing leaves your devices.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>LOKI can save dog walks to Apple Health so they count toward your own activity. You can turn this off in LOKI.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LOKI uses your location only during a walk or jog to measure distance. It never leaves your watch and iPhone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>LOKI can watch for a quick wrist flick during a walk to log a pee or poop, if you turn it on. Motion data stays on your watch.</string>
+	<key>WKApplication</key>
+	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+	<key>WKCompanionAppBundleIdentifier</key>
+	<string>com.plumbermalumber.lokiwalks</string>
+</dict>
+</plist>
