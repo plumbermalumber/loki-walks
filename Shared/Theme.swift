@@ -338,6 +338,8 @@ struct GlassSegmented<Value: Hashable>: View {
     @Namespace private var thumb
     @State private var width: CGFloat = 1
     @State private var dragging = false
+    /// Which way the current drag is going, decided at its start.
+    @State private var sideways: Bool?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -363,15 +365,23 @@ struct GlassSegmented<Value: Hashable>: View {
         .background(Color.white.opacity(0.06), in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
-        .gesture(
-            DragGesture(minimumDistance: 0)
+        // A tap picks. A sideways drag slides the thumb. An up or down drag is a scroll of the
+        // page, so it's left alone (it used to flip the switch on the way past).
+        .onTapGesture(coordinateSpace: .local) { location in pick(at: location.x) }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
                 .onChanged { value in
+                    if sideways == nil {
+                        sideways = abs(value.translation.width) > abs(value.translation.height)
+                    }
+                    guard sideways == true else { return }
                     if !dragging { withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { dragging = true } }
                     pick(at: value.location.x)
                 }
                 .onEnded { value in
-                    pick(at: value.location.x)
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { dragging = false }
+                    if sideways == true { pick(at: value.location.x) }
+                    sideways = nil
+                    if dragging { withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { dragging = false } }
                 }
         )
         .sensoryFeedback(.selection, trigger: selection)

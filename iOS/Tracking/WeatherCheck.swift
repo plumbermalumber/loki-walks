@@ -38,6 +38,14 @@ final class WeatherCheck: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// For the iPhone's live screen during a walk on the watch: the weather where the iPhone is.
+    func updateWalkWeather() async {
+        let status = manager.authorizationStatus
+        guard status == .authorizedWhenInUse || status == .authorizedAlways,
+              let place = await locate(), let found = await WalkWeather.lookUp(place) else { return }
+        WalkWeather.shared.apply(celsius: found.celsius, symbol: found.symbol, condition: found.condition)
+    }
+
     private func locate() async -> CLLocation? {
         if let recent = manager.location, recent.timestamp > Date().addingTimeInterval(-600) { return recent }
         manager.delegate = self

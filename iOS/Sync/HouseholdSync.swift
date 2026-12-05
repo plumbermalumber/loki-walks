@@ -610,6 +610,8 @@ struct DogPayload: Codable {
     var mealTimes: String?
     // Added in build 32: breeder mode's parent links.
     var parentIDsRaw: String?
+    // Added in build 58: the behavior profile, for sitters.
+    var behaviorProfile: String?
 
     init(_ d: Dog) {
         id = d.id; name = d.name; breed = d.breed; sizeRaw = d.sizeRaw; weightLb = d.weightLb; color = d.color
@@ -633,6 +635,7 @@ struct DogPayload: Codable {
         foodName = d.foodName.isEmpty ? nil : d.foodName
         mealTimes = d.mealTimes.isEmpty ? nil : d.mealTimes
         parentIDsRaw = d.parentIDsRaw.isEmpty ? nil : d.parentIDsRaw
+        behaviorProfile = d.behaviorRaw.isEmpty ? nil : d.behaviorRaw
     }
 
     func apply(to d: Dog) {
@@ -648,6 +651,8 @@ struct DogPayload: Codable {
         d.mealsPerDay = mealsPerDay ?? 0; d.mealAmount = mealAmount ?? 0; d.mealUnit = mealUnit ?? "cup"
         d.foodName = foodName ?? ""; d.mealTimes = mealTimes ?? ""
         d.parentIDsRaw = parentIDsRaw ?? ""
+        // Older apps don't send it: keep what's here rather than wipe it.
+        if let behaviorProfile { d.behaviorRaw = behaviorProfile }
     }
 }
 

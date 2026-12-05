@@ -71,6 +71,23 @@ final class WalkWeather {
         lastCheck = .distantPast
     }
 
+    /// Weather the other device looked up (the iPhone, for the watch). Celsius.
+    func apply(celsius: Double, symbol: String, condition: String) {
+        temperature = Measurement(value: celsius, unit: .celsius)
+        self.symbol = symbol
+        conditionName = condition
+        problem = nil
+    }
+
+    /// True once this walk has a temperature to show.
+    var hasReading: Bool { temperature != nil }
+
+    /// The weather right here, once, without heads ups. Used by the iPhone to answer the watch.
+    static func lookUp(_ location: CLLocation) async -> (celsius: Double, symbol: String, condition: String)? {
+        guard let current = try? await WeatherService.shared.weather(for: location, including: .current) else { return nil }
+        return (current.temperature.converted(to: .celsius).value, current.symbolName, current.condition.description)
+    }
+
     func temperatureText(metric: Bool) -> String? {
         guard let temperature else { return nil }
         let value = temperature.converted(to: metric ? .celsius : .fahrenheit).value

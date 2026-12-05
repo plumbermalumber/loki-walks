@@ -8,9 +8,9 @@ import Foundation
 /// How it tells a flick from normal arm swing: a flick is a short, violent jolt, both a burst of
 /// speed and a fast twist at the same moment. A swinging arm moves smoothly, well under the jolt
 /// needed, even when jogging (which needs a harder jolt). One flick snaps out and back, which
-/// can look like two jolts close together, so jolts closer than a quarter second count as one.
-/// Two jolts between a quarter second and a second apart are a double flick. A single jolt
-/// (a tug on the leash, a bump) never logs anything.
+/// can look like two jolts close together, so jolts closer than 0.18 seconds count as one.
+/// Two jolts up to 1.3 seconds apart are a double flick. The first one ticks lightly on the
+/// wrist. A single jolt (a tug on the leash, a bump) never logs anything.
 final class FlickDetector {
     private let motion = CMMotionManager()
     private let queue: OperationQueue = {
@@ -22,9 +22,9 @@ final class FlickDetector {
     }()
     private var handler: ((Int) -> Void)?
     /// In g, the jolt needed. Normal walking arm swing stays well under 1.
-    private var jolt = 1.9
+    private var jolt = 1.4
     /// In radians per second, the twist that has to come with the jolt.
-    private var twist = 3.0
+    private var twist = 2.0
 
     // Read and written only on `queue`.
     private var inPeak = false
@@ -34,9 +34,9 @@ final class FlickDetector {
     private var quietUntil = Date.distantPast
 
     /// Jolts closer than this are one flick (out and back).
-    private let merge = 0.25
+    private let merge = 0.18
     /// The second flick has to come within this long of the first.
-    private let window = 1.1
+    private let window = 1.3
 
     var isRunning: Bool { motion.isDeviceMotionActive }
 
@@ -44,8 +44,8 @@ final class FlickDetector {
         guard motion.isDeviceMotionAvailable else { return }
         stop()
         handler = onFlicks
-        jolt = jogging ? 2.6 : 1.9
-        twist = jogging ? 4.0 : 3.0
+        jolt = jogging ? 2.2 : 1.4
+        twist = jogging ? 3.0 : 2.0
         queue.addOperation { [weak self] in self?.clear() }
         motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
@@ -82,7 +82,7 @@ final class FlickDetector {
             guard g < jolt * 0.45 else { return }
             inPeak = false
             // Too long to be a snap of the wrist (a stumble, a long pull): not a flick.
-            guard now.timeIntervalSince(peakStart) < 0.35, peakTwist >= twist else { return }
+            guard now.timeIntervalSince(peakStart) < 0.45, peakTwist >= twist else { return }
             counted(at: peakStart)
             return
         }
@@ -97,6 +97,8 @@ final class FlickDetector {
     private func counted(at start: Date) {
         guard let first = firstAt else {
             firstAt = start
+            // A light tick for the first flick, so you can feel it counted and flick again.
+            DispatchQueue.main.async { [weak self] in self?.handler?(1) }
             return
         }
         let gap = start.timeIntervalSince(first)

@@ -41,6 +41,7 @@ struct LiveWalkLayout: View {
             // Only the ring and the numbers redraw each second. The header and buttons stay put.
             VStack(spacing: 16) {
                 header
+                weatherChip
                 if let replacement {
                     Spacer(minLength: 0)
                     replacement
@@ -106,6 +107,28 @@ struct LiveWalkLayout: View {
             Spacer(minLength: 0)
             if let corner { corner }
         }
+    }
+
+    /// The temperature and sky right now, from Apple Weather. "--°" until it answers.
+    private var weatherChip: some View {
+        let weather = WalkWeather.shared
+        let temp = weather.temperatureText(metric: metric)
+        return HStack(spacing: 6) {
+            Image(systemName: weather.symbol ?? "cloud.sun.fill")
+                .symbolRenderingMode(.multicolor)
+            Text(temp ?? "--°")
+                .font(.subheadline.weight(.heavy)).monospacedDigit()
+                .foregroundStyle(temp == nil ? Color.secondary : Color.primary)
+            if let name = weather.conditionName {
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(temp.map { "\(weather.conditionName ?? "Weather"), \($0)" } ?? "Weather loading")
     }
 
     private var title: String {

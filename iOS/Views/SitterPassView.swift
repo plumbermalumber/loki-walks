@@ -297,10 +297,18 @@ struct SitterQuickCard: View {
                 }
 
                 let walks = dog.goalMinutes > 0 ? "About \(dog.goalMinutes) active minutes a day." : ""
-                if !walks.isEmpty || !clean(dog.behavior).isEmpty {
+                if !walks.isEmpty {
                     section("Day to day", "figure.walk", tint: .lokiMint) {
-                        if !walks.isEmpty { Text(walks) }
-                        if !clean(dog.behavior).isEmpty { Text(clean(dog.behavior)) }
+                        Text(walks)
+                    }
+                }
+
+                let behavior = dog.behaviorProfile.lines + (clean(dog.behavior).isEmpty ? [] : [clean(dog.behavior)])
+                if !behavior.isEmpty {
+                    section("Behavior", "brain.head.profile", tint: .lokiLilac) {
+                        ForEach(Array(behavior.enumerated()), id: \.offset) { _, line in
+                            Text(line).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
 

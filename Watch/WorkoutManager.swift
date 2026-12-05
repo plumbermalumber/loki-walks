@@ -272,9 +272,28 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     private func checkWeather(_ fix: CLLocation?) {
         guard let fix else { return }
         Task { @MainActor [weak self] in
-            guard let headsUp = await WalkWeather.shared.check(at: fix), let self, self.isActive else { return }
-            self.warn(headsUp)
+            let headsUp = await WalkWeather.shared.check(at: fix)
+            guard let self, self.isActive else { return }
+            if let headsUp { self.warn(headsUp) }
+            // The watch couldn't get it (Apple Weather not switched on for the watch app yet,
+            // or no internet on the watch): the iPhone looks it up instead.
+            if !WalkWeather.shared.hasReading { self.askPhoneForWeather(fix) }
         }
+    }
+
+    @ObservationIgnored private var lastPhoneAsk = Date.distantPast
+
+    @MainActor
+    private func askPhoneForWeather(_ fix: CLLocation) {
+        let session = WCSession.default
+        guard WCSession.isSupported(), session.activationState == .activated, session.isReachable,
+              Date().timeIntervalSince(lastPhoneAsk) > 60 else { return }
+        lastPhoneAsk = .now
+        let place = [fix.coordinate.latitude, fix.coordinate.longitude]
+        session.sendMessage([SyncKeys.weatherAsk: place], replyHandler: { reply in
+            guard let c = reply["c"] as? Double, let s = reply["s"] as? String, let n = reply["n"] as? String else { return }
+            Task { @MainActor in WalkWeather.shared.apply(celsius: c, symbol: s, condition: n) }
+        }, errorHandler: { _ in })
     }
 
     @MainActor

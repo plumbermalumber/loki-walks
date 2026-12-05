@@ -257,7 +257,7 @@ struct VetView: View {
             name: dog.name, photo: dog.photo, breed: dog.breed, size: dog.size, color: dog.color,
             sex: dog.sex, neutered: dog.neutered, birthday: dog.birthday, weightLb: dog.weightLb,
             microchip: dog.microchip, conditions: dog.conditions, allergies: dog.allergies,
-            medications: dog.medications, behavior: dog.behavior, diet: dog.feedingSummary,
+            medications: dog.medications, behavior: dog.behaviorSummary, diet: dog.feedingSummary,
             vetName: dog.vetName, vetPhone: dog.vetPhone,
             emergencyVetName: dog.emergencyVetName, emergencyVetPhone: dog.emergencyVetPhone,
             backupName: dog.backupName, backupPhone: dog.backupPhone,

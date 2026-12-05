@@ -383,6 +383,10 @@ struct PhoneSummaryView: View {
             } else {
                 ZStack {
                     GlowBackground(colors: [tint, tint.opacity(0.4), .clear], strength: 1.2)
+                    // The 8-bit show plays across the whole screen, behind everything, like on the watch.
+                    ScreenRomp(style: romp, tint: tint, animating: popped && !reduceMotion)
+                        .opacity(0.9)
+                        .accessibilityLabel(romp.name)
                     GeometryReader { geo in
                         // Everything on one page, sized to the screen. Only very large text sizes scroll.
                         ViewThatFits(in: .vertical) {
@@ -500,15 +504,9 @@ struct PhoneSummaryView: View {
 
     @ViewBuilder
     private func header(height: CGFloat) -> some View {
-        let art = min(150, max(96, height * 0.17))
-        // A little 8-bit show, different each time: chases, a duck parade, the odd elephant.
-        ScreenRomp(style: romp, tint: tint, animating: popped && !reduceMotion)
-            .frame(maxWidth: .infinity)
-            .frame(height: art)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .glassCard(radius: 24)
-            .scaleEffect(popped ? 1 : 0.6)
-            .accessibilityLabel(romp.name)
+        // Room at the top for the 8-bit show to run around in, behind the title.
+        Spacer(minLength: 0)
+            .frame(height: min(120, max(40, height * 0.1)))
         VStack(spacing: 2) {
             Text("\(record.kind.title) complete")
                 .font(.system(size: 30, weight: .heavy, design: .rounded))

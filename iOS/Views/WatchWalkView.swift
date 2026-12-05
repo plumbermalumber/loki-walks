@@ -80,6 +80,14 @@ struct WatchWalkView: View {
             AirPodsPresses.shared.start(title: "LOKI \(kind.title.lowercased())")
             HeadGestures.shared.start()
         }
+        // The weather where you are, for the chip at the top, every 10 minutes.
+        .task {
+            WalkWeather.shared.reset()
+            while !Task.isCancelled {
+                await WeatherCheck.shared.updateWalkWeather()
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
         // Asked the watch to start, and nothing after 15 seconds: say so, and offer the iPhone.
         .task(id: mirror.starting) {
             guard mirror.starting else { noAnswer = false; return }

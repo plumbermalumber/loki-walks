@@ -262,7 +262,7 @@ struct DogsView: View {
 
     private func row(_ dog: Dog) -> some View {
         HStack(spacing: 16) {
-            DogPortrait(dog: dog, width: 104)
+            DogPortrait(dog: dog, width: 116)
                 .shadow(color: Color.lokiGold.opacity(0.35), radius: 12)
             VStack(alignment: .leading, spacing: 6) {
                 Text(dog.name).font(.title.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
@@ -451,52 +451,53 @@ struct DogEditView: View {
                             .glassCard(radius: 24)
                     }
 
-                    if aiEnabled && LocalAI.isAvailable {
-                        Button { showingAI = true } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.lokiLilac)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Fill in with AI").font(.headline)
-                                    Text("Scan a vet paper or type notes. You check everything first.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                AIBadge()
-                            }
-                            .padding(16)
-                            .glassCard(radius: 24)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
                     if let dog {
-                        SwipeSafeLink { DogHistoryView(dog: dog) } label: {
-                            HStack {
-                                HistoryPreview(dog: dog)
-                                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
-                            }
-                            .padding(16)
-                            .glassCard(radius: 24)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        // A real heading for the cards below, with one button to open or close them all.
-                        HStack {
+                        // The heading for the cards below, with small buttons in one row:
+                        // History, Fill in with AI (if AI is on), and open or close all the cards.
+                        HStack(spacing: 8) {
                             Text("Profile").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            Button { setAll(open: !allOpen) } label: {
-                                Label(allOpen ? "Close all" : "Open all",
-                                      systemImage: allOpen ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                                .lineLimit(1).layoutPriority(1)
+                            Spacer(minLength: 4)
+                            SwipeSafeLink { DogHistoryView(dog: dog) } label: {
+                                Label("History", systemImage: "clock.arrow.circlepath")
                                     .font(.subheadline.weight(.bold))
-                                    .padding(.horizontal, 14).padding(.vertical, 8)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.plain)
+                            .glassChip()
+                            if aiEnabled && LocalAI.isAvailable {
+                                Button { showingAI = true } label: {
+                                    Image(systemName: "sparkles")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Color.lokiLilac)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                }
+                                .buttonStyle(.plain)
+                                .glassChip()
+                                .accessibilityLabel("Fill in with AI. Scan a vet paper or type notes. You check everything first.")
+                            }
+                            Button { setAll(open: !allOpen) } label: {
+                                Image(systemName: allOpen ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                                    .font(.subheadline.weight(.bold))
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
                                     .contentTransition(.symbolEffect(.replace))
                             }
                             .buttonStyle(.plain)
                             .glassChip()
+                            .accessibilityLabel(allOpen ? "Close all" : "Open all")
                         }
                         .padding(.top, 8)
+                    } else if aiEnabled && LocalAI.isAvailable {
+                        // A new dog: one small button to fill the form from a vet paper or notes.
+                        Button { showingAI = true } label: {
+                            Label("Fill in with AI", systemImage: "sparkles")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Color.lokiLilac)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                        }
+                        .buttonStyle(.plain)
+                        .glassChip()
                     }
 
                     fold("about", "About", "pawprint.fill", tint: .lokiGold, summary: aboutSummary,
@@ -542,7 +543,16 @@ struct DogEditView: View {
                         longField("Conditions or illnesses", text: $conditions, hint: "Hip dysplasia, diabetes...")
                         longField("Allergies", text: $allergies, hint: "Chicken, pollen...")
                         longField("Medications", text: $medications, hint: "Name, dose, how often")
-                        longField("Behavior", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
+                        longField("Other behavior notes", text: $behavior, hint: "Nervous with strangers, hates nail trims...")
+                    }
+
+                    if let dog {
+                        let filled = dog.behaviorProfile.filledCount
+                        fold("behavior", "Behavior", "brain.head.profile", tint: .lokiLilac,
+                             summary: filled == 0 ? "Who they get along with, triggers, a log" : "\(filled) things noted",
+                             footer: "Goes on the sitter's care sheet. Tap a chosen answer again to clear it.") {
+                            BehaviorSection(dog: dog)
+                        }
                     }
 
                     fold("feeding", "Feeding", "fork.knife", tint: .lokiPeach, summary: feedingSummaryText,
@@ -770,7 +780,7 @@ struct DogEditView: View {
 
     // MARK: Folding cards
 
-    private static let foldIDs = ["about", "weight", "goals", "health", "feeding", "contacts", "vaccines", "care", "records"]
+    private static let foldIDs = ["about", "weight", "goals", "health", "behavior", "feeding", "contacts", "vaccines", "care", "records"]
 
     private var openSections: Set<String> { Set(openRaw.split(separator: ",").map(String.init)) }
 
@@ -1833,10 +1843,17 @@ struct RotatingNotes: View {
         }
     }
 
+    /// Room for two lines, always, so nothing is cut off and the card doesn't jump as lines change.
     private func note(_ line: CardNote) -> some View {
-        Label(line.text, systemImage: line.symbol)
-            .font(.subheadline.weight(line.urgent ? .bold : .medium))
-            .foregroundStyle(line.urgent ? Color.lokiCoral : Color.primary.opacity(0.85))
-            .lineLimit(1).minimumScaleFactor(0.8)
+        Label {
+            Text(line.text)
+                .lineLimit(2, reservesSpace: lines.count > 1)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: line.symbol)
+        }
+        .font(.subheadline.weight(line.urgent ? .bold : .medium))
+        .foregroundStyle(line.urgent ? Color.lokiCoral : Color.primary.opacity(0.85))
     }
 }

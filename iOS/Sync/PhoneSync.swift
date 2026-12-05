@@ -1,5 +1,6 @@
 import Foundation
 import WatchConnectivity
+import CoreLocation
 
 /// Talks to the paired Apple Watch. Directly between the two devices, no server.
 final class PhoneSync: NSObject, WCSessionDelegate {
@@ -60,6 +61,17 @@ final class PhoneSync: NSObject, WCSessionDelegate {
     /// A line from the watch to say out loud. The watch never uses its own speaker, so the iPhone
     /// says it: through headphones (wired or Bluetooth) when they're connected, else its speaker.
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        // The watch couldn't get the weather itself: look it up here and send it back.
+        if let place = message[SyncKeys.weatherAsk] as? [Double], place.count == 2 {
+            let location = CLLocation(latitude: place[0], longitude: place[1])
+            Task { @MainActor in
+                guard let found = await WalkWeather.lookUp(location) else { replyHandler([:]); return }
+                // The iPhone's own live screen for the watch's walk shows it too.
+                WalkWeather.shared.apply(celsius: found.celsius, symbol: found.symbol, condition: found.condition)
+                replyHandler(["c": found.celsius, "s": found.symbol, "n": found.condition])
+            }
+            return
+        }
         guard let text = message[SyncKeys.speak] as? String else { replyHandler([:]); return }
         Voice.say(text)
         replyHandler(["spoke": true])

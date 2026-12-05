@@ -207,6 +207,8 @@ enum SyncKeys {
     static let speak = "speak"
     /// A rain or storm heads up from the watch, for the iPhone to ring with.
     static let weather = "weather"
+    /// The watch asks the iPhone for the weather at [latitude, longitude] when it can't get it itself.
+    static let weatherAsk = "weatherAsk"
     /// The background photo, sent as a file to the watch.
     static let background = "background"
     /// The dogs picked on the iPhone for a walk it's starting on the watch.

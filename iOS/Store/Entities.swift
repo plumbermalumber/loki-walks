@@ -96,6 +96,10 @@ final class Dog {
 
     var isVisiting: Bool { visitingUntil != nil }
 
+    /// The behavior profile (who they get along with, leash, recall, triggers...), as JSON.
+    /// Added in build 58. See BehaviorProfile.
+    var behaviorRaw: String = ""
+
     /// True once any part of the health profile has been filled in.
     var hasHealthProfile: Bool {
         ![conditions, allergies, medications, behavior, diet, microchip].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
