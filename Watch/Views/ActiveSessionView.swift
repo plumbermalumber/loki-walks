@@ -1,11 +1,13 @@
 import SwiftUI
 
 /// The live walk, all on one screen and sized to fill it: who and what on top,
-/// a big timer, big distance and heart rate, then three big round buttons: pee, poop, end.
+/// a big timer, big distance and the weather (or heart rate), then three big round buttons: pee, poop, end.
 struct ActiveSessionView: View {
     @Environment(WatchModel.self) private var model
     @State private var ending = false
     @State private var showingDogs = false
+    @AppStorage(WalkWeather.heartKey) private var showHeart = false
+    private var weather: WalkWeather { WalkWeather.shared }
 
     var body: some View {
         let kind = model.workout.kind ?? .walk
@@ -63,7 +65,18 @@ struct ActiveSessionView: View {
                             }
                             .accessibilityElement(children: .combine)
                         }
-                        if model.workout.heartRate > 0 {
+                        if !showHeart, let temp = weather.temperatureText(metric: model.metric) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Image(systemName: weather.symbol ?? "cloud.sun.fill")
+                                    .font(.system(size: h * 0.075))
+                                    .symbolRenderingMode(.multicolor)
+                                Text(temp)
+                                    .font(.system(size: h * 0.1, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(weather.conditionName ?? "Weather"), \(temp)")
+                        } else if model.workout.heartRate > 0 {
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
                                 Image(systemName: "heart.fill")
                                     .font(.system(size: h * 0.06))

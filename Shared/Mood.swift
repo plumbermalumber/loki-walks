@@ -22,6 +22,20 @@ enum DogMood: String, Codable, CaseIterable, Identifiable, AppEnum {
         }
     }
 
+    /// A few faces in a row, played like a flipbook so a face looks like it's moving:
+    /// the silly one sticks its tongue out and back, the sleepy one yawns.
+    var frames: [String] {
+        switch self {
+        case .happy: return ["😄", "😁", "😆", "😁"]
+        case .playful: return ["🤪", "😜", "😛", "😝", "😛", "😜"]
+        case .calm: return ["😌", "😊", "😌", "🙂"]
+        case .tired: return ["😴", "🥱", "😪", "🥱"]
+        case .anxious: return ["😟", "😰", "😟", "😥"]
+        case .grumpy: return ["😠", "😤", "😠", "😾"]
+        case .unwell: return ["🤒", "🤧", "🤒", "😷"]
+        }
+    }
+
     var symbol: String {
         switch self {
         case .happy: return "sun.max.fill"

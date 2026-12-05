@@ -122,6 +122,7 @@ enum SampleDog {
         for entry in (try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [] where list.contains(entry.dogID) { context.delete(entry) }
         for mood in (try? context.fetch(FetchDescriptor<MoodEntry>())) ?? [] where list.contains(mood.dogID) { context.delete(mood) }
         for record in (try? context.fetch(FetchDescriptor<VetRecord>())) ?? [] where list.contains(record.dogID) { context.delete(record) }
+        ChallengeHistory.remove(dogIDs: list)
         UserDefaults.standard.removeObject(forKey: key)
         data.save()
         PhoneSync.shared.pushSnapshot()

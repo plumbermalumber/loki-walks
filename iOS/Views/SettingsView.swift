@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(Units.key) private var metric = false
     @AppStorage("walkerName") private var walkerName = ""
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(BathroomForecast.showKey) private var pottyForecast = false
+    @AppStorage(WalkWeather.alertsKey) private var weatherAlerts = true
     @AppStorage(Breeder.key) private var breeder = false
     @State private var watchStatus: WatchLauncher.Status?
     @State private var cloud: CloudCheck.Status = .checking
@@ -29,10 +31,31 @@ struct SettingsView: View {
                          ? "On. \(LocalAI.statusText) The LOKI tab lets you ask about your dog's data. It runs only on this iPhone, nothing is uploaded, and nothing it suggests is saved until you check it."
                          : "Off. LOKI never uses AI unless you turn this on. While it's off, the LOKI tab and every AI button are hidden.")
                         .font(.caption).foregroundStyle(.secondary)
+                    if aiEnabled {
+                        Toggle(isOn: $pottyForecast) {
+                            Text("Guess the next pee and poop").font(.subheadline.weight(.semibold))
+                        }
+                        .tint(.lokiLilac)
+                        Text("Shows an estimate on Today's bathroom card, from your dog's last two weeks. Off by default.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     NavigationLink { PromiseView(focusAI: true) } label: {
                         linkRow("How AI works in LOKI", "info.circle")
                     }
                     .buttonStyle(.plain)
+                }
+
+                card("Weather on walks", "cloud.sun.rain.fill", tint: .lokiSky) {
+                    Toggle(isOn: $weatherAlerts) {
+                        Text("Rain and storm alerts").font(.headline)
+                    }
+                    .tint(.lokiSky)
+                    Text("During a walk, LOKI looks at the weather where you are about every 10 minutes. If rain or a storm is here or on the way, your iPhone and watch let you know once. The sound follows your ring switch, Focus and notification settings. It uses the location you already allowed for walks.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Link(destination: WalkWeather.legalURL) {
+                        Text("\u{F8FF} Weather · Data sources").font(.caption.weight(.semibold))
+                    }
+                    .tint(.lokiSky)
                 }
 
                 card("Units", "ruler", tint: .lokiMint) {

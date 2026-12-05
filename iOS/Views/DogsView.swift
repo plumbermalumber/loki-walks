@@ -87,11 +87,11 @@ struct DogsView: View {
 
     /// Tap the photo and these spring out to its left: add a dog, Settings, then rearrange.
     private var fanItems: [FanItem] {
-        var items: [FanItem] = []
+        // Settings is always the last one out, at the far end, on every page.
+        var items: [FanItem] = [FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true }]
         if dogs.count > 1 {
             items.append(FanItem(id: "reorder", symbol: "arrow.up.arrow.down", label: "Rearrange dogs") { showingReorder = true })
         }
-        items.append(FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true })
         items.append(FanItem(id: "add", symbol: "plus", label: "Add a dog") { showingAdd = true })
         return items
     }

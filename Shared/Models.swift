@@ -191,6 +191,8 @@ enum SyncKeys {
     static let mood = "mood"
     /// A line for the iPhone to say through its AirPods.
     static let speak = "speak"
+    /// A rain or storm heads up from the watch, for the iPhone to ring with.
+    static let weather = "weather"
 }
 
 enum JSONCoding {

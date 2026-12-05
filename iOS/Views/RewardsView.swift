@@ -136,7 +136,15 @@ struct RewardsView: View {
                 Text("\(earned.count) of \(Badge.allCases.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
-                ForEach(Badge.allCases.filter { !$0.isSpecialDay }) { badge in
+                ForEach(Badge.allCases.filter { !$0.isSpecialDay && !$0.isChallenge }) { badge in
+                    badgeCell(badge, earned: earned, art: art)
+                }
+            }
+            Text("Daily challenge").font(.subheadline.weight(.bold)).padding(.top, 6)
+            Text("Earned by playing the Daily challenge on Today. Close answers count too.")
+                .font(.caption).foregroundStyle(.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
+                ForEach(Badge.allCases.filter { $0.isChallenge }) { badge in
                     badgeCell(badge, earned: earned, art: art)
                 }
             }

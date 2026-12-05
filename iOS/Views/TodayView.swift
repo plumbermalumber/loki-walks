@@ -44,9 +44,10 @@ struct TodayView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("today.logOpen") private var logOpen = false
     @AppStorage(TodayCard.storageKey) private var orderRaw = TodayCard.defaultOrder
-    @AppStorage(TodayCard.hiddenKey) private var hiddenRaw = ""
+    @AppStorage(TodayCard.hiddenKey) private var hiddenRaw = TodayCard.defaultHidden
     @AppStorage(Units.key) private var metric = false
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
+    @AppStorage(BathroomForecast.showKey) private var pottyForecast = false
 
     private var dog: Dog? { currentDog(dogs, selectedID: selectedID) }
 
@@ -185,7 +186,14 @@ struct TodayView: View {
             }
             // A walk started by Siri opens the live screen too.
             .onChange(of: tracker.isActive) { _, active in if active { showingTracking = true } }
-            .onAppear { appeared = true }
+            .onAppear {
+                appeared = true
+                // One time: the new, calmer Today (no Last 7 days, log or weight until added back).
+                if !UserDefaults.standard.bool(forKey: "today.defaults.49") {
+                    UserDefaults.standard.set(true, forKey: "today.defaults.49")
+                    if hiddenRaw.isEmpty { hiddenRaw = TodayCard.defaultHidden }
+                }
+            }
         }
     }
 
@@ -193,8 +201,9 @@ struct TodayView: View {
 
     /// Tap the photo and these spring out to its left: add by hand, Settings, then rearrange.
     private var fanItems: [FanItem] {
-        [FanItem(id: "reorder", symbol: "square.grid.2x2", label: "Customize Today") { showingReorder = true },
-         FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true },
+        // Settings is always the last one out, at the far end, on every page.
+        [FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true },
+         FanItem(id: "reorder", symbol: "line.3.horizontal", label: "Customize Today") { showingReorder = true },
          FanItem(id: "add", symbol: "plus", label: "Add an activity by hand") { showingAdd = true }]
     }
 
@@ -244,15 +253,15 @@ struct TodayView: View {
                     }
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        PageTitle(text: dog.map { "\($0.name)'s day" } ?? "Today")
+                        PageTitle(text: dog.map { "\($0.name)'s Day" } ?? "Today")
                         Image(systemName: "chevron.down.circle.fill")
                             .font(.title3).foregroundStyle(.secondary)
                     }
                     .foregroundStyle(.primary)
                 }
-                .accessibilityLabel("\(dog?.name ?? "Dog")'s day. Switch dog")
+                .accessibilityLabel("\(dog?.name ?? "Dog")'s Day. Switch dog")
             } else {
-                PageTitle(text: dog.map { "\($0.name)'s day" } ?? "Today")
+                PageTitle(text: dog.map { "\($0.name)'s Day" } ?? "Today")
             }
         } trailing: {
             if let dog {
@@ -524,7 +533,7 @@ struct TodayView: View {
                 let times = breaks.filter { $0.bathroom == type }.map(\.end)
                 bathroomTile(type, last: times.max(),
                              today: today.filter { $0.bathroomRaw == type.rawValue }.count,
-                             forecast: aiEnabled ? BathroomForecast.make(times, type: type) : nil)
+                             forecast: aiEnabled && pottyForecast ? BathroomForecast.make(times, type: type) : nil)
             }
         }
     }
@@ -726,6 +735,8 @@ enum TodayCard: String, CaseIterable, Identifiable {
         return order(from: raw).filter { !off.contains($0) }
     }
     static let defaultOrder = "start,challenge,progress,bathroom,week,log"
+    /// Off to start with, a tap away in Customize Today: a calmer first look.
+    static let defaultHidden = "week,log,weight"
 
     var id: String { rawValue }
 
@@ -791,42 +802,47 @@ struct ReorderTodayView: View {
         List {
             Section {
                 ForEach(shown) { card in
-                    Label(card.title, systemImage: card.symbol)
-                }
-                .onMove { from, to in shown.move(fromOffsets: from, toOffset: to) }
-                .onDelete { offsets in
-                    withAnimation {
-                        hidden.append(contentsOf: offsets.map { shown[$0] })
-                        shown.remove(atOffsets: offsets)
+                    HStack(spacing: 12) {
+                        // One tap takes it off Today. Nothing to confirm: it's only hidden, never deleted.
+                        Button { remove(card) } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white, Color.lokiCoral)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(card.title)")
+                        Label(card.title, systemImage: card.symbol)
                     }
+                }
+                .onMove { from, to in
+                    shown.move(fromOffsets: from, toOffset: to)
+                    save()
                 }
             } header: {
                 Text("On Today")
             } footer: {
-                Text("Drag the handles to reorder. Tap the red button to take a card off Today.")
+                Text("Drag the handles to reorder. Tap the red button to remove a card. You can add it back below.")
             }
             .glassRows()
 
             if !hidden.isEmpty {
                 Section {
                     ForEach(hidden) { card in
-                        Button {
-                            withAnimation {
-                                hidden.removeAll { $0 == card }
-                                shown.append(card)
-                            }
-                        } label: {
-                            HStack {
-                                Image(systemName: "plus.circle.fill").foregroundStyle(Color.lokiMint).font(.title3)
+                        Button { add(card) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.white, Color.lokiMint)
                                 Label(card.title, systemImage: card.symbol).foregroundStyle(.primary)
                             }
                         }
+                        .buttonStyle(.borderless)
                         .accessibilityLabel("Add \(card.title)")
                     }
                 } header: {
                     Text("More cards")
                 } footer: {
-                    Text("Tap to add back to Today. Nothing is deleted, only hidden.")
+                    Text("Tap to add back to Today.")
                 }
                 .glassRows()
             }
@@ -836,22 +852,21 @@ struct ReorderTodayView: View {
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
         .navigationTitle("Customize Today")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: shown)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Reset") {
                     withAnimation {
-                        shown = TodayCard.order(from: TodayCard.defaultOrder)
-                        hidden = []
+                        let off = TodayCard.hiddenSet(TodayCard.defaultHidden)
+                        let all = TodayCard.order(from: TodayCard.defaultOrder)
+                        shown = all.filter { !off.contains($0) }
+                        hidden = all.filter { off.contains($0) }
                     }
+                    save()
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") {
-                    orderRaw = (shown + hidden).map(\.rawValue).joined(separator: ",")
-                    hiddenRaw = hidden.map(\.rawValue).joined(separator: ",")
-                    dismiss()
-                }
-                .fontWeight(.bold)
+                Button("Done") { dismiss() }.fontWeight(.bold)
             }
         }
         .onAppear {
@@ -860,6 +875,28 @@ struct ReorderTodayView: View {
             shown = all.filter { !off.contains($0) }
             hidden = all.filter { off.contains($0) }
         }
+    }
+
+    private func remove(_ card: TodayCard) {
+        withAnimation(.snappy) {
+            shown.removeAll { $0 == card }
+            if !hidden.contains(card) { hidden.insert(card, at: 0) }
+        }
+        save()
+    }
+
+    private func add(_ card: TodayCard) {
+        withAnimation(.snappy) {
+            hidden.removeAll { $0 == card }
+            if !shown.contains(card) { shown.append(card) }
+        }
+        save()
+    }
+
+    /// Changes show on Today right away, no Done needed.
+    private func save() {
+        orderRaw = (shown + hidden).map(\.rawValue).joined(separator: ",")
+        hiddenRaw = hidden.map(\.rawValue).joined(separator: ",")
     }
 }
 

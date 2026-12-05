@@ -309,6 +309,24 @@ struct GlassSegmented<Value: Hashable>: View {
 }
 
 /// A round floating button: real Liquid Glass when that's on, frosted glass otherwise.
+struct GlassCircle<S: ShapeStyle>: ViewModifier {
+    let tint: Color
+    let fallback: S
+    @AppStorage(LiquidGlass.key) private var liquid = false
+
+    func body(content: Content) -> some View {
+        if liquid && LiquidGlass.supported {
+            if #available(iOS 26.0, watchOS 26.0, *) {
+                content.glassEffect(.regular.tint(tint.opacity(0.3)).interactive(), in: Circle())
+            } else {
+                content.background(fallback, in: Circle())
+            }
+        } else {
+            content.background(fallback, in: Circle())
+        }
+    }
+}
+
 struct GlassOrb: ViewModifier {
     var tint: Color = .lokiMint
     @AppStorage(LiquidGlass.key) private var liquid = false
@@ -375,6 +393,8 @@ extension View {
     func glassCard(radius: CGFloat = 24) -> some View { modifier(GlassCard(radius: radius)) }
     func glassChip() -> some View { modifier(GlassChip()) }
     func glassOrb(tint: Color = .lokiMint) -> some View { modifier(GlassOrb(tint: tint)) }
+    /// A round backing: tinted Liquid Glass when it's on, otherwise `fallback`.
+    func glassCircle<S: ShapeStyle>(tint: Color, fallback: S) -> some View { modifier(GlassCircle(tint: tint, fallback: fallback)) }
 }
 
 enum Format {

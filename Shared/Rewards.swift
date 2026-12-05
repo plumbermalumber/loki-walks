@@ -21,6 +21,14 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
     case sayCheese, openBook, weighToGo, scaleModel, shotCaller, boosterClub
     // Special days
     case birthday, newLeash, puppyLove, petDay, earthDay, dogDay, halloween, thanksgiving, christmas
+    // Daily challenge (titles and lines live in ChallengeRewards.swift)
+    case quiz1, quiz3, quiz7, quiz14, quiz30, quiz50, quiz100, quiz200, quiz365
+    case quizRun3, quizRun7, quizRun14, quizRun30, quizRun60, quizRun100, quizRun365
+    case perfect1, perfect5, perfect10, perfect25, perfect50, perfect100, perfectRun3, perfectRun7
+    case exact10, exact50, exact100, exact250, exact500, close10, close50, close100
+    case knowPoop, knowPee, knowWalks, knowLongest, knowDistance, knowVaccine, knowVet, knowWeight, knowMood, knowBirthday
+    case masterPoop, masterPee, masterWalks, masterWeight, masterMood
+    case knowItAll, comeback, quizEarly, quizLate, quizWeekend, horseshoes, packProfessor, quizBirthday, quizMonth
 
     var id: String { rawValue }
 
@@ -83,6 +91,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .halloween: return "Boo-tiful Walk"
         case .thanksgiving: return "Gobble Gobble Stroll"
         case .christmas: return "Jingle Paws"
+        default: return Badge.challengeInfo[self]?.title ?? rawValue
         }
     }
 
@@ -138,6 +147,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .halloween: return "A Halloween walk. Spooky season, sniffy reason."
         case .thanksgiving: return "A Thanksgiving stroll. Thankful for walks (and dropped turkey)."
         case .christmas: return "A Christmas Day outing. Best present: you, a leash, and time."
+        default: return Badge.challengeInfo[self]?.line ?? ""
         }
     }
 
@@ -192,6 +202,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .halloween: return "Walk, jog or play on October 31."
         case .thanksgiving: return "Walk, jog or play on Thanksgiving Day."
         case .christmas: return "Walk, jog or play on December 25."
+        default: return Badge.challengeInfo[self]?.how ?? ""
         }
     }
 
@@ -247,6 +258,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .halloween: return "October 31. Costume encouraged. Candy, absolutely not."
         case .thanksgiving: return "Walk off the turkey. Theirs and yours."
         case .christmas: return "December 25. Wrap up warm, then unwrap a walk."
+        default: return Badge.challengeInfo[self]?.teaser ?? ""
         }
     }
 
@@ -301,6 +313,7 @@ enum Badge: String, Codable, CaseIterable, Identifiable {
         case .halloween: return "moon.haze.fill"
         case .thanksgiving: return "leaf.circle.fill"
         case .christmas: return "gift.fill"
+        default: return Badge.challengeInfo[self]?.symbol ?? "star.fill"
         }
     }
 }

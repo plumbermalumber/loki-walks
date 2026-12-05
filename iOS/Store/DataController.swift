@@ -230,7 +230,10 @@ final class DataController {
     /// Every badge a dog has, from activity and from the profile.
     func allEarned(for dog: Dog, records: [ActivityRecord]) -> [Badge: Date] {
         let fromActivity = RewardEngine.earned(in: records, goal: dog.goalMinutes, birthday: dog.birthday)
+        let challenge = RewardEngine.challengeBadges(ChallengeHistory.results(for: dog.id), everyone: ChallengeHistory.all(),
+                                                     birthday: dog.birthday)
         return fromActivity.merging(RewardEngine.profileBadges(profileFacts(for: dog))) { first, _ in first }
+            .merging(challenge) { first, _ in first }
     }
 
     func vaccines(for dogID: UUID) -> [Vaccine] {

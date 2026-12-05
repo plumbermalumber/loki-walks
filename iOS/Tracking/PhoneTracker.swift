@@ -60,6 +60,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         isPaused = false
         lastLocation = nil
         if kind.tracksDistance { startLocation() }
+        Task { @MainActor in WalkWeather.shared.reset() }
         startLiveActivity(kind, dogNames: dogNames)
         self.dogNames = dogNames
         scheduleChimes()
@@ -223,7 +224,19 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
             lastLocation = location
         }
         updateLiveActivity()
+        if isActive, let fix = locations.last { checkWeather(fix) }
     }
+
+    /// About every 10 minutes during a walk, a quick look at the weather here. Rain or a storm
+    /// rings a notification with the iPhone's own sound, which follows the ring switch and Focus.
+    private func checkWeather(_ fix: CLLocation) {
+        Task { @MainActor in
+            guard let headsUp = await WalkWeather.shared.check(at: fix), self.isActive else { return }
+            WeatherNotice.post(headsUp)
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorization = manager.authorizationStatus

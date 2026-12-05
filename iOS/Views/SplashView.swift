@@ -10,7 +10,6 @@ struct SplashView: View {
 
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @AppStorage(Selection.key) private var selectedID = ""
-    @AppStorage(LiquidGlass.key) private var liquid = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var steps = 0
@@ -101,21 +100,23 @@ struct SplashView: View {
         .task { await play() }
     }
 
-    /// The glass. Liquid Glass when it's switched on (iOS 26), frosted material otherwise,
+    /// The glass. Clear Liquid Glass on iOS 26, a light frost before that,
     /// both tinted with the chosen theme so the splash always matches the app.
     @ViewBuilder
     private var frost: some View {
         ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            if liquid && LiquidGlass.supported {
+            // Clear glass, like the iPhone Lock Screen: the app shows right through it, softly bent.
+            if LiquidGlass.supported {
                 if #available(iOS 26.0, *) {
-                    Color.clear.glassEffect(.regular.tint(Color.lokiMint.opacity(0.08)), in: Rectangle())
+                    Color.clear.glassEffect(.clear.tint(Color.lokiMint.opacity(0.05)), in: Rectangle())
                 }
+            } else {
+                Rectangle().fill(.ultraThinMaterial).opacity(0.6)
             }
             GlowBackground(colors: [.lokiMint, .lokiSky, .lokiPeach], strength: 0.9)
-                .opacity(0.45)
+                .opacity(0.3)
                 .blendMode(.plusLighter)
-            Color.black.opacity(0.28)
+            Color.black.opacity(0.14)
         }
         .ignoresSafeArea()
     }

@@ -318,6 +318,9 @@ struct BathroomPattern {
 /// A gentle estimate of when the next pee or poop is likely, from the dog's own last two weeks.
 /// Plain math on this iPhone (the usual gap since the last one, and the usual times of day). Always called an estimate.
 struct BathroomForecast {
+    /// Shown on Today only if this is on (Settings, AI helpers). Off by default.
+    static let showKey = "today.pottyForecast"
+
     let next: Date
     /// Usual hours of the day, most common first, like [7, 18].
     let usualHours: [Int]

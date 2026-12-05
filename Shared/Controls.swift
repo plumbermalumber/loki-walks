@@ -54,7 +54,7 @@ struct RoundIconButton: View {
                 .symbolEffect(.bounce, value: taps)
                 .modifier(EmojiHop(trigger: taps, enabled: poop && !reduceMotion))
                 .frame(width: size, height: size)
-                .background(tint.opacity(0.18), in: Circle())
+                .glassCircle(tint: tint, fallback: tint.opacity(0.18))
                 .overlay(Circle().strokeBorder(tint.opacity(0.4)))
                 ForEach(floaters) { f in
                     Group {

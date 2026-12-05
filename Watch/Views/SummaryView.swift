@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// After a session: a reward if one was unlocked, otherwise a short summary.
-/// Closes itself after 10 seconds. Tap anywhere, or Done, to close sooner.
-/// A plain summary plays one of the 8-bit shows; a reward gets the paw trail countdown instead.
+/// After a session: a reward first if one was unlocked (about 4 seconds, or tap Next), then
+/// always the summary. The summary closes itself after 10 seconds. Tap anywhere, or Done, to close sooner.
+/// The reward gets the paw trail countdown; the summary plays one of the 8-bit shows.
 struct SummaryView: View {
     let summary: WatchModel.Summary
     @Environment(WatchModel.self) private var model
@@ -14,12 +14,20 @@ struct SummaryView: View {
     @State private var romp = ScreenRomp.Style.allCases.randomElement() ?? .squirrelChase
 
     private static let seconds = 10.0
-    private var tint: Color { summary.reward?.badge.color ?? summary.record.kind.color }
+    private static let rewardSeconds = 4.0
+    /// True while the reward is showing, before the summary.
+    @State private var showingReward: Bool
+
+    init(summary: WatchModel.Summary) {
+        self.summary = summary
+        _showingReward = State(initialValue: summary.reward != nil)
+    }
+    private var tint: Color { showingReward ? (summary.reward?.badge.color ?? summary.record.kind.color) : summary.record.kind.color }
 
     var body: some View {
         ZStack {
-            if summary.reward != nil {
-                PawTrailCountdown(tint: tint, seconds: Self.seconds, start: opened, reduceMotion: reduceMotion)
+            if showingReward {
+                PawTrailCountdown(tint: tint, seconds: Self.rewardSeconds, start: opened, reduceMotion: reduceMotion)
             } else {
                 // 8-bit fun across the whole screen. Characters wrap from one edge to the other.
                 ScreenRomp(style: romp, tint: kind.color, animating: popped && !reduceMotion)
@@ -27,7 +35,7 @@ struct SummaryView: View {
 
             // Built exactly like the Walk page: the same circle, title, line and Start-size button.
             VStack(spacing: 6) {
-                if let reward = summary.reward {
+                if showingReward, let reward = summary.reward {
                     rewardBadge(reward.badge, size: 62)
                     Text(reward.badge.title)
                         .font(.title2.weight(.heavy))
@@ -56,7 +64,7 @@ struct SummaryView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                Button("Done") { close() }
+                Button(showingReward ? "Next" : "Done") { tapped() }
                     .buttonStyle(TintedButtonStyle(tint: tint))
                     .padding(.top, 4)
             }
@@ -66,15 +74,33 @@ struct SummaryView: View {
             .opacity(popped ? 1 : 0)
         }
         .background(GlowBackground(colors: [tint, tint.opacity(0.5), .clear], strength: 1.1))
-        .onTapGesture { close() }
+        .onTapGesture { tapped() }
         .accessibilityAction(named: "Close") { close() }
-        .task {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
-            opened = .now
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
+        .task(id: showingReward) {
+            if !popped {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) { popped = true }
+                if !reduceMotion {
+                    withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: false)) { shine = true }
+                }
             }
-            try? await Task.sleep(for: .seconds(Self.seconds))
+            opened = .now
+            if showingReward {
+                try? await Task.sleep(for: .seconds(Self.rewardSeconds))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.4)) { showingReward = false }
+            } else {
+                try? await Task.sleep(for: .seconds(Self.seconds))
+                guard !Task.isCancelled else { return }
+                close()
+            }
+        }
+    }
+
+    /// From the reward, on to the summary. From the summary, close.
+    private func tapped() {
+        if showingReward {
+            withAnimation(.easeInOut(duration: 0.4)) { showingReward = false }
+        } else {
             close()
         }
     }

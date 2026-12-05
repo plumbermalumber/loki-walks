@@ -74,7 +74,7 @@ struct MoodPage: View {
         VStack(spacing: 6) {
             PageGlyph(symbol: "face.smiling.inverse", tint: .lokiCoral, motion: .wiggle)
                 .frame(width: 62, height: 62)
-                .background(.ultraThinMaterial, in: Circle())
+                .glassCircle(tint: .lokiCoral, fallback: .ultraThinMaterial)
                 .overlay(Circle().strokeBorder(Color.lokiCoral.opacity(breathe ? 0.7 : 0.35)))
                 .scaleEffect(breathe ? 1.05 : 1)
                 .onAppear {
@@ -110,28 +110,38 @@ struct MoodPage: View {
 struct MoodRingView: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picked: DogMood?
+    /// The one face that's moving right now, and which flipbook frame it's on.
+    @State private var moving: DogMood?
+    @State private var frame = 0
 
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let orb = max(34, size * 0.29)
-            let radius = size / 2 - orb / 2
+            // An oval that uses the screen's full height, so the faces have room between them.
+            let rx = geo.size.width / 2 - orb / 2 - 1
+            let ry = max(rx, geo.size.height / 2 - orb / 2 - 2)
             ZStack {
-                Circle()
+                Ellipse()
                     .strokeBorder((picked?.color ?? .lokiCoral).opacity(0.25), lineWidth: 1)
-                    .frame(width: radius * 2, height: radius * 2)
+                    .frame(width: rx * 2, height: ry * 2)
                 ForEach(Array(DogMood.allCases.enumerated()), id: \.element) { index, mood in
                     let angle = Angle.degrees(Double(index) / Double(DogMood.allCases.count) * 360 - 90)
+                    let alive = moving == mood && picked == nil
                     Button { log(mood) } label: {
-                        Text(mood.emoji)
+                        Text(alive ? mood.frames[frame % mood.frames.count] : mood.emoji)
                             .font(.system(size: orb * 0.82))
+                            .rotationEffect(.degrees(alive ? (frame % 2 == 0 ? -8 : 8) : 0))
                             .frame(width: orb, height: orb)
-                            .background(Circle().fill(mood.color.opacity(picked == mood ? 0.9 : 0.22)))
-                            .scaleEffect(picked == mood ? 1.2 : 1)
+                            .background(Circle().fill(mood.color.opacity(picked == mood ? 0.9 : (alive ? 0.4 : 0.22))))
+                            .clipShape(Circle())
+                            .scaleEffect(picked == mood ? 1.2 : (alive ? 1.08 : 1))
+                            .animation(.spring(response: 0.25, dampingFraction: 0.5), value: frame)
                     }
                     .buttonStyle(.plain)
-                    .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
+                    .offset(x: cos(angle.radians) * rx, y: sin(angle.radians) * ry)
                     .accessibilityLabel(mood.title)
                 }
                 VStack(spacing: 0) {
@@ -148,7 +158,28 @@ struct MoodRingView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        .ignoresSafeArea(edges: .bottom)
         .sensoryFeedback(.selection, trigger: picked)
+        .task { await liven() }
+    }
+
+    /// Every few seconds one face, picked at random, comes alive for a couple of seconds.
+    private func liven() async {
+        guard !reduceMotion else { return }
+        var last: DogMood?
+        while !Task.isCancelled, picked == nil {
+            try? await Task.sleep(for: .seconds(1.2))
+            let next = DogMood.allCases.filter { $0 != last }.randomElement()
+            last = next
+            moving = next
+            for step in 0..<8 {
+                guard !Task.isCancelled, picked == nil else { return }
+                frame = step
+                try? await Task.sleep(for: .seconds(0.28))
+            }
+            withAnimation(.easeOut(duration: 0.2)) { moving = nil }
+            frame = 0
+        }
     }
 
     private func log(_ mood: DogMood) {
@@ -244,7 +275,7 @@ struct ActivityPage: View {
         VStack(spacing: 6) {
             PageGlyph(symbol: kind.symbol, tint: kind.color, motion: PageGlyph.Motion(kind))
                 .frame(width: 62, height: 62)
-                .background(.ultraThinMaterial, in: Circle())
+                .glassCircle(tint: kind.color, fallback: .ultraThinMaterial)
                 .overlay(Circle().strokeBorder(kind.color.opacity(breathe ? 0.7 : 0.35)))
                 // A slow, gentle "breathing" so the screen feels alive.
                 .scaleEffect(breathe ? 1.05 : 1)
@@ -297,6 +328,9 @@ struct DogPickerView: View {
     @Environment(WatchModel.self) private var model
     @AppStorage("saveToHealth") private var saveToHealth = true
     @AppStorage("flick.enabled") private var flick = false
+    @AppStorage(WalkWeather.alertsKey) private var weatherAlerts = true
+    @AppStorage(WalkWeather.heartKey) private var showHeart = false
+    @AppStorage(LiquidGlass.key) private var liquid = true
     @State private var healthNote = false
 
     var body: some View {
@@ -329,6 +363,21 @@ struct DogPickerView: View {
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
             } footer: {
                 Text("During a walk or jog, flick your wrist twice quickly to log a poop. Double Tap (tap your finger and thumb together twice) logs a pee on Apple Watch Series 9, Ultra 2 and newer. A single flick does nothing, so normal arm swing is ignored.")
+            }
+            Section {
+                Toggle("Rain and storm alerts", isOn: $weatherAlerts)
+                Toggle("Heart rate instead", isOn: $showHeart)
+            } header: {
+                Text("Weather")
+            } footer: {
+                Text("During a walk LOKI shows the temperature and taps your wrist if rain or a storm is here or on the way. Your iPhone rings too. Uses the location you already allowed for walks. \u{F8FF} Weather. Data sources: weatherkit.apple.com/legal-attribution.html")
+            }
+            if LiquidGlass.supported {
+                Section {
+                    Toggle("Liquid Glass", isOn: $liquid)
+                } footer: {
+                    Text("Glass buttons and circles. Turn off for solid colors.")
+                }
             }
             Section {
                 Toggle("Count for me too", isOn: $saveToHealth)

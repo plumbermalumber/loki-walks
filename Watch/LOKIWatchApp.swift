@@ -5,6 +5,8 @@ import WatchKit
 /// Lets the iPhone start a walk on the watch, and picks a walk back up if the app was closed mid-walk.
 final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
+        // Liquid Glass is on by default on the watch (watchOS 26). Turn it off in the dog list's settings.
+        UserDefaults.standard.register(defaults: [LiquidGlass.key: true])
         WatchModel.shared.activate()
     }
 

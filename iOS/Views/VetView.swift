@@ -7,7 +7,7 @@ struct VetView: View {
     @Query private var activities: [Activity]
     @AppStorage(Selection.key) private var selectedID = ""
 
-    @State private var days = 30
+    @State private var days = 7
     @State private var includeProfile = true
     @State private var includeActivity = true
     @State private var includeBathroom = true
@@ -20,12 +20,13 @@ struct VetView: View {
     @State private var showingHelp = false
     @State private var showingProfile = false
     @State private var showingHousehold = false
-    @State private var household = HouseholdSync.shared
 
     /// Tap the photo and these spring out to its left: Settings, then Help.
     private var fanItems: [FanItem] {
-        [FanItem(id: "help", symbol: "questionmark.bubble", label: "Help, feedback and privacy") { showingHelp = true },
-         FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true }]
+        // Settings is always the last one out, at the far end, on every page.
+        [FanItem(id: "settings", symbol: "gearshape", label: "Settings") { showingSettings = true },
+         FanItem(id: "help", symbol: "questionmark.bubble", label: "Help, feedback and privacy") { showingHelp = true },
+         FanItem(id: "household", symbol: "square.and.arrow.up", label: "Share with your household") { showingHousehold = true }]
     }
 
     private var includedCount: Int {
@@ -44,21 +45,9 @@ struct VetView: View {
                         PageTopBar {
                             PageTitle(text: "Share")
                         } trailing: {
-                            HStack(spacing: 10) {
-                                // Always out, never tucked: share LOKI with your household.
-                                Button { showingHousehold = true } label: {
-                                    Image(systemName: household.isSharing ? "person.2.fill" : "square.and.arrow.up")
-                                        .font(.system(size: 17, weight: .semibold))
-                                        .foregroundStyle(Color.lokiMint)
-                                        .frame(width: 42, height: 42)
-                                        .glassOrb(tint: .lokiMint)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(household.isSharing ? "Household sharing" : "Share with your household")
-                                if let dog {
-                                    FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
-                                        DogAvatar(dog: dog, size: 42)
-                                    }
+                            if let dog {
+                                FanMenu(items: fanItems, triggerLabel: "\(dog.name)'s profile", openAction: { showingProfile = true }) {
+                                    DogAvatar(dog: dog, size: 42)
                                 }
                             }
                         }

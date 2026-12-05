@@ -14,6 +14,11 @@ final class ChimeNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Rain and storm heads ups always show and ring, even with LOKI open.
+        if notification.request.identifier.hasPrefix(WeatherNotice.prefix) {
+            completionHandler([.banner, .sound, .list])
+            return
+        }
         guard notification.request.identifier.hasPrefix("chime.") else {
             completionHandler([])
             return

@@ -44,6 +44,10 @@ final class PhoneSync: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let raw = userInfo[SyncKeys.weather] as? String, let headsUp = WeatherHeadsUp(rawValue: raw) {
+            WeatherNotice.post(headsUp)
+            return
+        }
         if let data = userInfo[SyncKeys.mood] as? Data,
            let mood = try? JSONCoding.decoder.decode(MoodPayload.self, from: data) {
             Task { @MainActor in

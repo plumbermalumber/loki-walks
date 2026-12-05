@@ -251,6 +251,8 @@ struct ChallengeView: View {
 
     /// Set when today's challenge was already played: straight to the score.
     @State private var savedScore: Int?
+    /// Badges this challenge just unlocked, shown with the score.
+    @State private var newBadges: [Badge] = []
     @State private var finished = false
 
     private var total: Int { savedScore ?? grades.reduce(0) { $0 + $1.points } }
@@ -456,6 +458,28 @@ struct ChallengeView: View {
                 Label("\(streak) days in a row", systemImage: "flame.fill")
                     .font(.subheadline.weight(.bold)).foregroundStyle(Color.lokiPeach)
             }
+            if !newBadges.isEmpty {
+                VStack(spacing: 10) {
+                    Text(newBadges.count == 1 ? "New badge!" : "\(newBadges.count) new badges!")
+                        .font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 16) {
+                            ForEach(newBadges) { badge in
+                                VStack(spacing: 6) {
+                                    BadgeIcon(badge: badge, earned: true, size: 70)
+                                    Text(badge.title).font(.caption.weight(.bold)).multilineTextAlignment(.center)
+                                        .frame(width: 96)
+                                    Text(badge.line).font(.caption2).foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center).frame(width: 110)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                    .noTabSwipe()
+                }
+                .transition(.scale.combined(with: .opacity))
+            }
             Text("New questions tomorrow.").font(.caption).foregroundStyle(.secondary)
             Button("Done") { dismiss() }
                 .buttonStyle(TintedButtonStyle(tint: .lokiMint))
@@ -521,7 +545,20 @@ struct ChallengeView: View {
         let grade = Challenge.grade(q, time: time, number: number, day: day, choice: choice)
         withAnimation { current = grade }
         grades.append(grade)
-        if grades.count == questions.count { Challenge.save(total, for: dog) }
+        if grades.count == questions.count { finishChallenge() }
+    }
+
+    /// Saves today's score and history, and works out any badges it just unlocked.
+    private func finishChallenge() {
+        let data = DataController.shared
+        let records = data.records().filter { $0.dogIDs.contains(dog.id) }
+        let before = Set(data.allEarned(for: dog, records: records).keys)
+        Challenge.save(total, for: dog)
+        var points: [String: Int] = [:]
+        for (q, grade) in zip(questions, grades) { points[q.id] = grade.points }
+        ChallengeHistory.add(ChallengeResult(dogID: dog.id, day: Calendar.current.startOfDay(for: .now), at: .now, points: points))
+        let after = data.allEarned(for: dog, records: records)
+        newBadges = Badge.allCases.filter { after[$0] != nil && !before.contains($0) }
     }
 
     private func advance() {

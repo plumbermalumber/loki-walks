@@ -3,6 +3,7 @@ import CoreLocation
 import HealthKit
 import Observation
 import WatchKit
+import WatchConnectivity
 
 /// Runs one workout session at a time. Distance comes from HealthKit, with the
 /// watch's own GPS as a backup in case HealthKit reports none.
@@ -229,6 +230,38 @@ final class WorkoutManager: NSObject {
         if kind.tracksDistance {
             routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
             location.startUpdatingLocation()
+        } else if location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways {
+            // Play doesn't follow GPS, so one quick fix is enough to look at the weather.
+            location.requestLocation()
+        }
+        Task { @MainActor in
+            WalkWeather.shared.reset()
+            self.checkWeather(self.location.location)
+        }
+    }
+
+    // MARK: Weather
+
+    /// Looks at the weather about every 10 minutes (WalkWeather keeps the pace). A heads up for rain
+    /// or a storm taps your wrist, shows at the top of the walk, and asks the iPhone to ring too.
+    private func checkWeather(_ fix: CLLocation?) {
+        guard let fix else { return }
+        Task { @MainActor [weak self] in
+            guard let headsUp = await WalkWeather.shared.check(at: fix), let self, self.isActive else { return }
+            self.warn(headsUp)
+        }
+    }
+
+    @MainActor
+    private func warn(_ headsUp: WeatherHeadsUp) {
+        WKInterfaceDevice.current().play(.notification)
+        chimeText = headsUp.line
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            if self?.chimeText == headsUp.line { self?.chimeText = nil }
+        }
+        let session = WCSession.default
+        if WCSession.isSupported(), session.activationState == .activated {
+            session.transferUserInfo([SyncKeys.weather: headsUp.rawValue])
         }
     }
 
@@ -401,5 +434,10 @@ extension WorkoutManager: CLLocationManagerDelegate {
         let good = locations.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 25 }
         if !isPaused, !good.isEmpty { routeBuilder?.insertRouteData(good) { _, _ in } }
         sendToPhone()
+        if isActive { checkWeather(locations.last) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // No fix right now. GPS keeps trying, and the weather waits for the next one.
     }
 }
