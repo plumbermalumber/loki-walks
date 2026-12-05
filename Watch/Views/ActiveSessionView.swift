@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The live walk, all on one screen and sized to fill it: who and what on top,
 /// a big timer, big distance and the weather (or heart rate), then three big round buttons: pee, poop, end.
+/// On a walk or jog, turn the Digital Crown down for the second screen: the way back to where you started.
 struct ActiveSessionView: View {
     @Environment(WatchModel.self) private var model
     @State private var ending = false
@@ -15,6 +16,31 @@ struct ActiveSessionView: View {
     var body: some View {
         let kind = model.workout.kind ?? .walk
 
+        Group {
+            if kind.tracksDistance {
+                TabView {
+                    livePage(kind)
+                    WayHomePage(accent: accent)
+                }
+                .tabViewStyle(.verticalPage)
+            } else {
+                livePage(kind)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let text = model.workout.chimeText {
+                ToastLabel(text: text, compact: true)
+                    .padding(.horizontal, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
+        .background(GlowBackground(colors: [accent, accent.opacity(0.5), .clear], strength: 1.1))
+        .sheet(isPresented: $showingDogs) { DogPickerView() }
+    }
+
+    private func livePage(_ kind: ActivityKind) -> some View {
         GeometryReader { geo in
             let h = geo.size.height
             let gap: CGFloat = 8
@@ -124,17 +150,68 @@ struct ActiveSessionView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .overlay(alignment: .top) {
-            if let text = model.workout.chimeText {
-                ToastLabel(text: text, compact: true)
-                    .padding(.horizontal, 6)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// The second screen during a walk or jog: an arrow pointing back to where you started, and how far
+/// that is in a straight line. Uses the watch's compass when it has one, else your direction of travel.
+/// Everything stays on the watch.
+struct WayHomePage: View {
+    let accent: Color
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        let workout = model.workout
+        VStack(spacing: 6) {
+            Text("Way back")
+                .font(.system(.headline, design: .rounded).weight(.heavy))
+                .foregroundStyle(accent)
+            if let home = workout.home, let here = workout.here {
+                let away = here.distance(from: home)
+                if away < 30 {
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 40, weight: .bold))
+                        .foregroundStyle(accent)
+                        .frame(width: 92, height: 92)
+                        .glassCircle(tint: accent, fallback: .ultraThinMaterial)
+                    Text("You're back where you started")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    let bearing = WorkoutManager.bearing(from: here.coordinate, to: home.coordinate)
+                    let facing = workout.facing
+                    Image(systemName: "location.north.fill")
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(accent)
+                        .rotationEffect(.degrees(bearing - (facing ?? 0)))
+                        .animation(.easeOut(duration: 0.4), value: Int(bearing - (facing ?? 0)))
+                        .frame(width: 92, height: 92)
+                        .glassCircle(tint: accent, fallback: .ultraThinMaterial)
+                        .overlay(alignment: .top) {
+                            // No compass or direction yet: the arrow is drawn with north up.
+                            if facing == nil {
+                                Text("N").font(.caption2.weight(.heavy)).foregroundStyle(.secondary).offset(y: -12)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    Text(Format.distance(away, metric: model.metric))
+                        .font(.system(.title3, design: .rounded).weight(.heavy))
+                        .monospacedDigit()
+                    Text(facing == nil ? "Straight line home. North is up." : "Straight line to where you started")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                }
+            } else {
+                ProgressView()
+                Text("Finding where you started…")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
-        .background(GlowBackground(colors: [accent, accent.opacity(0.5), .clear], strength: 1.1))
-        .sheet(isPresented: $showingDogs) { DogPickerView() }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 

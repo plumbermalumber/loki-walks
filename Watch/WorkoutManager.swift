@@ -55,6 +55,24 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
 
     private let location = CLLocationManager()
     private var lastLocation: CLLocation?
+    /// Where this walk started (the first good GPS fix), for the Way back screen.
+    private(set) var home: CLLocation?
+    /// The latest good fix.
+    private(set) var here: CLLocation?
+    /// Which way you're facing, in degrees from north: the compass if the watch has one,
+    /// else your direction of travel. Nil until known.
+    private(set) var facing: Double?
+
+    /// Compass bearing from one place to another, in degrees from north.
+    static func bearing(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        let lat1 = a.latitude * .pi / 180
+        let lat2 = b.latitude * .pi / 180
+        let dLon = (b.longitude - a.longitude) * .pi / 180
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let degrees = atan2(y, x) * 180 / .pi
+        return (degrees + 360).truncatingRemainder(dividingBy: 360)
+    }
     /// Meters climbed, from GPS altitude, saved as "Elevation Gain" like the Workout app.
     private var elevationGain: Double = 0
     private var lastAltitude: CLLocation?
@@ -236,6 +254,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         if kind.tracksDistance {
             routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
             location.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
         } else if location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways {
             // Play doesn't follow GPS, so one quick fix is enough to look at the weather.
             location.requestLocation()
@@ -361,6 +380,10 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         chimeTimer = nil
         chimeText = nil
         location.stopUpdatingLocation()
+        location.stopUpdatingHeading()
+        home = nil
+        here = nil
+        facing = nil
         routeBuilder = nil
         heartRate = 0
         session = nil
@@ -435,6 +458,10 @@ extension WorkoutManager: CLLocationManagerDelegate {
                 if step < 100 { gpsDistance += step }
             }
             lastLocation = fix
+            if home == nil { home = fix }
+            here = fix
+            // No compass: the direction you're moving stands in for it.
+            if !CLLocationManager.headingAvailable(), fix.course >= 0, fix.speed > 0.5 { facing = fix.course }
             // Count only clear climbs, so GPS altitude wobble doesn't add fake hills.
             if fix.verticalAccuracy > 0, fix.verticalAccuracy <= 10 {
                 if let base = lastAltitude {
@@ -455,5 +482,11 @@ extension WorkoutManager: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         // No fix right now. GPS keeps trying, and the weather waits for the next one.
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard newHeading.headingAccuracy >= 0 else { return }
+        let degrees = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        DispatchQueue.main.async { self.facing = degrees }
     }
 }
