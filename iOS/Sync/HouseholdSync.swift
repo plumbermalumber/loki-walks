@@ -364,7 +364,6 @@ final class HouseholdSync {
     func startLive() {
         guard liveTask == nil, let client, let membership else { return }
         let household = membership.householdID.uuidString.lowercased()
-        let filter: String = "household_id=eq.\(household)"
         let previous = liveStopping
         liveTask = Task {
             // The last connection closes fully before a new one opens.
@@ -372,8 +371,13 @@ final class HouseholdSync {
             do { try await signIn() } catch { return }
             guard !Task.isCancelled else { return }
             let channel = client.channel("household-\(household)")
-            let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "records", filter: filter)
-            await channel.subscribe()
+            let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "records",
+                                                 filter: .eq("household_id", value: household))
+            // If Realtime isn't switched on in Supabase, this fails quietly and the regular checks carry on.
+            do { try await channel.subscribeWithError() } catch {
+                await client.removeChannel(channel)
+                return
+            }
             for await _ in changes {
                 // A burst of changes comes in as one check.
                 try? await Task.sleep(for: .milliseconds(400))

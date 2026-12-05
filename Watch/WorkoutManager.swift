@@ -8,7 +8,9 @@ import WatchConnectivity
 /// Runs one workout session at a time. Distance comes from HealthKit, with the
 /// watch's own GPS as a backup in case HealthKit reports none.
 @Observable
-final class WorkoutManager: NSObject {
+/// Used from the main thread only. Marked Sendable so HealthKit and timer callbacks can reach it
+/// (they hop back to the main thread before touching anything).
+final class WorkoutManager: NSObject, @unchecked Sendable {
     struct Result {
         let kind: ActivityKind
         let start: Date

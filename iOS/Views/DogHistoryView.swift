@@ -303,31 +303,63 @@ struct DogHistoryView: View {
     }
 
     /// What you wrote after play sessions ("fetch", "tug"), newest first, for the chosen range.
-    @ViewBuilder
     private var playNotesCard: some View {
-        let played = records.filter { $0.kind == .play && !($0.note ?? "").isEmpty }.sorted { $0.start > $1.start }
-        let counts = Dictionary(grouping: played) { ($0.note ?? "").lowercased() }
-            .map { (name: $0.value.first?.note ?? $0.key, count: $0.value.count) }
-            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
-        VStack(alignment: .leading, spacing: 8) {
+        let played: [ActivityRecord] = playedWithNotes
+        return VStack(alignment: .leading, spacing: 8) {
             Text("What you played").font(.headline)
             if played.isEmpty {
                 line("tennisball.fill", "Nothing noted yet. After a play session, tap what you played, and it shows up here.")
             } else {
-                line("tennisball.fill", counts.prefix(4).map { $0.count > 1 ? "\($0.name) ×\($0.count)" : $0.name }.joined(separator: ", "))
-                ForEach(played.prefix(6)) { record in
-                    HStack {
-                        Text(record.note ?? "").font(.subheadline)
-                        Spacer()
-                        Text(record.start.formatted(.dateTime.weekday(.abbreviated).month().day()))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                line("tennisball.fill", favoriteGames(played))
+                ForEach(Array(played.prefix(6))) { record in
+                    playRow(record)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .glassCard(radius: 28)
+    }
+
+    /// Play sessions in the chosen range that have a note, newest first.
+    private var playedWithNotes: [ActivityRecord] {
+        let withNotes: [ActivityRecord] = records.filter { record in
+            guard record.kind == .play, let note = record.note else { return false }
+            return !note.isEmpty
+        }
+        return withNotes.sorted { $0.start > $1.start }
+    }
+
+    /// "Fetch ×5, Tug ×2, Chase"
+    private func favoriteGames(_ played: [ActivityRecord]) -> String {
+        var counts: [String: Int] = [:]
+        var names: [String: String] = [:]
+        for record in played {
+            let name: String = record.note ?? ""
+            let key = name.lowercased()
+            counts[key, default: 0] += 1
+            if names[key] == nil { names[key] = name }
+        }
+        let keys: [String] = counts.keys.sorted { a, b in
+            let ca = counts[a] ?? 0, cb = counts[b] ?? 0
+            return ca == cb ? a < b : ca > cb
+        }
+        var parts: [String] = []
+        for key in keys.prefix(4) {
+            let name = names[key] ?? key
+            let count = counts[key] ?? 0
+            parts.append(count > 1 ? "\(name) ×\(count)" : name)
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private func playRow(_ record: ActivityRecord) -> some View {
+        HStack {
+            Text(record.note ?? "").font(.subheadline)
+            Spacer()
+            Text(record.start.formatted(.dateTime.weekday(.abbreviated).month().day()))
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func line(_ symbol: String, _ text: String) -> some View {
