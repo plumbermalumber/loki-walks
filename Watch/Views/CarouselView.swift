@@ -60,6 +60,8 @@ struct WatchPageLayout<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Wrist down (always-on screen): everything holds still to save battery.
+    @Environment(\.isLuminanceReduced) private var dimmed
     @State private var breathe = false
 
     var body: some View {
@@ -70,10 +72,9 @@ struct WatchPageLayout<Content: View>: View {
                 .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
                 // A slow, gentle "breathing" so the screen feels alive.
                 .scaleEffect(breathe ? 1.05 : 1)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
-                }
+                .onAppear { breathing(!dimmed) }
+                .onDisappear { breathing(false) }
+                .onChange(of: dimmed) { _, down in breathing(!down) }
                 .accessibilityHidden(true)
             Text(title)
                 .font(.system(size: 22, weight: .heavy, design: .rounded))
@@ -92,16 +93,22 @@ struct WatchPageLayout<Content: View>: View {
         }
         .padding(.horizontal, 8)
     }
+
+    private func breathing(_ go: Bool) {
+        if go, !reduceMotion {
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
+        } else {
+            withAnimation(.linear(duration: 0)) { breathe = false }
+        }
+    }
 }
 
 /// Looks like the other pages: a big round icon, a title, a line, and a "Log mood" button.
 /// The button opens the emoji ring.
 struct MoodPage: View {
     @Environment(WatchModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("watch.lastMood") private var lastRaw = ""
     @AppStorage("watch.lastMoodAt") private var lastAt = 0.0
-    @State private var breathe = false
     @State private var showingRing = false
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
@@ -241,6 +248,7 @@ struct PageGlyph: View {
     let tint: Color
     let motion: Motion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var dimmed
     @State private var on = false
 
     var body: some View {
@@ -252,15 +260,19 @@ struct PageGlyph: View {
             .opacity(motion == .drip && on ? 0.15 : 1)
             .frame(width: 62, height: 62)
             .clipShape(Circle())
-            .onAppear {
-                guard !reduceMotion else { return }
-                on = false
-                withAnimation(animation) { on = true }
-            }
-            .onDisappear {
-                // Stops the loop when the page scrolls away, so it costs nothing off screen.
-                withAnimation(.linear(duration: 0)) { on = false }
-            }
+            .onAppear { moving(!dimmed) }
+            // Stops the loop when the page scrolls away or the wrist goes down, so it costs nothing then.
+            .onDisappear { moving(false) }
+            .onChange(of: dimmed) { _, down in moving(!down) }
+    }
+
+    private func moving(_ go: Bool) {
+        if go, !reduceMotion {
+            on = false
+            withAnimation(animation) { on = true }
+        } else {
+            withAnimation(.linear(duration: 0)) { on = false }
+        }
     }
 
     private var tilt: Double {
@@ -296,8 +308,6 @@ struct PageGlyph: View {
 struct ActivityPage: View {
     let kind: ActivityKind
     @Environment(WatchModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var breathe = false
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 

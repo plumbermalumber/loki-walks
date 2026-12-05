@@ -272,7 +272,6 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         if kind.tracksDistance {
             routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: nil)
             location.startUpdatingLocation()
-            if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
         } else if location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways {
             // Play doesn't follow GPS, so one quick fix is enough to look at the weather.
             location.requestLocation()
@@ -301,13 +300,32 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
 
     @ObservationIgnored private var lastPhoneAsk = Date.distantPast
 
+    // MARK: Compass
+
+    /// The compass runs only while the way back is on screen. Left on for a whole walk, it
+    /// costs battery for nothing. The rest of the time, the direction you're moving stands in.
+    @ObservationIgnored private var compassOn = false
+
+    func startCompass() {
+        guard isActive, !compassOn, CLLocationManager.headingAvailable() else { return }
+        compassOn = true
+        location.startUpdatingHeading()
+    }
+
+    func stopCompass() {
+        guard compassOn else { return }
+        compassOn = false
+        location.stopUpdatingHeading()
+    }
+
     @MainActor
     private func askPhoneForWeather(_ fix: CLLocation) {
         let session = WCSession.default
         guard WCSession.isSupported(), session.activationState == .activated, session.isReachable,
               Date().timeIntervalSince(lastPhoneAsk) > 60 else { return }
         lastPhoneAsk = .now
-        let place = [fix.coordinate.latitude, fix.coordinate.longitude]
+        let spot = WalkWeather.coarse(fix)
+        let place = [spot.coordinate.latitude, spot.coordinate.longitude]
         session.sendMessage([SyncKeys.weatherAsk: place], replyHandler: { reply in
             guard let c = reply["c"] as? Double, let s = reply["s"] as? String, let n = reply["n"] as? String else { return }
             Task { @MainActor in WalkWeather.shared.apply(celsius: c, symbol: s, condition: n) }
@@ -417,7 +435,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         chimeTimer = nil
         chimeText = nil
         location.stopUpdatingLocation()
-        location.stopUpdatingHeading()
+        stopCompass()
         home = nil
         here = nil
         facing = nil
@@ -498,7 +516,7 @@ extension WorkoutManager: CLLocationManagerDelegate {
             if home == nil { home = fix }
             here = fix
             // No compass: the direction you're moving stands in for it.
-            if !CLLocationManager.headingAvailable(), fix.course >= 0, fix.speed > 0.5 { facing = fix.course }
+            if !compassOn, fix.course >= 0, fix.speed > 0.5 { facing = fix.course }
             // Count only clear climbs, so GPS altitude wobble doesn't add fake hills.
             if fix.verticalAccuracy > 0, fix.verticalAccuracy <= 10 {
                 if let base = lastAltitude {

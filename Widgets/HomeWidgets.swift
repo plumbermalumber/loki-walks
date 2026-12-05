@@ -6,8 +6,6 @@ import AppIntents
 private enum Palette {
     static let lilac = Color(red: 210 / 255, green: 188 / 255, blue: 1)
     static let coral = Color(red: 1, green: 0.55, blue: 0.5)
-    static let mint = Color(red: 143 / 255, green: 227 / 255, blue: 190 / 255)
-    static let gold = Color(red: 233 / 255, green: 201 / 255, blue: 135 / 255)
     static let night = Color(red: 0.07, green: 0.07, blue: 0.1)
 }
 

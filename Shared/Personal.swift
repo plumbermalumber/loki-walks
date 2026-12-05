@@ -22,7 +22,6 @@ enum Pack {
 /// Dog names joined so they fit: "Loki", "Loki & Benny", "Loki, Benny & Charles".
 /// Four or more would crowd a watch screen, so it's the first two and a count: "Loki, Benny +2".
 enum DogNames {
-    static let maxShown = 3
 
     static func label(_ names: [String]) -> String {
         switch names.count {

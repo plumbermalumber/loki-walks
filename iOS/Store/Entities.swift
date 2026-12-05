@@ -84,10 +84,6 @@ final class Dog {
     /// The daily count target for pee or poop, or 0 if none.
     func goal(for type: BathroomType) -> Int { type == .pee ? peeGoal : poopGoal }
 
-    var hasContacts: Bool {
-        ![vetPhone, emergencyVetPhone, backupPhone].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
-
     // Sitter pass: set on a sitter's iPhone while someone else's dog is staying with them.
     /// The next vet appointment, typed in or read off a vet paper. Shown on the Dogs card.
     var nextVetVisit: Date?

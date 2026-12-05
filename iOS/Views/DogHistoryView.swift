@@ -380,34 +380,3 @@ struct DogHistoryView: View {
     }
 }
 
-/// A small 7-day preview for the profile page that opens the full history.
-struct HistoryPreview: View {
-    let dog: Dog
-    @Query(sort: \Activity.start) private var activities: [Activity]
-
-    var body: some View {
-        let cal = Calendar.current
-        let days: [DayMinutes] = (0..<7).reversed().compactMap { offset in
-            guard let d = cal.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            let records = activities.filter { $0.dogIDs.contains(dog.id) }.map(\.record)
-            return DayMinutes(date: cal.startOfDay(for: d), minutes: RewardEngine.minutes(on: d, in: records))
-        }
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("History").font(.headline)
-                Text("Walks, play, pees and poops").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Chart(days) { day in
-                BarMark(x: .value("Day", day.date, unit: .day), y: .value("Minutes", day.minutes))
-                    .foregroundStyle(day.minutes >= dog.goalMinutes ? Color.lokiMint : Color.lokiMint.opacity(0.45))
-                    .cornerRadius(2)
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartYScale(domain: 0...Double(max(dog.goalMinutes, days.map(\.minutes).max() ?? 0, 1)))
-            .frame(width: 90, height: 34)
-            .accessibilityHidden(true)
-        }
-    }
-}

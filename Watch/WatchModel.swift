@@ -65,12 +65,6 @@ final class WatchModel: NSObject {
         }
     }
 
-    /// Progress for the first selected dog, for the small header.
-    var headerStats: DogStats? {
-        guard let dog = selectedDogs.first else { return nil }
-        return snapshot.stats[dog.id.uuidString]?.current()
-    }
-
     override init() {
         super.init()
         if let data = UserDefaults.standard.data(forKey: snapshotKey),

@@ -87,27 +87,6 @@ struct AIChoiceView: View {
     }
 }
 
-/// The Settings switch for the AI helpers. Off means off: no AI buttons anywhere.
-struct AISettingsSection: View {
-    @AppStorage(LocalAI.enabledKey) private var enabled = false
-
-    var body: some View {
-        Section {
-            Toggle(isOn: $enabled) {
-                Label("AI helpers", systemImage: "sparkles")
-            }
-            if enabled {
-                Text(LocalAI.statusText).font(.caption).foregroundStyle(LocalAI.isAvailable ? Color.lokiMint : Color.secondary)
-            }
-        } header: {
-            Text("AI")
-        } footer: {
-            Text("Optional. Fills a profile from a scanned vet paper or pasted notes, and explains charts in plain words. Runs only on this iPhone with Apple Intelligence. Nothing is uploaded, and nothing is saved until you check it. Turn this off and every AI button disappears.")
-        }
-        .glassRows()
-    }
-}
-
 /// Fill in a profile from a vet paper (scanned or a photo), typed or pasted notes, or tidy the
 /// health notes already there. Everything is read on this iPhone. Each suggestion gets a switch,
 /// and nothing is saved until the person taps the big Add button.

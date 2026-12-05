@@ -360,6 +360,8 @@ final class HouseholdSync {
     /// the regular checks every 30 to 90 seconds carry on.
     private var liveTask: Task<Void, Never>?
     private var liveStopping: Task<Void, Never>?
+    /// The server's taps are coming through, so the regular checks can ease right off.
+    private(set) var liveConnected = false
 
     func startLive() {
         guard liveTask == nil, let client, let membership else { return }
@@ -378,6 +380,8 @@ final class HouseholdSync {
                 await client.removeChannel(channel)
                 return
             }
+            liveConnected = true
+            defer { liveConnected = false }
             for await _ in changes {
                 // A burst of changes comes in as one check.
                 try? await Task.sleep(for: .milliseconds(400))
@@ -399,6 +403,7 @@ final class HouseholdSync {
         task.cancel()
         liveStopping = task
         liveTask = nil
+        liveConnected = false
     }
 
     // MARK: Walk in progress

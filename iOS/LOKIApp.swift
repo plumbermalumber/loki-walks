@@ -72,12 +72,13 @@ struct LOKIApp: App {
                     // Household sharing, close to live, without costing battery: while LOKI is on
                     // screen, a tiny "anything new?" check (nothing is sent, no big sync). Every 30
                     // seconds while things are happening, easing off to every 90 seconds when it's
-                    // quiet, every 5 in Low Power Mode, and never while LOKI is in the background.
+                    // quiet, every 5 minutes in Low Power Mode or while the server's live taps are
+                    // coming through (they bring changes right away), and never in the background.
                     // Changes made on this iPhone go out on their own, about 2 seconds after.
                     var wait = 30.0
                     while !Task.isCancelled {
-                        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-                        try? await Task.sleep(for: .seconds(lowPower ? max(wait, 300) : wait))
+                        let relaxed = ProcessInfo.processInfo.isLowPowerModeEnabled || HouseholdSync.shared.liveConnected
+                        try? await Task.sleep(for: .seconds(relaxed ? max(wait, 300) : wait))
                         guard UIApplication.shared.applicationState == .active, HouseholdSync.shared.isSharing else {
                             wait = 30
                             continue

@@ -13,7 +13,6 @@ extension Color {
     static let lokiButter = Color(r: 255, g: 229, b: 138)
     static let lokiGold = Color(r: 233, g: 201, b: 135)
     static let lokiCoral = Color(r: 255, g: 154, b: 154)
-    static let lokiInk = Color(r: 6, g: 20, b: 13)
 }
 
 extension ActivityKind {
@@ -50,7 +49,6 @@ extension Badge {
     }
 }
 
-/// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
 /// The look a person picked in Settings → Appearance (iPhone).
 enum AppTheme: String, CaseIterable, Identifiable {
     case loki, sunset, ocean, lavender, mono, photo
@@ -166,7 +164,8 @@ struct ToastLabel: View {
     }
 }
 
-/// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
+/// Black background with soft color glows that drift slowly on the iPhone. Holds still with Reduce
+/// Motion, Calm, Low Power Mode, and always on the watch.
 /// On iPhone it follows the chosen theme, including a blurred, darkened photo.
 struct GlowBackground: View {
     var colors: [Color] = [.lokiMint, .lokiSky, .lokiLilac]
@@ -221,8 +220,14 @@ struct GlowBackground: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .onAppear {
-            guard !reduceMotion, !calm else { return }
+            // The drift is a nicety, so it gives way to battery: never on the watch (its screens are
+            // brief and its battery small), and not on the iPhone in Low Power Mode.
+            #if os(watchOS)
+            return
+            #else
+            guard !reduceMotion, !calm, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
             withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
+            #endif
         }
     }
 }

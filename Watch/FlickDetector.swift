@@ -41,8 +41,6 @@ final class FlickDetector {
     /// The second flick has to come within this long of the first.
     private let window = 1.3
 
-    var isRunning: Bool { motion.isDeviceMotionActive }
-
     func start(jogging: Bool, onFlicks: @escaping (Int) -> Void) {
         guard motion.isDeviceMotionAvailable else { return }
         stop()

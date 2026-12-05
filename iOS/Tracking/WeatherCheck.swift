@@ -25,7 +25,7 @@ final class WeatherCheck: NSObject, CLLocationManagerDelegate {
             return "Couldn't find your location just now. Try again outside or in a moment."
         }
         do {
-            let current = try await WeatherService.shared.weather(for: place, including: .current)
+            let current = try await WeatherService.shared.weather(for: WalkWeather.coarse(place), including: .current)
             let metric = UserDefaults.standard.bool(forKey: Units.key)
             let value = current.temperature.converted(to: metric ? .celsius : .fahrenheit).value
             return "Working: \(Int(value.rounded()))° and \(current.condition.description.lowercased()). Walks will show it."

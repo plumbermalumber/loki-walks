@@ -351,13 +351,16 @@ struct TodayView: View {
     /// Touch and drag across the bars to see any day.
     private func weekCard(_ dog: Dog) -> some View {
         let cal = Calendar.current
+        // Only this week's records, sorted out once (not 28 times over every walk ever logged).
+        let weekStart = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: .now)) ?? .distantPast
+        let recent = dogRecords.filter { $0.end >= weekStart }
         let days: [DayMinutes] = (0..<7).reversed().compactMap { offset in
             guard let d = cal.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            return DayMinutes(date: cal.startOfDay(for: d), minutes: RewardEngine.minutes(on: d, in: dogRecords))
+            return DayMinutes(date: cal.startOfDay(for: d), minutes: RewardEngine.minutes(on: d, in: recent))
         }
         let slices: [DaySlice] = days.flatMap { day in
             [ActivityKind.walk, .jog, .play].map { kind in
-                let minutes = dogRecords
+                let minutes = recent
                     .filter { $0.kind == kind && cal.isDate($0.start, inSameDayAs: day.date) }
                     .reduce(0.0) { $0 + $1.activeSeconds } / 60
                 return DaySlice(date: day.date, kind: kind, minutes: minutes)
@@ -509,8 +512,9 @@ struct TodayView: View {
 
     /// The streak and the newest badges. Tap for every badge.
     private func rewardsCard(_ dog: Dog) -> some View {
-        let earned = DataController.shared.allEarned(for: dog, records: dogRecords)
-        let streak = RewardEngine.currentStreak(in: dogRecords, goal: dog.goalMinutes)
+        let records = dogRecords
+        let earned = DataController.shared.allEarned(for: dog, records: records)
+        let streak = RewardEngine.currentStreak(in: records, goal: dog.goalMinutes)
         let recent = earned.sorted { $0.value > $1.value }.prefix(3).map(\.key)
         return Button { showingRewards = true } label: {
             HStack(spacing: 14) {

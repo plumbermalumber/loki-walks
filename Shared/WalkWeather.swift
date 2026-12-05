@@ -82,9 +82,16 @@ final class WalkWeather {
     /// True once this walk has a temperature to show.
     var hasReading: Bool { temperature != nil }
 
+    /// The spot rounded to about half a mile, which is all the weather needs. This is what goes to
+    /// Apple Weather (and from the watch to the iPhone), never the exact place.
+    nonisolated static func coarse(_ location: CLLocation) -> CLLocation {
+        func round(_ degrees: Double) -> Double { (degrees * 100).rounded() / 100 }
+        return CLLocation(latitude: round(location.coordinate.latitude), longitude: round(location.coordinate.longitude))
+    }
+
     /// The weather right here, once, without heads ups. Used by the iPhone to answer the watch.
     static func lookUp(_ location: CLLocation) async -> (celsius: Double, symbol: String, condition: String)? {
-        guard let current = try? await WeatherService.shared.weather(for: location, including: .current) else { return nil }
+        guard let current = try? await WeatherService.shared.weather(for: coarse(location), including: .current) else { return nil }
         return (current.temperature.converted(to: .celsius).value, current.symbolName, current.condition.description)
     }
 
@@ -102,7 +109,7 @@ final class WalkWeather {
         defer { checking = false }
         lastCheck = .now
         do {
-            let (current, hourly) = try await WeatherService.shared.weather(for: location, including: .current, .hourly)
+            let (current, hourly) = try await WeatherService.shared.weather(for: Self.coarse(location), including: .current, .hourly)
             temperature = current.temperature
             symbol = current.symbolName
             conditionName = current.condition.description

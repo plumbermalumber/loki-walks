@@ -46,28 +46,6 @@ enum Breeder {
     }
 }
 
-/// A smaller card for a puppy, tucked under its parent on the Dogs tab.
-struct PuppyRow: View {
-    let dog: Dog
-
-    var body: some View {
-        HStack(spacing: 12) {
-            DogAvatar(dog: dog, size: 48)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(dog.name).font(.headline)
-                Text([dog.sex, Breeder.ageText(dog.birthday), dog.color].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .padding(12)
-        .glassCard(radius: 22)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// The fold-out row under a parent: "6 puppies", tap to show or hide them.
 struct LitterToggle: View {
     let count: Int

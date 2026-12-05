@@ -15,7 +15,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>LOKI can save dog walks to Apple Health so they count toward your own activity. You can turn this off in LOKI.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>LOKI uses your location only during a walk or jog to measure distance. It never leaves your watch and iPhone.</string>
+	<string>LOKI uses your location only during a walk or jog, to measure distance and show the weather. Only a rough area (about half a mile) is sent to Apple Weather. Your route stays on your devices.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>LOKI can watch for a quick wrist flick during a walk to log a pee or poop, if you turn it on. Motion data stays on your watch.</string>
 	<key>WKApplication</key>

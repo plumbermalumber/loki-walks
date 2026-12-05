@@ -213,6 +213,8 @@ struct WayHomePage: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
+        .onAppear { model.workout.startCompass() }
+        .onDisappear { model.workout.stopCompass() }
     }
 }
 

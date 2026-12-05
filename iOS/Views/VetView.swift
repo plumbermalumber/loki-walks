@@ -431,11 +431,6 @@ enum ShareAudience: String, CaseIterable, Identifiable {
     case vet, sitter
     var id: String { rawValue }
     var title: String { self == .vet ? "Vet" : "Sitter" }
-    var blurb: String {
-        self == .vet
-            ? "Everything they'll ask. Minus the sock incident."
-            : "For a sitter, walker, family or friend: routine, food, meds, quirks and who to call."
-    }
 }
 
 /// Page 1: who this dog is. Compact: empty fields are left out instead of saying "Not provided",
