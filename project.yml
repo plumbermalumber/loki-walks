@@ -23,7 +23,8 @@ settings:
 packages:
   Supabase:
     url: https://github.com/supabase/supabase-swift
-    from: 2.20.0
+    # Locked to one tested version. To update, change this line on purpose.
+    exactVersion: 2.55.8
 
 targets:
   LOKI:
