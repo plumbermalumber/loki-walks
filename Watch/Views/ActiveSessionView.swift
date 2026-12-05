@@ -22,7 +22,7 @@ struct ActiveSessionView: View {
                 // Tap who's walking to uncheck a dog who stayed home, or turn the wrist flick on or off.
                 Button { showingDogs = true } label: {
                     HStack(spacing: 3) {
-                        Text("\(kind.title) · \(model.dogLabel)")
+                        Text("\(kind.title) · \(model.shortDogLabel)")
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                         if model.snapshot.dogs.count > 1 {

@@ -86,10 +86,6 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     NavigationLink { AccessibilitySettingsView() } label: { linkRow("Accessibility", "accessibility") }
                         .buttonStyle(.plain)
-                    NavigationLink { SupportView() } label: { linkRow("Help, feedback and privacy", "questionmark.bubble.fill") }
-                        .buttonStyle(.plain)
-                    NavigationLink { AboutView() } label: { linkRow("About LOKI", "pawprint.circle.fill") }
-                        .buttonStyle(.plain)
                 }
 
                 // Two optional extras in one place.
@@ -144,12 +140,28 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
-                // Privacy in a few honest lines. The full story is in About LOKI.
-                card("Your data", "lock.shield.fill", tint: .lokiMint) {
+                // Settings holds the switches. Everything to read (help, privacy, AI, about) lives in Help.
+                card("iCloud backup", "icloud.fill", tint: .lokiMint) {
                     point(cloud.text, cloud == .on ? "checkmark.icloud.fill" : "exclamationmark.icloud.fill")
                         .foregroundStyle(cloud == .on || cloud == .checking ? Color.primary : Color.lokiCoral)
-                    point("Kept on your devices and your own iCloud. Household sharing is encrypted on your iPhone before it leaves, so nobody else can read it. No ads, no tracking, no analytics, nothing sold.", "hand.raised.fill")
                 }
+
+                NavigationLink { SupportView() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "questionmark.bubble.fill").font(.title3).foregroundStyle(Color.lokiSky)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Help, privacy and about").font(.headline)
+                            Text("Siri, feedback, your data, how AI works, and how LOKI was made")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .glassCard()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                     .font(.caption).foregroundStyle(.secondary)
@@ -355,9 +367,7 @@ struct AboutView: View {
                 Text("We count our own steps, track our sleep and keep our records ready for the doctor. LOKI does the same for the dog who's been walking beside you the whole time. It's a gentle motivator and an honest tracker: walks, play, bathroom breaks, weight, vaccines, all in one place, ready to share with the vet or the sitter.")
                     .font(.body)
                 aboutCard("Honest by design", "lock.shield.fill", [
-                    "Your data stays on your devices and in your own private iCloud. Household sharing is encrypted on your phone first, so LOKI can't read it.",
-                    "No accounts, no ads, no tracking, nothing sold. Ever.",
-                    "AI is optional and off unless you say yes. When it's on, it runs only on your iPhone with Apple Intelligence, it's labeled everywhere it appears, and nothing it suggests is saved until you check it."
+                    "Your data stays yours: no accounts, no ads, no tracking, nothing sold. AI inside LOKI is optional and runs on your iPhone. The details are in Help, under Privacy and AI."
                 ])
                 aboutCard("Grounded in evidence", "books.vertical.fill", [
                     "Goals are general starting points, not a prescription. There's no single proven amount of exercise for every dog.",
@@ -369,15 +379,8 @@ struct AboutView: View {
                     "Made to be simple, a little silly, and kind."
                 ])
                 // Plain about how the app itself was built. Separate from the optional AI helpers inside LOKI.
-                aboutCard("How LOKI was made", "hammer.fill", [
-                    "All of LOKI's code was written by AI: Anthropic's Claude, an AI model, working from a person's directions.",
-                    "A person did the rest. They came up with LOKI and named it, decided every feature, screen and word, and said no to plenty of ideas.",
-                    "They tested every version on a real iPhone and Apple Watch, reported what was broken or felt wrong, and sent it back until it was right.",
-                    "They set the rules the AI had to follow: your data stays yours, AI inside the app is optional and runs on your iPhone, and nothing is sold. They reviewed and approved every security change.",
-                    "They run the accounts behind LOKI (Apple Developer, the sharing server) and answer your feedback.",
-                    "The person isn't a programmer, so problems are found by testing, not by reading the code. If something seems off, please report it in Help."
-                ])
-                .id("made")
+                madeTogether
+                    .id("made")
                 Text("LOKI \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -392,6 +395,49 @@ struct AboutView: View {
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
         .navigationTitle(focusMade ? "How LOKI was made" : "About")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Who did what, told as the conversation it was. Honest about the AI, without the fine print feel.
+    private var madeTogether: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Made by a person and an AI", systemImage: "person.2.wave.2.fill")
+                .font(.headline).foregroundStyle(Color.lokiMint)
+            Text("Like a good walk: one of you knows where you're headed, the other sniffs out everything along the way, and you both get somewhere better than either would alone.")
+                .font(.subheadline.italic())
+            HStack(alignment: .top, spacing: 10) {
+                madeColumn("The person", "person.fill", .lokiGold, [
+                    "Had the idea, and the dog",
+                    "Decided every feature, screen and word",
+                    "Tested every build on a real iPhone and watch",
+                    "Said \"not quite\" until it was right",
+                    "Set the privacy rules, approved every security change"
+                ])
+                madeColumn("The AI", "sparkles", .lokiLilac, [
+                    "Wrote every line of the code",
+                    "Suggested ideas, wording and fixes",
+                    "Looked up how things should work",
+                    "Flagged security risks to decide on",
+                    "Rebuilt it, again and again"
+                ])
+            }
+            Text("Together: a long back and forth, over 50 test builds so far. The AI is Claude, made by Anthropic. The person isn't a programmer, so problems are found by testing, not by reading code. Spot one? Tell us in Help.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private func madeColumn(_ title: String, _ symbol: String, _ tint: Color, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.heavy)).foregroundStyle(tint)
+            ForEach(lines, id: \.self) { line in
+                Text(line).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func aboutCard(_ title: String, _ symbol: String, _ lines: [String]) -> some View {

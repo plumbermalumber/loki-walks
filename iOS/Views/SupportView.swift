@@ -55,16 +55,18 @@ struct SupportView: View {
                 NavigationLink { PromiseView(focusAI: true) } label: {
                     Label("How AI works in LOKI", systemImage: "sparkles")
                 }
+                Link(destination: Legal.privacyURL) { Label("Full privacy policy", systemImage: "doc.text") }
+                NavigationLink { TermsView() } label: { Label("Terms of use", systemImage: "checkmark.shield") }
             } header: {
-                Text("Your data")
-            } footer: {
-                Text("Short version: it's yours, it stays on your devices, and we never see it, collect it or sell it.")
+                Text("Privacy and AI, in full")
             }
             .glassRows()
 
             Section {
                 NavigationLink { AboutView() } label: { Label("About LOKI", systemImage: "pawprint.circle.fill") }
-                NavigationLink { AboutView(focusMade: true) } label: { Label("How LOKI was made", systemImage: "hammer.fill") }
+                NavigationLink { AboutView(focusMade: true) } label: { Label("Made by a person and an AI", systemImage: "person.2.wave.2.fill") }
+            } header: {
+                Text("About")
             }
             .glassRows()
 

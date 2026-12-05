@@ -14,22 +14,36 @@ struct DogsView: View {
     @AppStorage(DogOrder.key) private var orderRaw = ""
     @AppStorage(Selection.key) private var selectedID = ""
     @AppStorage(Breeder.key) private var breeder = false
-    /// Parents whose puppies are showing.
-    @State private var openLitters: Set<UUID> = []
+    /// Families whose puppies are showing.
+    @State private var openLitters: Set<String> = []
 
     private var ordered: [Dog] { DogOrder.sorted(dogs, raw: orderRaw) }
-
-    /// With breeder mode on, puppies are tucked under a parent instead of listed on their own.
-    private var topLevel: [Dog] {
-        guard breeder else { return ordered }
-        return ordered.filter { Breeder.home(of: $0, in: ordered) == nil }
-    }
-
-    private func litter(_ dog: Dog) -> [Dog] {
-        guard breeder else { return [] }
-        return ordered.filter { Breeder.home(of: $0, in: ordered)?.id == dog.id }
-    }
     private var mainDog: Dog? { currentDog(dogs, selectedID: selectedID) }
+
+    /// What the Dogs tab lists, in order: a dog on its own, or (breeder mode) a family.
+    private var entries: [DogEntry] {
+        guard breeder else { return ordered.map { DogEntry.dog($0) } }
+        let families = DogFamily.all(in: ordered)
+        var placed: Set<String> = []
+        var inFamily: Set<UUID> = []
+        for family in families {
+            for parent in family.parents { inFamily.insert(parent.id) }
+            for pup in family.pups { inFamily.insert(pup.id) }
+        }
+        var list: [DogEntry] = []
+        for dog in ordered {
+            // A family shows where its first member would have been.
+            if let family = families.first(where: { $0.contains(dog.id) }) {
+                if !placed.contains(family.id) {
+                    placed.insert(family.id)
+                    list.append(.family(family))
+                }
+            } else if !inFamily.contains(dog.id) {
+                list.append(.dog(dog))
+            }
+        }
+        return list
+    }
 
     var body: some View {
         NavigationStack {
@@ -46,28 +60,13 @@ struct DogsView: View {
                                 }
                             }
                         }
-                        ForEach(topLevel) { dog in
-                            NavigationLink { DogEditView(dog: dog) } label: { row(dog) }
-                                .buttonStyle(.plain)
-                            let pups = litter(dog)
-                            if !pups.isEmpty {
-                                let open = openLitters.contains(dog.id)
-                                VStack(spacing: 8) {
-                                    LitterToggle(count: pups.count, open: open) {
-                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                            if open { openLitters.remove(dog.id) } else { openLitters.insert(dog.id) }
-                                        }
-                                    }
-                                    if open {
-                                        ForEach(pups) { pup in
-                                            NavigationLink { DogEditView(dog: pup) } label: { PuppyRow(dog: pup) }
-                                                .buttonStyle(.plain)
-                                                .transition(.move(edge: .top).combined(with: .opacity))
-                                        }
-                                    }
-                                }
-                                .padding(.leading, 28)
-                                .padding(.top, -4)
+                        ForEach(entries) { entry in
+                            switch entry {
+                            case .dog(let dog):
+                                NavigationLink { DogEditView(dog: dog) } label: { row(dog) }
+                                    .buttonStyle(.plain)
+                            case .family(let family):
+                                familyView(family)
                             }
                         }
                     }
@@ -85,6 +84,131 @@ struct DogsView: View {
                 NavigationStack { ReorderDogsView() }.presentationDetents([.medium, .large])
             }
         }
+    }
+
+    // MARK: Breeder families
+
+    /// Mom on the left, dad on the right, joined by a heart. Their puppies fold out underneath,
+    /// two to a row, in the same half-size cards.
+    private func familyView(_ family: DogFamily) -> some View {
+        VStack(spacing: 10) {
+            parentsRow(family)
+            if !family.pups.isEmpty {
+                pupsSection(family)
+            }
+        }
+        .padding(10)
+        .background(Color.lokiGold.opacity(0.06), in: RoundedRectangle(cornerRadius: 36, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 36, style: .continuous).strokeBorder(Color.lokiGold.opacity(0.18)))
+    }
+
+    private func parentsRow(_ family: DogFamily) -> some View {
+            HStack(spacing: 10) {
+                ForEach(family.parents) { parent in
+                    NavigationLink { DogEditView(dog: parent) } label: {
+                        halfCard(parent, role: DogFamily.role(of: parent))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if family.parents.count == 1 {
+                    missingParent
+                }
+            }
+            .overlay {
+                // The two halves, joined.
+                Image(systemName: "heart.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.lokiGold)
+                    .frame(width: 26, height: 26)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.lokiGold.opacity(0.5)))
+                    .accessibilityHidden(true)
+            }
+            // Both halves the same height.
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func pupsSection(_ family: DogFamily) -> some View {
+        let open = openLitters.contains(family.id)
+        LitterToggle(count: family.pups.count, open: open) {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                if open { openLitters.remove(family.id) } else { openLitters.insert(family.id) }
+            }
+        }
+        if open {
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(Self.pairs(family.pups)) { pair in
+                    GridRow {
+                        pupLink(pair.first)
+                        if let second = pair.second {
+                            pupLink(second)
+                        } else {
+                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        }
+                    }
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    private func pupLink(_ pup: Dog) -> some View {
+        NavigationLink { DogEditView(dog: pup) } label: {
+            halfCard(pup, role: DogFamily.pupRole(of: pup))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Puppies two to a row.
+    private static func pairs(_ pups: [Dog]) -> [PupPair] {
+        stride(from: 0, to: pups.count, by: 2).map { i in
+            PupPair(first: pups[i], second: i + 1 < pups.count ? pups[i + 1] : nil)
+        }
+    }
+
+    /// The regular dog card, cut in half: photo on the left, name and the one thing to know on the right.
+    private func halfCard(_ dog: Dog, role: String) -> some View {
+        let note = halfNote(dog)
+        return HStack(spacing: 10) {
+            DogPortrait(dog: dog, width: 52)
+                .shadow(color: Color.lokiGold.opacity(0.3), radius: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(dog.name).font(.headline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(role).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                if let note {
+                    Label(note.text, systemImage: note.symbol)
+                        .font(.caption2.weight(note.urgent ? .bold : .medium))
+                        .foregroundStyle(note.urgent ? Color.lokiCoral : Color.primary.opacity(0.8))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .glassCard(radius: 24)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The one line a half card has room for: anything overdue, else the next vet visit or shot.
+    private func halfNote(_ dog: Dog) -> CardNote? {
+        let lines = cardLines(dog)
+        if let urgent = lines.first(where: { $0.urgent }) { return urgent }
+        return lines.first { $0.symbol == "stethoscope" || $0.symbol == "syringe" }
+    }
+
+    /// A family with only one parent in LOKI.
+    private var missingParent: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "plus.circle").font(.title3).foregroundStyle(.secondary)
+            Text("Other parent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Add them as a dog, then pick them in a puppy's Family card.")
+                .font(.caption2).foregroundStyle(.tertiary).multilineTextAlignment(.center)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 89)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
     }
 
     /// Tap the photo and these spring out to its left: add a dog, Settings, then rearrange.
@@ -313,6 +437,10 @@ struct DogEditView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     photoHeader
+
+                    if let dog {
+                        comingUp(dog, proxy: proxy)
+                    }
 
                     if let dog, dog.isVisiting {
                         VisitingBanner(dog: dog)
@@ -672,6 +800,80 @@ struct DogEditView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard(radius: 24)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .id("fold-" + id)
+    }
+
+    // MARK: Coming up
+
+    private struct Upcoming: Identifiable {
+        let text: String
+        let symbol: String
+        let urgent: Bool
+        /// The card it opens.
+        let section: String
+        var id: String { text }
+    }
+
+    /// Shots and vet visits, right under the photo, so they're never buried in the cards below.
+    private func upcoming(_ dog: Dog) -> [Upcoming] {
+        var list: [Upcoming] = []
+        let shots = allVaccines.filter { $0.dogID == dog.id }
+        for shot in shots.filter(\.isOverdue).prefix(2) {
+            let since = shot.due.map { " since \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? ""
+            list.append(Upcoming(text: "\(shot.name) overdue\(since)", symbol: "syringe.fill", urgent: true, section: "vaccines"))
+        }
+        if hasNextVisit, nextVisit > .now {
+            list.append(Upcoming(text: "Vet visit \(nextVisit.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))",
+                                 symbol: "stethoscope", urgent: false, section: "contacts"))
+        }
+        let ahead = shots.compactMap { shot -> (String, Date)? in
+            guard let due = shot.due, due > .now else { return nil }
+            return (shot.name, due)
+        }
+        if let next = ahead.min(by: { $0.1 < $1.1 }) {
+            list.append(Upcoming(text: "\(next.0) due \(next.1.formatted(.dateTime.month(.abbreviated).day()))",
+                                 symbol: "syringe", urgent: false, section: "vaccines"))
+        }
+        return list
+    }
+
+    private func comingUp(_ dog: Dog, proxy: ScrollViewProxy) -> some View {
+        let items = upcoming(dog)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("COMING UP").font(.caption2.weight(.heavy)).tracking(1.2).foregroundStyle(.secondary)
+            if items.isEmpty {
+                Button { show("vaccines", proxy) } label: {
+                    Label("No shots or vet visits coming up. Add one", systemImage: "plus.circle")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            ForEach(items) { item in
+                Button { show(item.section, proxy) } label: {
+                    HStack {
+                        Label(item.text, systemImage: item.symbol)
+                            .font(.subheadline.weight(item.urgent ? .bold : .semibold))
+                            .foregroundStyle(item.urgent ? Color.lokiCoral : Color.primary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 22)
+    }
+
+    /// Opens a card and scrolls to it.
+    private func show(_ section: String, _ proxy: ScrollViewProxy) {
+        if !isOpen(section) { withAnimation { toggle(section) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation(.snappy) { proxy.scrollTo("fold-" + section, anchor: .top) }
+        }
     }
 
     /// The title row of a folding card.
@@ -1505,6 +1707,81 @@ struct WeightHistoryView: View {
 }
 
 /// A one-line heads-up on a dog's card.
+/// Two puppies side by side in a family.
+struct PupPair: Identifiable {
+    let first: Dog
+    let second: Dog?
+    var id: UUID { first.id }
+}
+
+/// A row on the Dogs tab: one dog, or a breeder family.
+enum DogEntry: Identifiable {
+    case dog(Dog)
+    case family(DogFamily)
+
+    var id: String {
+        switch self {
+        case .dog(let dog): return dog.id.uuidString
+        case .family(let family): return family.id
+        }
+    }
+}
+
+/// Breeder mode: the parents in LOKI (mom first) and the puppies they share.
+struct DogFamily: Identifiable {
+    let parents: [Dog]
+    let pups: [Dog]
+    let id: String
+
+    func contains(_ dogID: UUID) -> Bool {
+        parents.contains { $0.id == dogID } || pups.contains { $0.id == dogID }
+    }
+
+    /// Groups every puppy by its parents that are in LOKI. Each pair of parents is one family.
+    static func all(in ordered: [Dog]) -> [DogFamily] {
+        let byID = Dictionary(ordered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var groups: [String: (parents: [Dog], pups: [Dog])] = [:]
+        var order: [String] = []
+        for dog in ordered {
+            let parents: [Dog] = dog.parentIDs.compactMap { byID[$0] }.filter { $0.id != dog.id }
+            guard !parents.isEmpty else { continue }
+            // Mom on the left, dad on the right.
+            let sorted = parents.sorted { a, b in rank(a) < rank(b) }
+            let key = sorted.map(\.id.uuidString).joined(separator: "+")
+            if groups[key] == nil {
+                groups[key] = (Array(sorted.prefix(2)), [])
+                order.append(key)
+            }
+            groups[key]?.pups.append(dog)
+        }
+        return order.compactMap { key in
+            guard let group = groups[key] else { return nil }
+            return DogFamily(parents: group.parents, pups: group.pups, id: "family." + key)
+        }
+    }
+
+    private static func rank(_ dog: Dog) -> Int {
+        switch dog.sex {
+        case "Female": return 0
+        case "Male": return 2
+        default: return 1
+        }
+    }
+
+    static func role(of dog: Dog) -> String {
+        switch dog.sex {
+        case "Female": return "Mom"
+        case "Male": return "Dad"
+        default: return "Parent"
+        }
+    }
+
+    static func pupRole(of dog: Dog) -> String {
+        let sex = dog.sex == "Female" ? "Girl" : (dog.sex == "Male" ? "Boy" : "")
+        return [sex, Breeder.ageText(dog.birthday) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
 struct CardNote {
     let text: String
     let symbol: String

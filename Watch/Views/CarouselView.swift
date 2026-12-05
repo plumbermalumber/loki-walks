@@ -36,7 +36,7 @@ struct CarouselView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showingDogs = true } label: {
-                        Text(model.dogLabel).font(.footnote.weight(.bold)).lineLimit(1)
+                        Text(model.shortDogLabel).font(.footnote.weight(.bold)).lineLimit(1)
                     }
                     .accessibilityLabel("Dogs: \(model.dogLabel). Change")
                 }
@@ -152,7 +152,7 @@ struct MoodRingView: View {
                         .font(.system(size: size * 0.09, weight: .heavy, design: .rounded))
                         .foregroundStyle(picked?.color ?? .secondary)
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(model.dogLabel)
+                    Text(model.shortDogLabel)
                         .font(.system(size: size * 0.065, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.6)

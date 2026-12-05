@@ -20,6 +20,14 @@ struct VetView: View {
     @State private var showingHelp = false
     @State private var showingProfile = false
     @State private var showingHousehold = false
+    /// With more than one dog: which ones go in the PDF. Empty means just the dog picked up top.
+    @State private var chosenIDs: Set<UUID> = []
+
+    /// The dogs in the PDF, in the usual order.
+    private var chosen: [Dog] {
+        guard dogs.count > 1, !chosenIDs.isEmpty else { return dog.map { [$0] } ?? [] }
+        return dogs.filter { chosenIDs.contains($0.id) }
+    }
 
     /// Tap the photo and these spring out to its left: Settings, then Help.
     private var fanItems: [FanItem] {
@@ -59,6 +67,7 @@ struct VetView: View {
                             Text("No LOKI? Send a care sheet instead")
                                 .font(.headline).padding(.top, 6)
                         }
+                        if dogs.count > 1 { dogPicker }
                         GlassSegmented(options: [7, 30, 90, 365], selection: $days,
                                        title: { $0 == 365 ? "1 year" : "\($0) days" }, tint: .lokiSky)
                             .accessibilityLabel("Range")
@@ -87,7 +96,7 @@ struct VetView: View {
                         .padding(16)
                         .glassCard()
 
-                        if let dog {
+                        if let dog = chosen.first {
                             if includeHealth {
                                 healthPage(dog, screen: true)
                                     .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -102,6 +111,10 @@ struct VetView: View {
                                     Label("Send or save PDF", systemImage: "square.and.arrow.up")
                                 }
                                 .buttonStyle(TintedButtonStyle())
+                            }
+                            if chosen.count > 1 {
+                                Text("Showing \(dog.name). The PDF has all \(chosen.count) dogs, one after another.")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                             Text("The PDF is made on this iPhone. You choose where it goes: Mail, Messages, AirDrop or Files.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -142,8 +155,58 @@ struct VetView: View {
         }
     }
 
+    /// "Which dogs?": one, all, or any mix. Shown when there's more than one dog.
+    private var dogPicker: some View {
+        let inPDF = Set(chosen.map(\.id))
+        let all = inPDF.count == dogs.count
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Which dogs").font(.headline)
+                Spacer()
+                Button(all ? "Just \(dog?.name ?? "one")" : "All \(dogs.count)") {
+                    withAnimation(.snappy) {
+                        chosenIDs = all ? [] : Set(dogs.map(\.id))
+                    }
+                }
+                .font(.subheadline.weight(.bold))
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.lokiSky)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                ForEach(dogs) { item in
+                    dogChip(item, on: inPDF.contains(item.id), current: inPDF)
+                }
+            }
+        }
+        .padding(16)
+        .glassCard()
+    }
+
+    private func dogChip(_ item: Dog, on: Bool, current: Set<UUID>) -> some View {
+        Button {
+            var next = current
+            if on { next.remove(item.id) } else { next.insert(item.id) }
+            // At least one dog always stays in.
+            guard !next.isEmpty else { return }
+            withAnimation(.snappy) { chosenIDs = next }
+        } label: {
+            HStack(spacing: 6) {
+                DogAvatar(dog: item, size: 24)
+                Text(item.name).font(.subheadline.weight(on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(on ? Color.lokiSky.opacity(0.25) : Color.white.opacity(0.06), in: Capsule())
+            .overlay(Capsule().strokeBorder(on ? Color.lokiSky.opacity(0.7) : Color.white.opacity(0.12)))
+            .opacity(on ? 1 : 0.7)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     private var settingsKey: String {
-        "\(dog?.id.uuidString ?? "")-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(audience.rawValue)-\(metric)-\(activities.count)"
+        "\(chosen.map(\.id.uuidString).joined())-\(days)-\(includeProfile)-\(includeActivity)-\(includeBathroom)-\(includeWeight)-\(includeHealth)-\(audience.rawValue)-\(metric)-\(activities.count)"
     }
 
     private func report(_ dog: Dog, screen: Bool = false) -> VetReport {
@@ -207,9 +270,12 @@ struct VetView: View {
     /// Builds a PDF: page 1 is the health profile (if included), then the activity report.
     @MainActor
     private func makePDF() {
-        guard let dog else { pdfURL = nil; return }
+        let picked = chosen
+        guard let first = picked.first else { pdfURL = nil; return }
+        let who = picked.count == 1 ? first.name
+            : (picked.count <= 3 ? picked.map(\.name).joined(separator: ", ") : "\(picked.count) dogs")
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(dog.name) \(audience == .vet ? "vet report" : "care sheet").pdf")
+            .appendingPathComponent("\(who) \(audience == .vet ? "vet report" : "care sheet").pdf")
         var firstBox = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let pdf = CGContext(url as CFURL, mediaBox: &firstBox, nil) else { pdfURL = nil; return }
 
@@ -226,8 +292,11 @@ struct VetView: View {
             }
         }
 
-        if includeHealth { addPage(healthPage(dog)) }
-        addPage(report(dog))
+        // One dog after another: health profile, then the report.
+        for dog in picked {
+            if includeHealth { addPage(healthPage(dog)) }
+            addPage(report(dog))
+        }
         pdf.closePDF()
         // Health details: locked whenever the iPhone is locked.
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)

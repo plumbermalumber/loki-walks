@@ -51,6 +51,17 @@ final class WatchModel: NSObject {
         return names.isEmpty ? "No dog yet" : DogNames.label(names)
     }
 
+    /// For the watch's small screen: one name, two short names, or "3 dogs".
+    var shortDogLabel: String {
+        let names = selectedDogs.map(\.name)
+        switch names.count {
+        case 0: return "No dog yet"
+        case 1: return names[0]
+        case 2 where names[0].count + names[1].count <= 10: return "\(names[0]) & \(names[1])"
+        default: return "\(names.count) dogs"
+        }
+    }
+
     /// Progress for the first selected dog, for the small header.
     var headerStats: DogStats? {
         guard let dog = selectedDogs.first else { return nil }
