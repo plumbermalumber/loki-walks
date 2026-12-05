@@ -5,6 +5,7 @@ import CoreImage.CIFilterBuiltins
 struct HouseholdView: View {
     @State private var sync = HouseholdSync.shared
     @AppStorage("walkerName") private var name = ""
+    @AppStorage(HouseholdSync.walkNoticeKey) private var walkNotices = true
     @State private var working = false
     @State private var confirmLeave = false
     @State private var pastedLink = ""
@@ -270,10 +271,11 @@ struct HouseholdView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Toggle("Tell me when someone heads out", isOn: $walkNotices)
                 Button("Sync now") { Task { await sync.syncNow() } }
                 Button("Stop sharing", role: .destructive) { confirmLeave = true }
             } footer: {
-                Text("Stop sharing takes this iPhone out of the household. Your dogs and history stay here; you just stop getting their updates, and they stop getting yours.")
+                Text("Changes show up within seconds while LOKI is open. Heads out notices say when someone starts a walk, jog or play.\n\nStop sharing takes this iPhone out of the household. Your dogs and history stay here; you just stop getting their updates, and they stop getting yours.")
             }
             .glassRows()
         }

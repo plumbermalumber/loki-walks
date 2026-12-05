@@ -68,12 +68,15 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         }
         session = mirrored
         mirrored.delegate = self
+        toldHousehold = false
         latest = MirrorUpdate(kind: WorkoutKind.kind(for: mirrored.workoutConfiguration.activityType),
                               start: start, dogName: "", distanceMeters: 0,
                               metric: UserDefaults.standard.bool(forKey: Units.key), paused: false)
         // Give the watch a moment to send the dog's name, then show it either way.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self, self.session != nil, self.liveActivity == nil else { return }
+            guard let self, self.session != nil else { return }
+            self.tellHousehold()
+            guard self.liveActivity == nil else { return }
             self.show()
         }
     }
@@ -115,7 +118,22 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         if type == .pee { pees += 1 } else { poops += 1 }
     }
 
+    /// Lets the rest of the household know a walk started on the watch. Once per walk.
+    private var toldHousehold = false
+
+    private func tellHousehold() {
+        guard !toldHousehold, let latest else { return }
+        toldHousehold = true
+        let kind = latest.kind
+        let dogs = latest.dogName
+        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogs: dogs) }
+    }
+
     private func finish() {
+        if toldHousehold {
+            toldHousehold = false
+            Task { @MainActor in HouseholdSync.shared.walkEnded() }
+        }
         pees = 0
         poops = 0
         session = nil

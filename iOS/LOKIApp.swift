@@ -94,7 +94,9 @@ struct LOKIApp: App {
         }
         .modelContainer(DataController.shared.container)
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { HouseholdSync.shared.stopLive() }
             guard phase == .active else { return }
+            HouseholdSync.shared.startLive()
             WidgetWriter.drainQueue()
             WidgetWriter.refresh()
             PhoneSync.shared.pushSnapshot()

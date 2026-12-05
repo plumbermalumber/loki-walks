@@ -63,6 +63,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in WalkWeather.shared.reset() }
         startLiveActivity(kind, dogNames: dogNames)
         self.dogNames = dogNames
+        Task { @MainActor in HouseholdSync.shared.walkStarted(kind, dogs: dogNames) }
         scheduleChimes()
     }
 
@@ -186,6 +187,7 @@ final class PhoneTracker: NSObject, CLLocationManagerDelegate {
     func cancel() { reset() }
 
     private func reset() {
+        if kind != nil { Task { @MainActor in HouseholdSync.shared.walkEnded() } }
         endLiveActivity()
         cancelChimes()
         dogNames = ""

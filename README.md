@@ -32,6 +32,8 @@ Apple Watch + iPhone app that tracks a dog's walks, jogs, play and bathroom brea
 
 **Sitter passes:** lend one dog to a sitter who has LOKI until a set time (Share tab, Sitter). They see only that dog; what they log comes back to the owner; the dog leaves their phone when the pass ends. Needs `supabase/update-2-sitter-and-remove.sql` run once in Supabase (SQL Editor), which also lets the person who started a household remove someone.
 
+**Server updates:** run each file in `supabase/` once, in order, in Supabase (SQL Editor). `update-3-hardening.sql` tightens server rules. `update-4-live.sql` turns on live household updates (changes show in seconds while LOKI is open, plus "heads out" notices); without it, phones still check every 30 to 90 seconds.
+
 ## Siri
 
 Works on the watch and the iPhone, no setup needed:

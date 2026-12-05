@@ -3,6 +3,7 @@ import CryptoKit
 import Observation
 import SwiftData
 import Supabase
+import UserNotifications
 
 /// Household sharing: two or more people see and add to the same dogs' data.
 ///
@@ -163,6 +164,8 @@ final class HouseholdSync {
     }
 
     private func forget() {
+        stopLive()
+        liveWalkID = nil
         membership = nil
         members = []
         startedBy = nil
@@ -283,6 +286,12 @@ final class HouseholdSync {
                 .execute().value
             for row in rows {
                 let id = row.id.uuidString
+                if row.kind == Self.liveKind {
+                    // A walk in progress on another phone: a heads up, never saved as data.
+                    if let json = try? Self.open(row.payload, key) { announce(json, id: row.id) }
+                    if let stamp = row.updated_at { since = stamp }
+                    continue
+                }
                 if row.deleted {
                     DataController.shared.deleteRemote(id: row.id)
                     fingerprints[id] = "deleted"
@@ -342,6 +351,139 @@ final class HouseholdSync {
         return out
     }
 
+    // MARK: Live updates
+
+    /// While LOKI is open, the server taps this iPhone on the shoulder the moment another phone
+    /// in the household saves something, and the usual small "anything new?" check runs right
+    /// away. The tap carries no data (and the data is encrypted anyway). Nothing runs while
+    /// LOKI is in the background. If Realtime isn't switched on in Supabase, nothing breaks:
+    /// the regular checks every 30 to 90 seconds carry on.
+    private var liveTask: Task<Void, Never>?
+    private var liveStopping: Task<Void, Never>?
+
+    func startLive() {
+        guard liveTask == nil, let client, let membership else { return }
+        let household = membership.householdID.uuidString.lowercased()
+        let filter: String = "household_id=eq.\(household)"
+        let previous = liveStopping
+        liveTask = Task {
+            // The last connection closes fully before a new one opens.
+            await previous?.value
+            do { try await signIn() } catch { return }
+            guard !Task.isCancelled else { return }
+            let channel = client.channel("household-\(household)")
+            let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "records", filter: filter)
+            await channel.subscribe()
+            for await _ in changes {
+                // A burst of changes comes in as one check.
+                try? await Task.sleep(for: .milliseconds(400))
+                var waited = 0
+                while isSyncing, waited < 30, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    waited += 1
+                }
+                if Task.isCancelled { break }
+                await pullNow()
+            }
+            await client.removeChannel(channel)
+        }
+    }
+
+    /// LOKI went to the background (or sharing stopped): close the connection.
+    func stopLive() {
+        guard let task = liveTask else { return }
+        task.cancel()
+        liveStopping = task
+        liveTask = nil
+    }
+
+    // MARK: Walk in progress
+
+    /// "Alex is out with Waffles": when a walk, jog or play starts on one phone (or its watch),
+    /// the others in the household get a notice. Encrypted like everything else, and removed
+    /// from the server when the walk ends. Not kept in anyone's history.
+    nonisolated static let walkNoticeKey = "household.walkNotices"
+    nonisolated static let liveKind = "live"
+    nonisolated static let noticePrefix = "household.live."
+
+    struct LiveWalk: Codable {
+        let device: String
+        let walker: String
+        let dogs: String
+        let kind: String
+        let start: Date
+    }
+
+    private var liveWalkID: UUID?
+    private var announced: Set<UUID> = []
+
+    /// This iPhone's own random id, so it doesn't announce its own walks to itself.
+    private static var deviceID: String {
+        let key = "household.deviceID"
+        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+        let made = UUID().uuidString
+        UserDefaults.standard.set(made, forKey: key)
+        return made
+    }
+
+    func walkStarted(_ kind: ActivityKind, dogs: String) {
+        guard isSharing, kind != .bathroom else { return }
+        if let old = liveWalkID { Task { await sendLive(old, nil) } }
+        let id = UUID()
+        liveWalkID = id
+        let walk = LiveWalk(device: Self.deviceID, walker: UserDefaults.standard.string(forKey: "walkerName") ?? "",
+                            dogs: dogs, kind: kind.rawValue, start: .now)
+        Task { await sendLive(id, walk) }
+    }
+
+    func walkEnded() {
+        guard let id = liveWalkID else { return }
+        liveWalkID = nil
+        Task { await sendLive(id, nil) }
+    }
+
+    private func sendLive(_ id: UUID, _ walk: LiveWalk?) async {
+        guard let client, let membership else { return }
+        do {
+            try await signIn()
+            let key = SymmetricKey(data: membership.key)
+            let row: RecordRow
+            if let walk {
+                row = RecordRow(id: id, household_id: membership.householdID, kind: Self.liveKind,
+                                payload: try Self.seal(try JSONCoding.encoder.encode(walk), key), deleted: false)
+            } else {
+                row = RecordRow(id: id, household_id: membership.householdID, kind: "deleted",
+                                payload: try Self.seal(Data("{}".utf8), key), deleted: true)
+            }
+            try await client.from("records").upsert([row], onConflict: "id").execute()
+        } catch {
+            // No signal: the notice is skipped. The walk itself still syncs when it's saved.
+        }
+    }
+
+    private func announce(_ json: Data, id: UUID) {
+        guard UserDefaults.standard.object(forKey: Self.walkNoticeKey) as? Bool ?? true,
+              !announced.contains(id),
+              let walk = try? JSONCoding.decoder.decode(LiveWalk.self, from: json),
+              walk.device != Self.deviceID,
+              walk.start > Date().addingTimeInterval(-2 * 3600) else { return }
+        announced.insert(id)
+        let who = walk.walker.trimmingCharacters(in: .whitespaces).isEmpty ? "Someone" : walk.walker
+        let what = ActivityKind(rawValue: walk.kind) ?? .walk
+        let dogs = walk.dogs.trimmingCharacters(in: .whitespaces)
+        let content = UNMutableNotificationContent()
+        switch what {
+        case .jog: content.title = dogs.isEmpty ? "\(who) went for a jog" : "\(who) took \(dogs) for a jog"
+        case .play: content.title = dogs.isEmpty ? "\(who) started playtime" : "\(who) is playing with \(dogs)"
+        default: content.title = dogs.isEmpty ? "\(who) went for a walk" : "\(who) took \(dogs) for a walk"
+        }
+        content.body = "Started just now. You'll see it in History when they're back."
+        content.sound = .default
+        content.threadIdentifier = "household"
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: Self.noticePrefix + id.uuidString, content: content, trigger: nil))
+    }
+
     // MARK: Helpers
 
     enum SyncError: Error { case server }
@@ -363,6 +505,7 @@ final class HouseholdSync {
         membership = new
         rejoined = true
         if let data = try? JSONEncoder().encode(new) { Keychain.save(data) }
+        startLive()
         fingerprints = [:]
         saveFingerprints()
         UserDefaults.standard.removeObject(forKey: lastPullKey)
