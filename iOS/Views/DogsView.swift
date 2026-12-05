@@ -167,21 +167,15 @@ struct DogsView: View {
         }
     }
 
-    /// The regular dog card, cut in half: photo on the left, name and the one thing to know on the right.
+    /// The regular dog card, cut in half: photo on the left, then just the name and Mom, Dad,
+    /// Girl or Boy, so nothing gets cut off. Everything else is one tap away on the profile.
     private func halfCard(_ dog: Dog, role: String) -> some View {
-        let note = halfNote(dog)
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             DogPortrait(dog: dog, width: 52)
                 .shadow(color: Color.lokiGold.opacity(0.3), radius: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text(dog.name).font(.headline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(role).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                if let note {
-                    Label(note.text, systemImage: note.symbol)
-                        .font(.caption2.weight(note.urgent ? .bold : .medium))
-                        .foregroundStyle(note.urgent ? Color.lokiCoral : Color.primary.opacity(0.8))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
+                Text(dog.name).font(.headline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(role).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -189,13 +183,6 @@ struct DogsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .glassCard(radius: 24)
         .accessibilityElement(children: .combine)
-    }
-
-    /// The one line a half card has room for: anything overdue, else the next vet visit or shot.
-    private func halfNote(_ dog: Dog) -> CardNote? {
-        let lines = cardLines(dog)
-        if let urgent = lines.first(where: { $0.urgent }) { return urgent }
-        return lines.first { $0.symbol == "stethoscope" || $0.symbol == "syringe" }
     }
 
     /// A family with only one parent in LOKI.
@@ -1777,8 +1764,11 @@ struct DogFamily: Identifiable {
     }
 
     static func pupRole(of dog: Dog) -> String {
-        let sex = dog.sex == "Female" ? "Girl" : (dog.sex == "Male" ? "Boy" : "")
-        return [sex, Breeder.ageText(dog.birthday) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        switch dog.sex {
+        case "Female": return "Girl"
+        case "Male": return "Boy"
+        default: return "Puppy"
+        }
     }
 }
 

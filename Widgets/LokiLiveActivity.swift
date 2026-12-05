@@ -159,8 +159,8 @@ private struct PottyButtons: View {
     var body: some View {
         if state.lastLogged.isEmpty {
             HStack(spacing: 10) {
-                button("pee", "Pee", "💧", state.pees)
-                button("poop", "Poop", "💩", state.poops)
+                button("pee", "Pee", state.pees)
+                button("poop", "Poop", state.poops)
             }
         } else {
             // A few seconds of "Pee logged" right after a tap, so you know it worked.
@@ -174,10 +174,10 @@ private struct PottyButtons: View {
         }
     }
 
-    private func button(_ type: String, _ title: String, _ emoji: String, _ count: Int) -> some View {
+    private func button(_ type: String, _ title: String, _ count: Int) -> some View {
         Button(intent: LiveBathroomIntent(type: type)) {
             HStack(spacing: 6) {
-                Text(emoji)
+                PottyGlyph(symbol: type, size: 14, color: tint)
                 Text(title).font(.system(.subheadline, design: .rounded).weight(.bold))
                 if count > 0 {
                     Text("\(count)")

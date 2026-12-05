@@ -1,38 +1,36 @@
 import SwiftUI
 
-/// One screen per thing to do. Turn the Digital Crown to move between them. Mood is last.
-enum WatchPage: Hashable {
-    case activity(ActivityKind)
-    case mood
-
-    var color: Color {
-        switch self {
-        case .activity(let kind): return kind.color
-        case .mood: return .lokiCoral
-        }
-    }
-}
-
+/// One screen per thing to do. Turn the Digital Crown to move between them.
+/// The order is set on the iPhone (Settings, Apple Watch screens). Pee & Poop is last unless moved.
+/// Every page uses the theme's one accent color, so scrolling never changes the colors.
 struct CarouselView: View {
     @Environment(WatchModel.self) private var model
-    @State private var page: WatchPage = .activity(.walk)
+    @State private var page: WatchScreen = .walk
     @State private var showingDogs = false
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
+    private var screens: [WatchScreen] { WatchScreen.order(model.snapshot.watchOrder) }
 
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                // Order: Walk, Play, Jog, Pee & Poop, Mood.
-                ForEach([ActivityKind.walk, .play, .jog, .bathroom]) { kind in
-                    ActivityPage(kind: kind)
-                        .tag(WatchPage.activity(kind))
+                ForEach(screens) { screen in
+                    Group {
+                        switch screen {
+                        case .walk: ActivityPage(kind: .walk)
+                        case .play: ActivityPage(kind: .play)
+                        case .jog: ActivityPage(kind: .jog)
+                        case .bathroom: ActivityPage(kind: .bathroom)
+                        case .mood: MoodPage()
+                        }
+                    }
+                    .tag(screen)
                 }
-                MoodPage()
-                    .tag(WatchPage.mood)
             }
             .tabViewStyle(.verticalPage)
-            .background(GlowBackground(colors: [page.color, page.color.opacity(0.5), .clear], strength: 1.1)
-                .animation(.easeInOut(duration: 0.6), value: page))
+            .background(GlowBackground(colors: [accent, accent.opacity(0.5), .clear], strength: 1.1))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showingDogs = true } label: {
@@ -43,10 +41,10 @@ struct CarouselView: View {
             }
             .sheet(isPresented: $showingDogs) { DogPickerView() }
         }
-        // Always open on Walk, the first screen.
-        .onAppear { page = .activity(.walk) }
+        // Always open on the first screen.
+        .onAppear { page = screens.first ?? .walk }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { page = .activity(.walk) }
+            if phase == .active { page = screens.first ?? .walk }
         }
     }
 }
@@ -60,6 +58,8 @@ struct MoodPage: View {
     @AppStorage("watch.lastMoodAt") private var lastAt = 0.0
     @State private var breathe = false
     @State private var showingRing = false
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     private var last: DogMood? { DogMood(rawValue: lastRaw) }
     private var loggedToday: Bool {
@@ -72,10 +72,10 @@ struct MoodPage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            PageGlyph(symbol: "face.smiling.inverse", tint: .lokiCoral, motion: .wiggle)
+            PageGlyph(symbol: "face.smiling.inverse", tint: accent, motion: .wiggle)
                 .frame(width: 62, height: 62)
-                .glassCircle(tint: .lokiCoral, fallback: .ultraThinMaterial)
-                .overlay(Circle().strokeBorder(Color.lokiCoral.opacity(breathe ? 0.7 : 0.35)))
+                .glassCircle(tint: accent, fallback: .ultraThinMaterial)
+                .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
                 .scaleEffect(breathe ? 1.05 : 1)
                 .onAppear {
                     guard !reduceMotion else { return }
@@ -84,7 +84,7 @@ struct MoodPage: View {
                 .accessibilityHidden(true)
             Text("Mood")
                 .font(.title2.weight(.heavy))
-                .foregroundStyle(Color.lokiCoral)
+                .foregroundStyle(accent)
             Text(tagline)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -97,7 +97,7 @@ struct MoodPage: View {
                     .padding(.top, 4)
             } else {
                 Button("Log mood") { showingRing = true }
-                    .buttonStyle(TintedButtonStyle(tint: .lokiCoral))
+                    .buttonStyle(TintedButtonStyle(tint: accent))
                     .padding(.top, 4)
             }
         }
@@ -274,13 +274,15 @@ struct ActivityPage: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breathe = false
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     var body: some View {
         VStack(spacing: 6) {
-            PageGlyph(symbol: kind.symbol, tint: kind.color, motion: PageGlyph.Motion(kind))
+            PageGlyph(symbol: kind.symbol, tint: accent, motion: PageGlyph.Motion(kind))
                 .frame(width: 62, height: 62)
-                .glassCircle(tint: kind.color, fallback: .ultraThinMaterial)
-                .overlay(Circle().strokeBorder(kind.color.opacity(breathe ? 0.7 : 0.35)))
+                .glassCircle(tint: accent, fallback: .ultraThinMaterial)
+                .overlay(Circle().strokeBorder(accent.opacity(breathe ? 0.7 : 0.35)))
                 // A slow, gentle "breathing" so the screen feels alive.
                 .scaleEffect(breathe ? 1.05 : 1)
                 .onAppear {
@@ -290,7 +292,7 @@ struct ActivityPage: View {
                 .accessibilityHidden(true)
             Text(kind.title)
                 .font(.title2.weight(.heavy))
-                .foregroundStyle(kind.color)
+                .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(kind.tagline)
@@ -307,7 +309,7 @@ struct ActivityPage: View {
                 HStack(spacing: 8) {
                     ForEach(BathroomType.allCases) { type in
                         Button(type.title) { model.logBathroom(type) }
-                            .buttonStyle(TintedButtonStyle(tint: kind.color))
+                            .buttonStyle(TintedButtonStyle(tint: accent))
                     }
                 }
                 .padding(.top, 4)
@@ -319,7 +321,7 @@ struct ActivityPage: View {
                         model.start(kind)
                     }
                 }
-                    .buttonStyle(TintedButtonStyle(tint: kind.color))
+                    .buttonStyle(TintedButtonStyle(tint: accent))
                     .padding(.top, 4)
                     .accessibilityLabel("Start \(kind.title)")
             }
@@ -366,7 +368,7 @@ struct DogPickerView: View {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
             } footer: {
-                Text("During a walk or jog, flick your wrist twice quickly to log a poop. Double Tap (tap your finger and thumb together twice) logs a pee on Apple Watch Series 9, Ultra 2 and newer. A single flick does nothing, so normal arm swing is ignored.")
+                Text("During a walk or jog, raise your wrist like you're checking the time, then twist it quickly twice to log a poop. Arm swing at your side is ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer, while the screen is awake.")
             }
             Section {
                 Toggle("Rain and storm alerts", isOn: $weatherAlerts)
@@ -374,7 +376,7 @@ struct DogPickerView: View {
             } header: {
                 Text("Weather")
             } footer: {
-                Text("During a walk LOKI shows the temperature and taps your wrist if rain or a storm is here or on the way. Your iPhone rings too. Uses the location you already allowed for walks. \u{F8FF} Weather. Data sources: weatherkit.apple.com/legal-attribution.html")
+                Text((WalkWeather.shared.problem.map { "Last check: \($0)\n\n" } ?? "") + "During a walk LOKI shows the temperature and taps your wrist if rain or a storm is here or on the way. Your iPhone rings too. Uses the location you already allowed for walks. \u{F8FF} Weather. Data sources: weatherkit.apple.com/legal-attribution.html")
             }
             if LiquidGlass.supported {
                 Section {
@@ -419,15 +421,7 @@ struct ToastView: View {
                         .ignoresSafeArea()
                         .transition(.opacity)
                 }
-                Text(toast)
-                    .font(walking ? .footnote.weight(.semibold) : .headline)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(walking ? 2 : nil)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, walking ? 10 : 14).padding(.vertical, walking ? 6 : 12)
-                    .frame(maxWidth: .infinity)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: walking ? 14 : 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: walking ? 14 : 22, style: .continuous).strokeBorder(Color.lokiLilac.opacity(0.5)))
+                ToastLabel(text: toast, compact: walking)
                     .padding(.horizontal, 6)
                     .transition(walking ? .move(edge: .top).combined(with: .opacity) : .scale(scale: 0.85).combined(with: .opacity))
                     .task(id: toast) {

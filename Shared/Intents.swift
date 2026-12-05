@@ -347,7 +347,7 @@ private func logBathroomForSiri(_ type: BathroomType, dog: DogEntity?, needsDog:
     DataController.shared.logBathroom(type, dogIDs: ids)
     #endif
     let name = dog?.name ?? (ids.count == 1 ? dogs.first { $0.id == ids[0] }?.name : nil)
-    return Quips.bathroom(type) + (name.map { " (\($0))" } ?? "")
+    return Quips.bathroom(type) + (name.map { " for \($0)" } ?? "") + "."
 }
 
 struct EndActivityIntent: AppIntent {

@@ -17,6 +17,9 @@ struct SettingsView: View {
     @AppStorage(Breeder.key) private var breeder = false
     @State private var watchStatus: WatchLauncher.Status?
     @State private var cloud: CloudCheck.Status = .checking
+    @AppStorage(AirPodsPresses.key) private var airPodsPresses = false
+    @State private var weatherResult: String?
+    @State private var checkingWeather = false
 
     var body: some View {
         ScrollView {
@@ -67,10 +70,36 @@ struct SettingsView: View {
                     .tint(.lokiSky)
                     Text("A heads up on your iPhone and watch if rain or a storm is here or on its way. Uses the location you already allowed for walks.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        checkingWeather = true
+                        Task {
+                            weatherResult = await WeatherCheck.shared.run()
+                            checkingWeather = false
+                        }
+                    } label: {
+                        Label(checkingWeather ? "Checking…" : "Check weather now", systemImage: "cloud.sun.fill")
+                            .font(.subheadline.weight(.bold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.lokiSky)
+                    .disabled(checkingWeather)
+                    if let weatherResult {
+                        Text(weatherResult).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Link(destination: WalkWeather.legalURL) {
                         Text("\u{F8FF} Weather · Data sources").font(.caption.weight(.semibold))
                     }
                     .tint(.lokiSky)
+                }
+
+                card("AirPods on walks", "airpods", tint: .lokiLilac) {
+                    Toggle(isOn: $airPodsPresses) {
+                        Text("Press to log").font(.headline)
+                    }
+                    .tint(.lokiLilac)
+                    Text("During a walk, press an AirPods stem once to log a pee, twice for a poop. LOKI says it back. It can't work while music or a podcast plays, since the presses go to that app then. Works with most wired and Bluetooth headphones too.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 card("More", "slider.horizontal.3", tint: .lokiGold) {
@@ -138,6 +167,7 @@ struct SettingsView: View {
                     }
                     Text("Not on your watch? Open the Watch app on your iPhone, find LOKI under Available Apps, and tap Install.")
                         .font(.caption).foregroundStyle(.secondary)
+                    NavigationLink { WatchOrderView() } label: { linkRow("Watch screens order", "list.bullet") }
                 }
 
                 // Settings holds the switches. Everything to read (help, privacy, AI, about) lives in Help.

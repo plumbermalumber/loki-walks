@@ -1,17 +1,63 @@
 import Foundation
 import HealthKit
 import ActivityKit
+import Observation
 
 /// When a walk, jog or play session starts on the Apple Watch, the watch wakes LOKI on the
 /// iPhone with a mirrored copy of the workout. This shows it on the iPhone's lock screen and
 /// Dynamic Island, and ends it when the watch finishes. Nothing is saved here: the watch
-/// still sends the finished walk as usual.
+/// still sends the finished walk as usual. While LOKI is open, the iPhone shows its own live
+/// screen for the watch's walk too (WatchWalkView).
+@Observable
 final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     static let shared = WatchMirror()
 
-    private let store = HKHealthStore()
+    @ObservationIgnored private let store = HKHealthStore()
     private var session: HKWorkoutSession?
-    private var latest: MirrorUpdate?
+    /// The walk running on the watch right now, if any: what it is, when it started, who's on it.
+    private(set) var latest: MirrorUpdate?
+    /// The iPhone just asked the watch to start, and the watch hasn't answered yet.
+    private(set) var starting = false
+    /// The dogs picked on the iPhone, until the watch says who's on the walk.
+    private var startingDogIDs: [UUID] = []
+    /// Closed on the iPhone ("Close"). The walk goes on on the watch.
+    var hidden = false
+
+    /// True while a walk is running on the watch (or about to), for the iPhone's live screen.
+    var isLive: Bool { latest != nil && !hidden }
+    /// Connected to the watch's walk, so End and the log buttons reach it.
+    var isConnected: Bool { session != nil }
+    var dogIDs: [UUID] { latest?.dogIDs ?? startingDogIDs }
+
+    /// The iPhone is starting this on the watch: show the live screen now, before the watch answers.
+    func beginFromPhone(_ kind: ActivityKind, dogIDs: [UUID], names: String) {
+        hidden = false
+        // The watch already answered: it's live, nothing to wait for.
+        guard session == nil else { return }
+        starting = true
+        startingDogIDs = dogIDs
+        latest = MirrorUpdate(kind: kind, start: .now, dogName: names, distanceMeters: 0,
+                              metric: UserDefaults.standard.bool(forKey: Units.key), paused: false, dogIDs: dogIDs)
+    }
+
+    /// The watch never answered: forget the walk that was about to start.
+    func cancelStart() {
+        guard starting, session == nil else { return }
+        starting = false
+        latest = nil
+    }
+
+    /// Sends End, or a pee or poop logged here, to the watch. False if the watch can't be reached.
+    @discardableResult
+    func send(_ command: PhoneCommand) async -> Bool {
+        guard let session, let data = try? JSONCoding.encoder.encode(command) else { return false }
+        do {
+            _ = try await session.sendToRemoteWorkoutSession(data: data)
+            return true
+        } catch {
+            return false
+        }
+    }
     private var liveActivity: ActivityKit.Activity<LokiWalkAttributes>?
     /// iOS only lets an app start a Live Activity while it's open. If the watch woke LOKI in
     /// the background and that was refused, this tries again the moment LOKI is opened.
@@ -53,6 +99,11 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
                 Task { await activity.end(nil, dismissalPolicy: .immediate) }
             } else if liveActivity == nil {
                 liveActivity = activity
+                // LOKI was reopened mid watch walk: the live screen picks it back up too.
+                if latest == nil, let kind = ActivityKind(rawValue: activity.attributes.kind) {
+                    latest = MirrorUpdate(kind: kind, start: activity.attributes.start, dogName: activity.attributes.dogName,
+                                          distanceMeters: 0, metric: UserDefaults.standard.bool(forKey: Units.key), paused: false)
+                }
             }
         }
     }
@@ -69,9 +120,16 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         session = mirrored
         mirrored.delegate = self
         toldHousehold = false
+        // Started from this iPhone: keep the names picked here until the watch sends its own.
+        let picked = starting ? latest : nil
+        starting = false
+        hidden = false
         latest = MirrorUpdate(kind: WorkoutKind.kind(for: mirrored.workoutConfiguration.activityType),
-                              start: start, dogName: "", distanceMeters: 0,
-                              metric: UserDefaults.standard.bool(forKey: Units.key), paused: false)
+                              start: start, dogName: picked?.dogName ?? "", distanceMeters: 0,
+                              metric: UserDefaults.standard.bool(forKey: Units.key), paused: false,
+                              dogIDs: picked?.dogIDs)
+        let title = "LOKI \(latest?.kind.title.lowercased() ?? "walk")"
+        Task { @MainActor in AirPodsPresses.shared.start(title: title) }
         // Give the watch a moment to send the dog's name, then show it either way.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.session != nil else { return }
@@ -109,13 +167,18 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
             paused: update.paused, pees: pees, poops: poops)
     }
 
-    /// Pees and poops logged from the lock screen during this watch walk.
-    private var pees = 0
-    private var poops = 0
+    /// Pees and poops logged on this iPhone (lock screen, live screen or AirPods) during this watch walk.
+    private(set) var pees = 0
+    private(set) var poops = 0
 
     func noteBathroom(_ type: BathroomType) {
-        guard liveActivity != nil else { return }
+        guard latest != nil else { return }
         if type == .pee { pees += 1 } else { poops += 1 }
+    }
+
+    /// Shows the new pee and poop counts on the lock screen.
+    func refreshLockScreen() {
+        if liveActivity != nil { show() }
     }
 
     /// Lets the rest of the household know a walk started on the watch. Once per walk.
@@ -134,10 +197,16 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
             toldHousehold = false
             Task { @MainActor in HouseholdSync.shared.walkEnded() }
         }
+        Task { @MainActor in
+            if !PhoneTracker.shared.isActive { AirPodsPresses.shared.stop() }
+        }
         pees = 0
         poops = 0
         session = nil
         latest = nil
+        starting = false
+        startingDogIDs = []
+        hidden = false
         waitingToShow = false
         guard let activity = liveActivity else { return }
         liveActivity = nil
@@ -167,10 +236,11 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     }
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
-        guard let last = data.last, let update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: last) else { return }
+        guard let last = data.last, var update = try? JSONCoding.decoder.decode(MirrorUpdate.self, from: last) else { return }
         DispatchQueue.main.async {
             guard self.session === workoutSession else { return }
             if update.ended == true { self.finish(); return }
+            if update.dogIDs == nil { update.dogIDs = self.latest?.dogIDs }
             let first = self.latest?.dogName.isEmpty ?? true
             self.latest = update
             // The first message carries the dog's name, which is fixed once shown, so show it now.

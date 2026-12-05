@@ -77,6 +77,35 @@ final class WatchModel: NSObject {
         let ids = UserDefaults.standard.stringArray(forKey: selectionKey) ?? []
         selectedDogIDs = Set(ids.compactMap(UUID.init(uuidString:)))
         workout.onRecovered = { [weak self] in self?.startFlicks() }
+        workout.onPhoneCommand = { [weak self] command in self?.handle(command) }
+    }
+
+    /// From the iPhone's live screen: End ends the walk here (with the summary on the watch),
+    /// and a pee or poop logged there counts here too, so the watch doesn't ask about it later.
+    private func handle(_ command: PhoneCommand) {
+        guard workout.isActive else { return }
+        if let type = command.logged {
+            sessionBathrooms.insert(type)
+            WKInterfaceDevice.current().play(.success)
+            toast = Quips.bathroom(type)
+        }
+        if command.end == true {
+            Task { await finish() }
+        }
+    }
+
+    /// The dogs picked on the iPhone for a walk it started here. If the walk began a moment
+    /// before they arrived, it switches to them.
+    fileprivate func useStartDogs(_ ids: [UUID]) {
+        let known = ids.filter { id in snapshot.dogs.contains { $0.id == id } }
+        guard !known.isEmpty else { return }
+        selectedDogIDs = Set(known)
+        UserDefaults.standard.set(known.map(\.uuidString), forKey: selectionKey)
+        if workout.isActive, let start = workout.startDate, Date().timeIntervalSince(start) < 120 {
+            workout.dogLabel = dogLabel
+            workout.dogIDs = selectedDogs.map(\.id)
+            workout.sendToPhone(force: true)
+        }
     }
 
     func activate() {
@@ -98,6 +127,7 @@ final class WatchModel: NSObject {
         UserDefaults.standard.set(ids.map(\.uuidString), forKey: selectionKey)
         if workout.isActive {
             workout.dogLabel = dogLabel
+            workout.dogIDs = selectedDogs.map(\.id)
             workout.sendToPhone(force: true)
         }
     }
@@ -108,6 +138,7 @@ final class WatchModel: NSObject {
         if let dogIDs, !dogIDs.isEmpty { selectedDogIDs = Set(dogIDs) }
         do {
             workout.dogLabel = dogLabel
+            workout.dogIDs = selectedDogs.map(\.id)
             workout.metric = metric
             workout.chime = snapshot.chime ?? ChimeSettings()
             try workout.start(kind)
@@ -116,7 +147,7 @@ final class WatchModel: NSObject {
             WKInterfaceDevice.current().play(.start)
             startFlicks()
         } catch {
-            toast = "Couldn't start. Check Health access in Settings."
+            toast = "Couldn't start. Check Health access."
         }
     }
 
@@ -148,7 +179,7 @@ final class WatchModel: NSObject {
         for type in types { logBathroom(type, dogIDs: record.dogIDs, at: at) }
         if types.isEmpty {
             WKInterfaceDevice.current().play(.click)
-            toast = "All good. Noted."
+            toast = "Noted"
         }
     }
 
@@ -190,7 +221,7 @@ final class WatchModel: NSObject {
         let reward = apply(record, to: dogs, duringWalk: workout.isActive)
         send(record)
         if let reward {
-            toast = "New badge: \(reward.badge.title)! \(reward.badge.line)"
+            toast = Quips.badge(reward.badge.title)
         } else {
             toast = Quips.bathroom(type)
         }
@@ -212,7 +243,7 @@ final class WatchModel: NSObject {
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "watch.lastMoodAt")
         WKInterfaceDevice.current().play(.success)
         let line = mood.reply(dogs.map(\.name).joined(separator: " and "))
-        toast = line
+        toast = "\(mood.title) logged"
         return line
     }
 
@@ -279,6 +310,21 @@ extension WatchModel: WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         receive(applicationContext)
+    }
+
+    /// The dogs for a walk the iPhone is starting here.
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        startDogs(userInfo)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        startDogs(message)
+    }
+
+    private func startDogs(_ info: [String: Any]) {
+        guard let raw = info[SyncKeys.startDogs] as? [String] else { return }
+        let ids = raw.compactMap(UUID.init(uuidString:))
+        DispatchQueue.main.async { self.useStartDogs(ids) }
     }
 
     /// The iPhone's background photo, made small for the watch. The file is only there until this

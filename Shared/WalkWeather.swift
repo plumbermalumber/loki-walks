@@ -53,6 +53,9 @@ final class WalkWeather {
     private(set) var temperature: Measurement<UnitTemperature>?
     private(set) var symbol: String?
     private(set) var conditionName: String?
+    /// Why the last look at the weather failed, in plain words, or nil if it worked.
+    /// Shown in the watch's settings, so "--°" on a walk can be explained.
+    private(set) var problem: String?
 
     private var told: Set<WeatherHeadsUp> = []
     private var lastCheck = Date.distantPast
@@ -86,6 +89,7 @@ final class WalkWeather {
             temperature = current.temperature
             symbol = current.symbolName
             conditionName = current.condition.description
+            problem = nil
 
             let now = Date()
             let next = hourly.forecast.first { $0.date > now }
@@ -110,6 +114,10 @@ final class WalkWeather {
             told.insert(headsUp)
             return headsUp
         } catch {
+            let text = String(describing: error)
+            problem = (text.contains("JWT") || text.contains("Authenticator") || text.contains("401"))
+                ? "Apple Weather hasn't switched LOKI on yet (WeatherKit for the watch app ID)."
+                : "Apple Weather didn't answer: \(error.localizedDescription)"
             // No signal, or WeatherKit isn't switched on yet. The walk carries on as normal.
             lastCheck = Date().addingTimeInterval(-every + 120)
             return nil

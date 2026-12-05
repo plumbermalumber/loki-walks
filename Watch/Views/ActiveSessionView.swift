@@ -7,7 +7,10 @@ struct ActiveSessionView: View {
     @State private var ending = false
     @State private var showingDogs = false
     @AppStorage(WalkWeather.heartKey) private var showHeart = false
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
     private var weather: WalkWeather { WalkWeather.shared }
+    /// The same one color as the Walk page before and the summary after, so the three feel like one flow.
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     var body: some View {
         let kind = model.workout.kind ?? .walk
@@ -32,7 +35,7 @@ struct ActiveSessionView: View {
                         }
                     }
                     .font(.system(size: h * 0.095, weight: .heavy, design: .rounded))
-                    .foregroundStyle(kind.color)
+                    .foregroundStyle(accent)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                 }
@@ -45,7 +48,7 @@ struct ActiveSessionView: View {
                     Text(Format.clock(model.workout.elapsed))
                         .font(.system(size: h * 0.21, weight: .heavy, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.lokiButter)
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
@@ -103,11 +106,11 @@ struct ActiveSessionView: View {
 
                     HStack(spacing: gap) {
                         // Double Tap (pinch twice, Apple Watch Series 9 and Ultra 2 or later) logs a pee.
-                        RoundIconButton(symbol: "drop.fill", tint: .lokiLilac, label: "Log a pee", size: button,
+                        RoundIconButton(symbol: "drop.fill", tint: accent, label: "Log a pee", size: button,
                                         floater: "drop.fill", doubleTap: true) {
                             model.logBathroom(.pee)
                         }
-                        RoundIconButton(symbol: "circle", tint: .lokiLilac, label: "Log a poop", size: button,
+                        RoundIconButton(symbol: "circle", tint: accent, label: "Log a poop", size: button,
                                         poop: true, floater: "poop") {
                             model.logBathroom(.poop)
                         }
@@ -123,17 +126,14 @@ struct ActiveSessionView: View {
         }
         .overlay(alignment: .top) {
             if let text = model.workout.chimeText {
-                Label(text, systemImage: "bell.fill")
-                    .font(.footnote.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .padding(10)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                ToastLabel(text: text, compact: true)
+                    .padding(.horizontal, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.workout.chimeText)
-        .background(GlowBackground(colors: [kind.color, .clear, .clear], strength: 1.1))
+        .background(GlowBackground(colors: [accent, accent.opacity(0.5), .clear], strength: 1.1))
         .sheet(isPresented: $showingDogs) { DogPickerView() }
     }
 }

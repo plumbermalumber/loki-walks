@@ -18,23 +18,29 @@ enum Voice {
         queue.async { speak(text) }
     }
 
+    /// True while AirPods press-to-log is listening (iPhone). The audio is already set up then,
+    /// and changing it would hand the AirPods presses back to another app, so it's left as is.
+    nonisolated(unsafe) static var keepSession = false
+
     private static func speak(_ text: String) {
         let session = AVAudioSession.sharedInstance()
-        do {
-            #if os(watchOS)
-            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-            #else
-            if headphonesConnected {
-                try session.setCategory(.playback, mode: .voicePrompt,
-                                        options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-            } else {
-                // Ambient follows the silent switch, so a quiet phone stays quiet.
-                try session.setCategory(.ambient, mode: .default, options: [.duckOthers])
+        if !keepSession {
+            do {
+                #if os(watchOS)
+                try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
+                #else
+                if headphonesConnected {
+                    try session.setCategory(.playback, mode: .voicePrompt,
+                                            options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+                } else {
+                    // Ambient follows the silent switch, so a quiet phone stays quiet.
+                    try session.setCategory(.ambient, mode: .default, options: [.duckOthers])
+                }
+                #endif
+                try session.setActive(true)
+            } catch {
+                return
             }
-            #endif
-            try session.setActive(true)
-        } catch {
-            return
         }
         if synth.delegate == nil { synth.delegate = delegate }
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }
@@ -118,7 +124,7 @@ enum Voice {
     private final class Finisher: NSObject, AVSpeechSynthesizerDelegate {
         func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
             Voice.queue.async {
-                guard !synthesizer.isSpeaking else { return }
+                guard !synthesizer.isSpeaking, !Voice.keepSession else { return }
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             }
         }

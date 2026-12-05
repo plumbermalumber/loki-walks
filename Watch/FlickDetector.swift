@@ -5,8 +5,10 @@ import Foundation
 /// Two flicks the same way within about a second report 2. One flick reports 1.
 /// Off unless turned on in the watch settings. Runs only while a walk or jog is going.
 ///
-/// How it tells a flick from normal arm swing: a flick is a fast spin around the axis that runs
-/// along the forearm, much faster than the arm is moving any other way. Each flick is one peak:
+/// How it tells a flick from normal arm swing: flicks only count with the wrist raised, screen up,
+/// like checking the time. A swinging arm hangs at your side with the screen facing sideways, so
+/// walking and jogging can't set it off, however hard the arms pump. With the wrist up, a flick is
+/// a fast spin around the axis that runs along the forearm. Each flick is one peak:
 /// it starts when the spin passes the threshold and ends when it settles back down, so the
 /// wrist snapping back (a spin the other way) is never counted as a second flick, and two
 /// quick flicks are never merged into one.
@@ -29,6 +31,8 @@ final class FlickDetector {
     private var count = 0
     private var firstAt = Date.distantPast
     private var lastPeakEnd = Date.distantPast
+    /// The last moment the screen was facing up (wrist raised).
+    private var lastUp = Date.distantPast
 
     /// How long after the first flick a second one still counts.
     private let window = 1.1
@@ -41,14 +45,17 @@ final class FlickDetector {
         guard motion.isDeviceMotionAvailable else { return }
         stop()
         handler = onFlicks
-        // Jogging swings the arm harder, so a flick has to be sharper to count.
-        // In radians per second: 7 is a brisk twist, well above a walking arm swing (about 2 to 4).
-        threshold = jogging ? 10 : 7
+        // In radians per second. With the wrist up the arm is fairly still, so a quick twist of
+        // about 5 counts (a jog bounces more, so 6.5 there).
+        threshold = jogging ? 6.5 : 5
         queue.addOperation { [weak self] in self?.clear() }
         motion.deviceMotionUpdateInterval = 1.0 / 50
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
             guard let self, let data else { return }
-            self.check(data.rotationRate, at: Date())
+            let now = Date()
+            // Screen facing up: gravity points out the back of the watch.
+            if data.gravity.z < -0.45 { self.lastUp = now }
+            self.check(data.rotationRate, at: now)
         }
     }
 
@@ -84,6 +91,9 @@ final class FlickDetector {
         }
 
         guard twist > threshold, twist > other * 1.3 else { return }
+        // Arm down (swinging at your side): never a flick. The twist itself tips the screen,
+        // so "up" counts if it was up a moment ago.
+        guard now.timeIntervalSince(lastUp) < 0.7 else { return }
         inPeak = true
         guard now.timeIntervalSince(lastPeakEnd) > minGap else { return }
         let sign: Double = rate.x > 0 ? 1 : -1

@@ -84,6 +84,88 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
+extension AppTheme {
+    /// The one accent color for the chosen theme. The watch uses it on every screen,
+    /// so Walk, Jog and Play look the same instead of each having its own color.
+    var accent: Color {
+        switch self {
+        case .loki, .photo: return .lokiMint
+        case .sunset: return .lokiPeach
+        case .ocean: return .lokiSky
+        case .lavender: return .lokiLilac
+        case .mono: return Color(white: 0.85)
+        }
+    }
+
+    /// The accent for whatever theme is picked right now.
+    static var currentAccent: Color {
+        (AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .loki).accent
+    }
+}
+
+/// The screens on the watch, in the order set on the iPhone (Settings, Apple Watch screens).
+enum WatchScreen: String, CaseIterable, Identifiable, Codable {
+    case walk, play, jog, mood, bathroom
+
+    static let key = "watch.order"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .walk: return ActivityKind.walk.title
+        case .play: return ActivityKind.play.title
+        case .jog: return ActivityKind.jog.title
+        case .mood: return "Mood"
+        case .bathroom: return ActivityKind.bathroom.title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .walk: return ActivityKind.walk.symbol
+        case .play: return ActivityKind.play.symbol
+        case .jog: return ActivityKind.jog.symbol
+        case .mood: return "face.smiling.inverse"
+        case .bathroom: return ActivityKind.bathroom.symbol
+        }
+    }
+
+    /// Pee & Poop goes last unless moved.
+    static let standard: [WatchScreen] = [.walk, .play, .jog, .mood, .bathroom]
+
+    /// The saved order, with any missing screen added at the end, so nothing ever disappears.
+    static func order(_ raw: [String]? = nil) -> [WatchScreen] {
+        let saved = (raw ?? UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(WatchScreen.init(rawValue:))
+        var seen = Set<WatchScreen>()
+        var result = saved.filter { seen.insert($0).inserted }
+        result += standard.filter { !seen.contains($0) }
+        return result
+    }
+
+    static func save(_ order: [WatchScreen]) {
+        UserDefaults.standard.set(order.map(\.rawValue), forKey: key)
+    }
+}
+
+/// The small popup after a log, like "Pee logged". Short, in the same rounded, heavy type as
+/// the rest of LOKI, on frosted glass with a thin edge in the theme color.
+struct ToastLabel: View {
+    let text: String
+    var compact = false
+
+    var body: some View {
+        Text(text)
+            .font(.system(compact ? .footnote : .subheadline, design: .rounded).weight(.heavy))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, compact ? 12 : 18)
+            .padding(.vertical, compact ? 7 : 11)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(AppTheme.currentAccent.opacity(0.55)))
+    }
+}
+
 /// Black background with soft, slowly drifting color glows. Holds still when Reduce Motion is on.
 /// On iPhone it follows the chosen theme, including a blurred, darkened photo.
 struct GlowBackground: View {
@@ -492,8 +574,14 @@ enum Quips {
         }
     }
 
+    /// The popup after a log: two or three words. The funny line is spoken instead.
     static func bathroom(_ type: BathroomType) -> String {
-        type == .pee ? "Pee logged. Hydrant secured." : "Poop logged. Good dog."
+        type == .pee ? "Pee logged" : "Poop logged"
+    }
+
+    /// The popup when a log also earned a badge.
+    static func badge(_ title: String) -> String {
+        "New badge: \(title)"
     }
 
     /// Said out loud when a pee or poop is logged. Short, for a quick laugh.

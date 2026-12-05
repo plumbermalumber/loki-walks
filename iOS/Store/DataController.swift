@@ -270,6 +270,7 @@ final class DataController {
                              metric: UserDefaults.standard.bool(forKey: Units.key),
                              chime: ChimeSettings.load(),
                              names: CustomNames.all,
-                             theme: UserDefaults.standard.string(forKey: AppTheme.key))
+                             theme: UserDefaults.standard.string(forKey: AppTheme.key),
+                             watchOrder: WatchScreen.order().map(\.rawValue))
     }
 }

@@ -170,6 +170,8 @@ struct WatchSnapshot: Codable {
     var names: [String: String]? = nil
     /// The iPhone's color theme, so the watch matches.
     var theme: String? = nil
+    /// The order of the watch's screens, set on the iPhone. Raw values of WatchScreen.
+    var watchOrder: [String]? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }
@@ -185,6 +187,16 @@ struct MirrorUpdate: Codable {
     var paused: Bool
     /// The watch's last word: the walk is over. Optional so older builds still decode.
     var ended: Bool?
+    /// Who's on the walk, so pees and poops logged on the iPhone count for the right dogs.
+    var dogIDs: [UUID]? = nil
+}
+
+/// Sent from the iPhone to the watch during a walk running on the watch.
+struct PhoneCommand: Codable {
+    /// End the walk on the watch (the End button on the iPhone's live screen).
+    var end: Bool? = nil
+    /// A pee or poop was logged on the iPhone (or AirPods): the watch counts it so it doesn't ask later.
+    var logged: BathroomType? = nil
 }
 
 enum SyncKeys {
@@ -197,6 +209,8 @@ enum SyncKeys {
     static let weather = "weather"
     /// The background photo, sent as a file to the watch.
     static let background = "background"
+    /// The dogs picked on the iPhone for a walk it's starting on the watch.
+    static let startDogs = "startDogs"
 }
 
 enum JSONCoding {

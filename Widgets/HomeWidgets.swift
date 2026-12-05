@@ -67,11 +67,11 @@ private struct PottyWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(snap.dogName).font(.caption.weight(.bold)).foregroundStyle(Palette.lilac).lineLimit(1)
                 line("drop.fill", snap.lastPee, compact: true)
-                line("circle.fill", snap.lastPoop, compact: true)
+                line("poop", snap.lastPoop, compact: true)
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     logButton("pee", "drop.fill", "Pee")
-                    logButton("poop", "circle.fill", "Poop")
+                    logButton("poop", "poop", "Poop")
                 }
             }
             .foregroundStyle(.white)
@@ -80,12 +80,12 @@ private struct PottyWidgetView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(snap.dogName).font(.headline).foregroundStyle(Palette.lilac).lineLimit(1)
                     line("drop.fill", snap.lastPee, compact: false, label: "Pee", today: snap.peesToday)
-                    line("circle.fill", snap.lastPoop, compact: false, label: "Poop", today: snap.poopsToday)
+                    line("poop", snap.lastPoop, compact: false, label: "Poop", today: snap.poopsToday)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 8) {
                     logButton("pee", "drop.fill", "Pee")
-                    logButton("poop", "circle.fill", "Poop")
+                    logButton("poop", "poop", "Poop")
                 }
                 .frame(width: 104)
             }
@@ -96,7 +96,7 @@ private struct PottyWidgetView: View {
     @ViewBuilder
     private func line(_ symbol: String, _ date: Date?, compact: Bool, label: String = "", today: Int = 0) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol).font(.caption).foregroundStyle(Palette.lilac)
+            PottyGlyph(symbol: symbol, size: 12, color: Palette.lilac)
             VStack(alignment: .leading, spacing: 0) {
                 if let date {
                     Text("\(Text(date, style: .relative)) ago")
@@ -115,12 +115,9 @@ private struct PottyWidgetView: View {
 
     private func logButton(_ type: String, _ symbol: String, _ title: String) -> some View {
         Button(intent: LiveBathroomIntent(type: type)) {
-            Group {
-                if family == .systemSmall {
-                    Image(systemName: symbol)
-                } else {
-                    Label(title, systemImage: symbol)
-                }
+            HStack(spacing: 5) {
+                PottyGlyph(symbol: symbol, size: 12, color: Palette.lilac)
+                if family != .systemSmall { Text(title) }
             }
                 .font(.caption.weight(.bold))
                 .frame(maxWidth: .infinity)
@@ -249,7 +246,7 @@ private struct PottyTile: View {
         Button(intent: LiveBathroomIntent(type: type)) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Image(systemName: type == "pee" ? "drop.fill" : "circle.fill")
+                    PottyGlyph(symbol: type, size: 11, color: Palette.lilac)
                     Text(type == "pee" ? "Pee" : "Poop")
                     Spacer(minLength: 0)
                     Image(systemName: "plus")

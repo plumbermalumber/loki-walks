@@ -1,7 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Pick an activity and who's coming, then start on this iPhone or on the Apple Watch.
+/// Pick an activity and who's coming, then Start. With LOKI on a paired Apple Watch it starts
+/// on the watch (which measures best) and shows live on the iPhone too. No watch, or it doesn't
+/// answer: it runs on the iPhone.
 struct StartTrackingView: View {
     /// Which activity is picked when the screen opens (whatever the Start button was showing).
     var initialKind: ActivityKind = .walk
@@ -13,7 +15,7 @@ struct StartTrackingView: View {
 
     @State private var kind: ActivityKind = .walk
     @State private var chosen: Set<UUID> = []
-    @State private var watchMessage: String?
+    @State private var started = false
     @State private var watchStatus = WatchLauncher.status()
     @State private var chime = ChimeSettings.load()
 
@@ -51,42 +53,19 @@ struct StartTrackingView: View {
 
                     chimeRow
 
-                    VStack(spacing: 10) {
-                        Button {
-                            Pack.remember(Array(chosen))
-                            PhoneTracker.shared.start(kind, dogIDs: Array(chosen), dogNames: names)
-                            onStartPhone()
-                            dismiss()
-                        } label: {
-                            Label("Start \(kind.title.lowercased()) on iPhone", systemImage: "iphone")
-                        }
-                        .buttonStyle(TintedButtonStyle(tint: kind.color))
-                        .disabled(chosen.isEmpty)
-
-                        if watchStatus.canStartOnWatch {
-                            Button {
-                                Pack.remember(Array(chosen))
-                            WatchLauncher.start(kind) { ok in
-                                    withAnimation {
-                                        watchMessage = ok ? "Starting on your watch. Check your wrist." : "Couldn't reach your watch. Open LOKI on it and try again."
-                                    }
-                                    if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { dismiss() } }
-                                }
-                            } label: {
-                                Label("Start on Apple Watch", systemImage: "applewatch")
-                            }
-                            .buttonStyle(TintedButtonStyle(tint: .white))
-                            .disabled(chosen.isEmpty)
-                        }
+                    Button(action: start) {
+                        Label("Start \(kind.title.lowercased())", systemImage: kind.symbol)
                     }
+                    .buttonStyle(TintedButtonStyle(tint: kind.color))
+                    .disabled(chosen.isEmpty)
                     .padding(.top, 4)
-                    .sensoryFeedback(.success, trigger: watchMessage)
+                    .sensoryFeedback(.success, trigger: started)
 
-                    if let watchMessage {
-                        Label(watchMessage, systemImage: "applewatch.radiowaves.left.and.right")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
+                    Label(watchStatus.canStartOnWatch
+                          ? "Starts on your Apple Watch and shows live here too."
+                          : "Runs on this iPhone.",
+                          systemImage: watchStatus.canStartOnWatch ? "applewatch.radiowaves.left.and.right" : "iphone")
+                        .font(.footnote).foregroundStyle(.secondary)
                     if chosen.isEmpty {
                         Text("Pick at least one dog.").font(.footnote).foregroundStyle(Color.lokiCoral)
                     }
@@ -110,6 +89,43 @@ struct StartTrackingView: View {
             // Everyone at first (most people walk their dogs together), then whoever came last time.
             chosen = Set(Pack.usual(from: dogs.map(\.id)))
         }
+    }
+
+    /// One Start. On the watch when there is one (the iPhone shows it live right away), else here.
+    private func start() {
+        let ids = Array(chosen)
+        let names = self.names
+        let kind = self.kind
+        Pack.remember(ids)
+        started = true
+        guard watchStatus.canStartOnWatch else {
+            PhoneTracker.shared.start(kind, dogIDs: ids, dogNames: names)
+            onStartPhone()
+            dismiss()
+            return
+        }
+        let attempt = StartAttempt()
+        WatchLauncher.sendDogs(ids)
+        WatchLauncher.start(kind) { ok in
+            guard !ok else { return }
+            // The watch couldn't be reached (off the wrist, locked or out of range): use the iPhone.
+            attempt.failed = true
+            WatchMirror.shared.cancelStart()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                PhoneTracker.shared.start(kind, dogIDs: ids, dogNames: names)
+            }
+        }
+        dismiss()
+        // The live screen opens once this sheet has closed (two screens can't open at once).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard !attempt.failed, !PhoneTracker.shared.isActive else { return }
+            WatchMirror.shared.beginFromPhone(kind, dogIDs: ids, names: names)
+        }
+    }
+
+    /// Whether the watch said no, shared by the two steps of starting.
+    private final class StartAttempt {
+        var failed = false
     }
 
     /// Quick pick for the timer chime, right before starting. Remembered for next time.
@@ -290,12 +306,7 @@ struct TrackingFlowView: View {
             .padding(.bottom, 10)
             .overlay(alignment: .bottom) {
                 if let toast {
-                    Text(toast)
-                        .font(.subheadline.weight(.bold))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.lokiLilac.opacity(0.5)))
+                    ToastLabel(text: toast)
                         .padding(.bottom, 130)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
@@ -465,11 +476,9 @@ struct TrackingFlowView: View {
     }
 
     private func logBathroom(_ type: BathroomType) {
-        let reward = DataController.shared.logBathroom(type, dogIDs: tracker.dogIDs)
-        tracker.noteBathroom(type)
-        Voice.say(Quips.spoken(type), enabled: ChimeSettings.load().speaks)
+        let reward = LiveLog.bathroom(type, lockScreen: false)
         withAnimation {
-            toast = reward.map { "New badge: \($0.badge.title)! \($0.badge.line)" } ?? Quips.bathroom(type)
+            toast = reward.map { Quips.badge($0.badge.title) } ?? Quips.bathroom(type)
         }
         // A new toast restarts the clock, so a quick second log isn't cut short by the first one's timer.
         toastTask?.cancel()
@@ -486,12 +495,26 @@ struct PhoneSummary {
     let reward: (badge: Badge, dogName: String)?
 }
 
-/// The end of a walk, jog or play: big and easy to read. What you did, any reward, a quick
+/// The end of a walk, jog or play: big and easy to read. A new reward gets its own screen first
+/// (rays of light, the badge as it looks in Rewards), then the summary: what you did, a quick
 /// "any pee or poop?" if none was logged, and how the dog seems afterwards.
 struct PhoneSummaryView: View {
     let summary: PhoneSummary
     let metric: Bool
     var onDone: () -> Void
+
+    @State private var showingReward: Bool
+
+    init(summary: PhoneSummary, metric: Bool, onDone: @escaping () -> Void) {
+        self.summary = summary
+        self.metric = metric
+        self.onDone = onDone
+        _showingReward = State(initialValue: summary.reward != nil)
+    }
+
+    @AppStorage(DogArt.animateKey) private var animatePhotos = true
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .loki }
     @State private var note = ""
     @State private var typingNote = false
     @State private var typed = ""
@@ -508,21 +531,30 @@ struct PhoneSummaryView: View {
     @State private var todayMinutes = 0
 
     private var record: ActivityRecord { summary.record }
-    private var tint: Color { summary.reward?.badge.color ?? record.kind.color }
+    private var tint: Color { record.kind.color }
     private var walkDogs: [Dog] { dogs.filter { record.dogIDs.contains($0.id) } }
     private var names: String { walkDogs.isEmpty ? "your dog" : walkDogs.map(\.name).joined(separator: " & ") }
 
     var body: some View {
         ZStack {
-            GlowBackground(colors: [tint, tint.opacity(0.4), .clear], strength: 1.2)
-            GeometryReader { geo in
-                // Everything on one page, sized to the screen. Only very large text sizes scroll.
-                ViewThatFits(in: .vertical) {
-                    page(height: geo.size.height)
-                    ScrollView { page(height: max(geo.size.height, 760)) }
+            if showingReward, let reward = summary.reward {
+                rewardStage(reward)
+                    .transition(.opacity)
+            } else {
+                ZStack {
+                    GlowBackground(colors: [tint, tint.opacity(0.4), .clear], strength: 1.2)
+                    GeometryReader { geo in
+                        // Everything on one page, sized to the screen. Only very large text sizes scroll.
+                        ViewThatFits(in: .vertical) {
+                            page(height: geo.size.height)
+                            ScrollView { page(height: max(geo.size.height, 760)) }
+                        }
+                    }
                 }
+                .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.45), value: showingReward)
         .onAppear {
             PottyCheck.markHandled(record.id.uuidString)
             if let dog = walkDogs.first {
@@ -610,33 +642,21 @@ struct PhoneSummaryView: View {
     @ViewBuilder
     private func header(height: CGFloat) -> some View {
         let art = min(150, max(96, height * 0.17))
-        if let reward = summary.reward {
-            badge(reward.badge, size: art)
-            VStack(spacing: 2) {
-                Text("NEW REWARD · \(reward.dogName.uppercased())").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(.secondary)
-                Text(reward.badge.title).font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .foregroundStyle(reward.badge.color).multilineTextAlignment(.center)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text(reward.badge.line).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-        } else {
-            // A little 8-bit show, different each time: chases, a duck parade, the odd elephant.
-            ScreenRomp(style: romp, tint: tint, animating: popped && !reduceMotion)
-                .frame(maxWidth: .infinity)
-                .frame(height: art)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .glassCard(radius: 24)
-                .scaleEffect(popped ? 1 : 0.6)
-                .accessibilityLabel(romp.name)
-            VStack(spacing: 2) {
-                Text("\(record.kind.title) complete")
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text("with \(names)").font(.headline).foregroundStyle(tint).lineLimit(1)
-                Text(Quips.done(record.kind)).font(.subheadline).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.8)
-            }
+        // A little 8-bit show, different each time: chases, a duck parade, the odd elephant.
+        ScreenRomp(style: romp, tint: tint, animating: popped && !reduceMotion)
+            .frame(maxWidth: .infinity)
+            .frame(height: art)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .glassCard(radius: 24)
+            .scaleEffect(popped ? 1 : 0.6)
+            .accessibilityLabel(romp.name)
+        VStack(spacing: 2) {
+            Text("\(record.kind.title) complete")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text("with \(names)").font(.headline).foregroundStyle(tint).lineLimit(1)
+            Text(Quips.done(record.kind)).font(.subheadline).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
@@ -812,18 +832,69 @@ struct PhoneSummaryView: View {
         poops = found.filter { $0.bathroom == .poop }.count
     }
 
+    /// The reward on its own screen, before the summary. Tap Continue (or wait a few seconds).
+    private func rewardStage(_ reward: (badge: Badge, dogName: String)) -> some View {
+        let color = reward.badge.themeColor(in: theme)
+        return ZStack {
+            Color.black.ignoresSafeArea()
+            RewardBurst(tint: color, rays: 18)
+            VStack(spacing: 14) {
+                Spacer()
+                badge(reward.badge, size: 200)
+                NewBadgeTag(tint: color)
+                    .padding(.top, 8)
+                Text(reward.badge.title)
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(color)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.6)
+                Text(reward.badge.line)
+                    .font(.headline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    .lineLimit(3)
+                Text("Earned by \(reward.dogName)")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    withAnimation { showingReward = false }
+                } label: {
+                    Text("Continue").font(.title3.weight(.bold)).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(TintedButtonStyle(tint: color))
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
+            .opacity(popped ? 1 : 0)
+        }
+        .sensoryFeedback(.success, trigger: popped)
+        .task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            withAnimation { showingReward = false }
+        }
+    }
+
+    /// The dog's photo for the badge, the same as in Rewards.
+    private var rewardArt: (image: Image?, cutout: Bool) {
+        guard let dog = walkDogs.first(where: { $0.name == summary.reward?.dogName }) ?? walkDogs.first,
+              let photo = dog.photo else { return (nil, false) }
+        if animatePhotos, let lifted = DogArt.shared.cutout(for: dog) { return (Image(uiImage: lifted), true) }
+        return (UIImage(data: photo).map { Image(uiImage: $0) }, false)
+    }
+
     private func badge(_ badge: Badge, size: CGFloat) -> some View {
-        ZStack {
+        let art = rewardArt
+        let color = badge.themeColor(in: theme)
+        return ZStack {
             Circle().fill(.ultraThinMaterial)
-            Circle().strokeBorder(badge.color.opacity(0.6), lineWidth: 2)
-            BadgeIcon(badge: badge, earned: true, size: size * 0.86)
+            Circle().strokeBorder(color.opacity(0.6), lineWidth: 2)
+            BadgeIcon(badge: badge, earned: true, size: size * 0.86, art: art.image, artIsCutout: art.cutout, color: color)
             Rectangle().fill(.white.opacity(0.25)).frame(width: 24).blur(radius: 8)
                 .rotationEffect(.degrees(20)).offset(x: shine ? size * 0.8 : -size * 0.8)
                 .frame(width: size, height: size)
                 .clipShape(Circle())
         }
         .frame(width: size, height: size)
-        .shadow(color: badge.color.opacity(0.45), radius: 20)
+        .shadow(color: color.opacity(0.45), radius: 20)
         .scaleEffect(popped ? 1 : 0.4)
         .rotationEffect(.degrees(popped ? 0 : -12))
         .accessibilityHidden(true)

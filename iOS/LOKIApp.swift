@@ -16,14 +16,9 @@ struct LOKIApp: App {
         // Pee and Poop buttons on the lock screen during a walk.
         LiveBathroomIntent.handler = { raw in
             let type: BathroomType = raw == "poop" ? .poop : .pee
-            let tracker = PhoneTracker.shared
-            let ids = tracker.isActive ? tracker.dogIDs : DataController.shared.defaultDogIDs()
-            DataController.shared.logBathroom(type, dogIDs: ids)
-            if tracker.isActive { tracker.noteBathroom(type, push: false) }
-            WatchMirror.shared.noteBathroom(type)
-            // A banner, a buzz on the watch, and a check mark on the lock screen, so you know it worked.
-            LiveFeedback.confirm(type)
-            Voice.say(Quips.spoken(type), enabled: ChimeSettings.load().speaks)
+            // Counts for the dogs on the walk, with a banner, a buzz on the watch, and a check mark
+            // on the lock screen, so you know it worked.
+            LiveLog.bathroom(type, lockScreen: true)
         }
         // Mood buttons on the Home Screen widget.
         WidgetMoodIntent.handler = { raw in
@@ -126,11 +121,14 @@ struct RootView: View {
     @Query(sort: \Dog.createdAt) private var dogs: [Dog]
     @State private var tab = 0
     @State private var passes = PassSync.shared
+    @State private var watchWalk = WatchMirror.shared
+    @State private var tracker = PhoneTracker.shared
     @AppStorage(LocalAI.askedKey) private var askedAboutAI = false
     @State private var showingAIChoice = false
     @AppStorage(LocalAI.enabledKey) private var aiEnabled = false
     @AppStorage(TabBarPrefs.styleKey) private var barStyle = "apple"
     private var tabCount: Int { aiEnabled ? 4 : 3 }
+    private var showsWatchWalk: Bool { watchWalk.isLive && !tracker.isActive }
 
     private var tabItems: [TabItemInfo] {
         var items = [TabItemInfo(tag: 0, title: "Today", symbol: "sun.max"),
@@ -189,6 +187,10 @@ struct RootView: View {
             }
             .alert(passes.notice ?? "", isPresented: Binding(get: { passes.notice != nil }, set: { if !$0 { passes.notice = nil } })) {
                 Button("OK") { passes.notice = nil }
+            }
+            // A walk running on the Apple Watch gets the same live screen here, on any tab.
+            .fullScreenCover(isPresented: Binding(get: { showsWatchWalk }, set: { if !$0 && watchWalk.latest != nil { watchWalk.hidden = true } })) {
+                WatchWalkView()
             }
         }
     }

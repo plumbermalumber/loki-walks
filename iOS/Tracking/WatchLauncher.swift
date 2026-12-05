@@ -32,6 +32,17 @@ enum WatchLauncher {
                       appInstalled: session.isWatchAppInstalled, reachable: session.isReachable)
     }
 
+    /// Tells the watch which dogs are on the walk it's about to start: right away if LOKI is open
+    /// there, and queued too in case it isn't yet.
+    static func sendDogs(_ ids: [UUID]) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        let payload: [String: Any] = [SyncKeys.startDogs: ids.map(\.uuidString)]
+        if session.isReachable { session.sendMessage(payload, replyHandler: nil, errorHandler: nil) }
+        session.transferUserInfo(payload)
+    }
+
     /// Opens LOKI on the watch and starts the chosen activity there.
     static func start(_ kind: ActivityKind, completion: @escaping (Bool) -> Void) {
         let config = HKWorkoutConfiguration()

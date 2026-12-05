@@ -37,6 +37,10 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
     private var session: HKWorkoutSession?
     /// Who's on this walk, for the iPhone's lock screen. Set by WatchModel before starting.
     var dogLabel = ""
+    /// The same dogs by id, so a pee logged on the iPhone counts for the right ones.
+    var dogIDs: [UUID] = []
+    /// The iPhone's live screen pressed End, or logged a pee or poop. Handled by WatchModel.
+    @ObservationIgnored var onPhoneCommand: ((PhoneCommand) -> Void)?
     var metric = false
     /// The timer chime, from the iPhone's settings. Set by WatchModel before starting.
     var chime = ChimeSettings()
@@ -190,7 +194,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         guard force || Date().timeIntervalSince(lastMirrorSend) > 15 else { return }
         lastMirrorSend = Date()
         let update = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
-                                  distanceMeters: distanceMeters, metric: metric, paused: isPaused)
+                                  distanceMeters: distanceMeters, metric: metric, paused: isPaused, dogIDs: dogIDs)
         guard let data = try? JSONCoding.encoder.encode(update) else { return }
         Task { _ = try? await session.sendToRemoteWorkoutSession(data: data) }
     }
@@ -280,7 +284,7 @@ final class WorkoutManager: NSObject, @unchecked Sendable {
         // Tell the iPhone first, so its lock screen and Dynamic Island close right away.
         if let kind, let startDate {
             var last = MirrorUpdate(kind: kind, start: startDate, dogName: dogLabel,
-                                    distanceMeters: distanceMeters, metric: metric, paused: false)
+                                    distanceMeters: distanceMeters, metric: metric, paused: false, dogIDs: dogIDs)
             last.ended = true
             // Sent without waiting: if the iPhone is away, this must never hold up ending the walk.
             if let data = try? JSONCoding.encoder.encode(last) {
@@ -387,6 +391,16 @@ extension WorkoutManager: HKWorkoutSessionDelegate {
         DispatchQueue.main.async {
             guard self.session === workoutSession else { return }
             self.complete(nil)
+        }
+    }
+
+    /// A message from the iPhone's live screen for this walk.
+    func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        let commands = data.compactMap { try? JSONCoding.decoder.decode(PhoneCommand.self, from: $0) }
+        guard !commands.isEmpty else { return }
+        DispatchQueue.main.async {
+            guard self.session === workoutSession else { return }
+            for command in commands { self.onPhoneCommand?(command) }
         }
     }
 }
