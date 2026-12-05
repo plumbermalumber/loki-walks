@@ -270,6 +270,7 @@ final class DataController {
         return WatchSnapshot(dogs: dogs.map(\.info), stats: stats,
                              metric: UserDefaults.standard.bool(forKey: Units.key),
                              chime: ChimeSettings.load(),
-                             names: CustomNames.all)
+                             names: CustomNames.all,
+                             theme: UserDefaults.standard.string(forKey: AppTheme.key))
     }
 }

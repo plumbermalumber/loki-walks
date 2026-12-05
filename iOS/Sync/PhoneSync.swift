@@ -23,10 +23,32 @@ final class PhoneSync: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Sends a small copy of the background photo to the watch, once per photo.
+    func sendBackgroundIfNeeded() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        let defaults = UserDefaults.standard
+        let stamp = defaults.integer(forKey: "themeStamp")
+        guard defaults.string(forKey: AppTheme.key) == AppTheme.photo.rawValue,
+              defaults.integer(forKey: Self.sentPhotoKey) != stamp,
+              let data = try? Data(contentsOf: BackgroundPhoto.fileURL),
+              let small = DogEditView.shrink(data, maxSide: 480) else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("watch-background-\(stamp).jpg")
+        guard (try? small.write(to: url, options: .atomic)) != nil else { return }
+        session.transferFile(url, metadata: [SyncKeys.background: stamp])
+        defaults.set(stamp, forKey: Self.sentPhotoKey)
+    }
+
+    private static let sentPhotoKey = "watch.sentPhotoStamp"
+
     // MARK: WCSessionDelegate
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        if activationState == .activated { pushSnapshot() }
+        if activationState == .activated {
+            pushSnapshot()
+            DispatchQueue.main.async { self.sendBackgroundIfNeeded() }
+        }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}

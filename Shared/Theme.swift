@@ -1,7 +1,5 @@
 import SwiftUI
-#if os(iOS)
 import UIKit
-#endif
 
 extension Color {
     init(r: Double, g: Double, b: Double) {
@@ -109,21 +107,23 @@ struct GlowBackground: View {
                 CGPoint(x: w * 0.05, y: geo.size.height * 0.6)
             ]
             let palette = theme.colors ?? colors
+            // The photo, if that's the theme and it's here (the watch's copy can take a moment to arrive).
+            let photo = theme == .photo ? BackgroundPhoto.image(stamp: stamp) : nil
             ZStack {
                 Color.black
-                #if os(iOS)
-                if theme == .photo, let image = BackgroundPhoto.image(stamp: stamp) {
+                if let image = photo {
+                    // Your photo, clearly visible: only a whisper of softening.
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .blur(radius: 28)
                         .clipped()
-                    // Darken so text always stays readable on any photo.
-                    Color.black.opacity(0.5)
+                        .blur(radius: 1.5, opaque: true)
+                    // Darker toward the bottom, where most of the text sits, so it stays readable.
+                    LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.35), .black.opacity(0.55)],
+                                   startPoint: .top, endPoint: .bottom)
                 }
-                #endif
-                if theme != .photo {
+                if photo == nil {
                     ForEach(Array(palette.prefix(3).enumerated()), id: \.offset) { index, color in
                         Circle()
                             .fill(RadialGradient(
@@ -145,8 +145,7 @@ struct GlowBackground: View {
     }
 }
 
-#if os(iOS)
-/// The custom background photo, kept on this iPhone only.
+/// The custom background photo. Kept on the iPhone, with a smaller copy sent to the watch.
 enum BackgroundPhoto {
     private static var cache: (stamp: Int, image: UIImage?)?
 
@@ -165,8 +164,10 @@ enum BackgroundPhoto {
         try? data.write(to: url, options: .atomic)
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "themeStamp") + 1, forKey: "themeStamp")
     }
+
+    /// Where the saved photo lives, for sending a copy to the watch.
+    static var fileURL: URL { url }
 }
-#endif
 
 /// The Appearance switch for Apple's Liquid Glass (iOS 26 and later).
 /// When it's on, cards, buttons and sliders become real glass that bends the colors behind

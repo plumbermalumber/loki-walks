@@ -419,7 +419,7 @@ struct AppearanceView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Use your own photo as the background")
                 }
-                Text("Your photo is blurred and darkened so everything stays readable. It stays on this iPhone.")
+                Text("Your photo is darkened a little toward the bottom so everything stays readable. Your theme and photo show on your Apple Watch too. Nothing is uploaded.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -450,6 +450,11 @@ struct AppearanceView: View {
         }
         .background(GlowBackground(colors: [.lokiMint, .lokiSky, .lokiLilac]))
         .navigationTitle("Appearance")
+        // The watch follows the theme, and gets a small copy of your photo.
+        .onChange(of: themeRaw) { _, _ in
+            PhoneSync.shared.pushSnapshot()
+            PhoneSync.shared.sendBackgroundIfNeeded()
+        }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
@@ -458,6 +463,8 @@ struct AppearanceView: View {
                     await MainActor.run {
                         BackgroundPhoto.save(small)
                         withAnimation(.easeInOut(duration: 0.4)) { themeRaw = AppTheme.photo.rawValue }
+                        // Already on the photo theme, so onChange won't fire: send the new one here.
+                        PhoneSync.shared.sendBackgroundIfNeeded()
                     }
                 }
             }

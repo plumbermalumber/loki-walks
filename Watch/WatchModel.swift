@@ -248,6 +248,10 @@ final class WatchModel: NSObject {
             self.snapshot = incoming
             self.persist()
             if let names = incoming.names { CustomNames.all = names }
+            // Same theme as the iPhone. Every screen's background follows it.
+            if let theme = incoming.theme, UserDefaults.standard.string(forKey: AppTheme.key) != theme {
+                UserDefaults.standard.set(theme, forKey: AppTheme.key)
+            }
             if UserDefaults.standard.string(forKey: Voice.nameKey) != incoming.chime?.voiceName {
                 UserDefaults.standard.set(incoming.chime?.voiceName, forKey: Voice.nameKey)
                 Voice.refresh()
@@ -264,5 +268,15 @@ extension WatchModel: WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         receive(applicationContext)
+    }
+
+    /// The iPhone's background photo, made small for the watch. The file is only there until this
+    /// returns, so it's saved right away; then every background redraws with it.
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard file.metadata?[SyncKeys.background] != nil, let data = try? Data(contentsOf: file.fileURL) else { return }
+        try? data.write(to: BackgroundPhoto.fileURL, options: .atomic)
+        DispatchQueue.main.async {
+            UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "themeStamp") + 1, forKey: "themeStamp")
+        }
     }
 }

@@ -168,6 +168,8 @@ struct WatchSnapshot: Codable {
     var chime: ChimeSettings? = nil
     /// The user's own activity names, set on the iPhone.
     var names: [String: String]? = nil
+    /// The iPhone's color theme, so the watch matches.
+    var theme: String? = nil
 
     static let empty = WatchSnapshot(dogs: [], stats: [:])
 }
@@ -193,6 +195,8 @@ enum SyncKeys {
     static let speak = "speak"
     /// A rain or storm heads up from the watch, for the iPhone to ring with.
     static let weather = "weather"
+    /// The background photo, sent as a file to the watch.
+    static let background = "background"
 }
 
 enum JSONCoding {
