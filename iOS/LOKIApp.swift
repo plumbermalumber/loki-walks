@@ -49,6 +49,8 @@ struct LOKIApp: App {
                 }
                 .preferredColorScheme(.dark)
                 .tint(.lokiMint)
+                // Dragging any page puts the keyboard away.
+                .scrollDismissesKeyboard(.interactively)
                 .task {
                     // Let the splash play smoothly first; the heavier start-up work waits a moment.
                     try? await Task.sleep(for: .seconds(4))
@@ -175,6 +177,15 @@ struct RootView: View {
     }
 }
 
+/// Puts the keyboard away, wherever it was opened. Used when a page closes or the tab changes,
+/// so the keyboard never stays up over a page that has nothing to type into.
+enum Keyboard {
+    @MainActor
+    static func dismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
 enum TabSwipe {
     /// Settings switch, in Accessibility: "Swipe between tabs".
     static let enabledKey = "a11y.tabSwipe"
@@ -233,6 +244,7 @@ struct TabPage: ViewModifier {
                         guard (0..<count).contains(next) else { return }
                         var instant = Transaction()
                         instant.disablesAnimations = true
+                        Keyboard.dismiss()
                         withTransaction(instant) { selection = next }
                     }
             )

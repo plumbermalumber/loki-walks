@@ -66,6 +66,9 @@ struct SettingsView: View {
 
                 card("You", "person.fill", tint: .lokiSky) {
                     TextField("Your name (optional)", text: $walkerName)
+                        .textContentType(.givenName)
+                        .submitLabel(.done)
+                        .onSubmit { Keyboard.dismiss() }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Text("Shown on walks you log, so it's clear who took the dog out.")
@@ -151,6 +154,9 @@ struct SettingsView: View {
         .onAppear { sampleDog = SampleDog.current() }
         .task { cloud = await CloudCheck.status() }
         .navigationTitle("Settings")
+        .scrollDismissesKeyboard(.interactively)
+        // Closing Settings with the keyboard up takes the keyboard with it.
+        .onDisappear { Keyboard.dismiss() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDone {

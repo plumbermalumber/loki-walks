@@ -50,7 +50,9 @@ struct MakeItYoursView: View {
         .background(GlowBackground(colors: [.lokiLilac, .lokiMint, .lokiSky]))
         .navigationTitle("Make it yours")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
         .onDisappear {
+            Keyboard.dismiss()
             CustomNames.all = names
             // The watch gets the new names right away.
             PhoneSync.shared.pushSnapshot()
