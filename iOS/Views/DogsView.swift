@@ -320,7 +320,7 @@ struct DogPortrait: View {
         }
         .frame(width: width, height: width * 4 / 3)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: 2))
+        .overlay(shape.strokeBorder(AppTheme.currentAccent.opacity(0.6), lineWidth: 2))
         .accessibilityLabel("\(dog?.name ?? "Your dog")'s photo")
     }
 }
@@ -330,6 +330,9 @@ struct DogAvatar: View {
     let dog: Dog?
     var size: CGFloat = 40
     var photoData: Data? = nil
+    /// The ring follows the theme, like the tab bar and buttons.
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     var body: some View {
         let data = photoData ?? dog?.photo
@@ -340,14 +343,14 @@ struct DogAvatar: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.lokiGold.opacity(0.22)
+                accent.opacity(0.22)
                 Text(String((dog?.name ?? "?").prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .heavy))
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.lokiGold.opacity(0.6), lineWidth: max(1.5, size / 30)))
+        .overlay(Circle().strokeBorder(accent.opacity(0.6), lineWidth: max(1.5, size / 30)))
         .accessibilityLabel(dog.map { "\($0.name)'s photo" } ?? "Dog photo")
     }
 }

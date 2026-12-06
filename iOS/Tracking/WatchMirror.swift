@@ -335,9 +335,20 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
         DispatchQueue.main.async { self.drop(workoutSession) }
     }
 
+    /// Apple reports a mirrored walk ending as a disconnect sometimes, not a state change.
+    /// The live screen stays (the walk may go on), and closes the moment the finished walk is
+    /// saved here. A minute later it checks once more, in case that already happened.
     private func drop(_ workoutSession: HKWorkoutSession) {
         guard session === workoutSession else { return }
         session = nil
+        if workoutSession.state == .ended || workoutSession.state == .stopped {
+            finish()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            guard let self, self.session == nil, !self.starting, let latest = self.latest else { return }
+            if MainActor.assumeIsolated({ Self.finishedOnWatch(since: latest.start) }) { self.finish() }
+        }
     }
 }
 

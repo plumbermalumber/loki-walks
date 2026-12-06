@@ -9,6 +9,8 @@ struct LOKIApp: App {
     @State private var showingSplash = true
     /// An invite or pass link waiting for a yes. Links never join anything on their own.
     @State private var pendingInvite: URL?
+    /// Buttons, switches and the Apple tab bar follow the theme.
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
 
     init() {
         PhoneSync.shared.activate()
@@ -58,7 +60,7 @@ struct LOKIApp: App {
                     Text(InviteRouter.message(for: pendingInvite))
                 }
                 .preferredColorScheme(.dark)
-                .tint(.lokiMint)
+                .tint((AppTheme(rawValue: themeRaw) ?? .loki).accent)
                 // Dragging any page puts the keyboard away.
                 .scrollDismissesKeyboard(.interactively)
                 .task {

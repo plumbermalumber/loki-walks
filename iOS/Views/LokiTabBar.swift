@@ -56,6 +56,8 @@ struct LokiTabBar: View {
     let items: [TabItemInfo]
     @State private var state = TabBarState.shared
     @Namespace private var glass
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.loki.rawValue
+    private var accent: Color { (AppTheme(rawValue: themeRaw) ?? .loki).accent }
 
     var body: some View {
         GlassGroup {
@@ -93,7 +95,7 @@ struct LokiTabBar: View {
                     Text(item.title).font(.caption2.weight(.semibold))
                 }
             }
-            .foregroundStyle(item.tag == selection ? Color.lokiMint : Color.primary)
+            .foregroundStyle(item.tag == selection ? accent : Color.primary)
             .frame(width: small ? 48 : 72, height: small ? 48 : 54)
             .background {
                 if item.tag == selection && !small {

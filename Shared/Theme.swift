@@ -70,7 +70,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Nil means "use each screen's own colors".
+    /// Nil means the LOKI colors (see palette).
     var colors: [Color]? {
         switch self {
         case .loki, .photo: return nil
@@ -93,6 +93,18 @@ extension AppTheme {
         case .lavender: return .lokiLilac
         case .mono: return Color(white: 0.85)
         }
+    }
+
+    /// The glow colors for every screen. On the iPhone the LOKI and photo themes use one set
+    /// everywhere too, so moving between pages never changes the colors. (The watch keeps each
+    /// screen's single accent glow, which already matches across pages.)
+    func palette(fallback: [Color]) -> [Color] {
+        if let colors { return colors }
+        #if os(iOS)
+        return [.lokiMint, .lokiSky, .lokiLilac]
+        #else
+        return fallback
+        #endif
     }
 
     /// The accent for whatever theme is picked right now.
@@ -187,7 +199,7 @@ struct GlowBackground: View {
                 CGPoint(x: w * 0.95, y: geo.size.height * 0.15),
                 CGPoint(x: w * 0.05, y: geo.size.height * 0.6)
             ]
-            let palette = theme.colors ?? colors
+            let palette = theme.palette(fallback: colors)
             // The photo, if that's the theme and it's here (the watch's copy can take a moment to arrive).
             let photo = theme == .photo ? BackgroundPhoto.image(stamp: stamp) : nil
             ZStack {

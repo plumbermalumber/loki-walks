@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchKit
+import WatchConnectivity
 
 /// One screen per thing to do. Turn the Digital Crown to move between them.
 /// The order is set on the iPhone (Settings, Apple Watch screens). Pee & Poop is last unless moved.
@@ -360,51 +361,107 @@ struct ActivityPage: View {
     }
 }
 
-/// Try the wrist flick anywhere, no walk needed: a tick for each flick, a double buzz for a
-/// double. Shows how hard each fast spin was, so the flick can be tuned.
-struct FlickPracticeView: View {
+/// Flick lab: records every fast wrist spin, how hard it was and whether it counted, then sends
+/// the recording to the iPhone (Settings, Apple Watch, Flick lab) to share, so the flick can be
+/// tuned on real wrists. Two kinds: flicking on purpose, or just walking (to catch false ones).
+struct FlickLabView: View {
     @State private var detector = FlickDetector()
-    @State private var doubles = 0
-    @State private var spins: [(spin: Double, jolt: Double, counted: Bool)] = []
+    @State private var session: FlickLabSession?
+    @State private var mode = "flicks"
+    @State private var jogging = false
+    @State private var sent = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 6) {
-                Text("Flick twice")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                Text("\(doubles)")
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color.lokiMint)
-                    .contentTransition(.numericText())
-                Text(doubles == 1 ? "double flick" : "double flicks")
-                    .font(.footnote).foregroundStyle(.secondary)
-                ForEach(Array(spins.enumerated()), id: \.offset) { _, s in
-                    HStack {
-                        Image(systemName: s.counted ? "checkmark.circle.fill" : "xmark.circle")
-                            .foregroundStyle(s.counted ? Color.lokiMint : Color.secondary)
-                        Text("spin \(String(format: "%.1f", s.spin))  jolt \(String(format: "%.1f", s.jolt))")
-                            .font(.caption2.monospacedDigit())
-                        Spacer(minLength: 0)
+            VStack(spacing: 8) {
+                if let session {
+                    Text(session.mode == "flicks" ? "Flick twice, rest, repeat" : "Walk normally, no flicks")
+                        .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+                    HStack(spacing: 14) {
+                        count("\(session.doubles.count)", "doubles", .lokiMint)
+                        count("\(session.spins.count)", "spins", .lokiSky)
                     }
+                    if session.mode == "flicks" {
+                        Button("Missed it") { mark() }
+                            .buttonStyle(TintedButtonStyle(tint: .lokiCoral, height: 40))
+                    }
+                    Button("Stop and send") { finish() }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiMint, height: 40))
+                    ForEach(Array(session.spins.suffix(4).reversed().enumerated()), id: \.offset) { _, s in
+                        HStack(spacing: 4) {
+                            Image(systemName: s.counted ? "checkmark.circle.fill" : "xmark.circle")
+                                .foregroundStyle(s.counted ? Color.lokiMint : Color.secondary)
+                            Text("spin \(String(format: "%.1f", s.spin)) jolt \(String(format: "%.1f", s.jolt))")
+                                .font(.caption2.monospacedDigit())
+                            Spacer(minLength: 0)
+                        }
+                    }
+                } else {
+                    Text("Flick lab")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    if sent {
+                        Text("Sent to your iPhone: Settings, Apple Watch, Flick lab.")
+                            .font(.caption2).foregroundStyle(Color.lokiMint).multilineTextAlignment(.center)
+                    }
+                    Toggle("Jog settings", isOn: $jogging)
+                    Button("Record flicks") { mode = "flicks"; begin() }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiMint, height: 40))
+                    Button("Record walking") { mode = "walking"; begin() }
+                        .buttonStyle(TintedButtonStyle(tint: .lokiSky, height: 40))
+                    Text("Flicking: double flick 10 times, tap Missed it when one didn't buzz. Just walking: walk a few minutes without flicking, to catch false ones.")
+                        .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 6)
         }
-        .onAppear {
-            detector.onSpin = { spin, jolt, counted in
-                spins.insert((spin, jolt, counted), at: 0)
-                if spins.count > 6 { spins.removeLast() }
-            }
-            detector.start(jogging: false) { count in
-                if count >= 2 {
-                    withAnimation { doubles += 1 }
-                    WKInterfaceDevice.current().play(.notification)
-                } else {
-                    WKInterfaceDevice.current().play(.click)
-                }
+        .onDisappear {
+            if session != nil { finish() }
+        }
+    }
+
+    private func count(_ value: String, _ label: String, _ tint: Color) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private func elapsed() -> Double { Date().timeIntervalSince(session?.start ?? .now) }
+
+    private func begin() {
+        sent = false
+        session = FlickLabSession(start: .now, mode: mode, jogging: jogging)
+        detector.onSpin = { spin, jolt, length, counted in
+            guard session != nil else { return }
+            session?.spins.append(.init(at: elapsed(), spin: spin, jolt: jolt, length: length, counted: counted))
+        }
+        detector.start(jogging: jogging) { count in
+            guard session != nil else { return }
+            if count >= 2 {
+                withAnimation { session?.doubles.append(elapsed()) }
+                WKInterfaceDevice.current().play(.notification)
+            } else {
+                WKInterfaceDevice.current().play(.click)
             }
         }
-        .onDisappear { detector.stop() }
+    }
+
+    private func mark() {
+        session?.misses.append(elapsed())
+        WKInterfaceDevice.current().play(.failure)
+    }
+
+    private func finish() {
+        detector.stop()
+        detector.onSpin = nil
+        guard var done = session else { return }
+        session = nil
+        done.seconds = Date().timeIntervalSince(done.start)
+        if let data = try? JSONCoding.encoder.encode(done) {
+            WCSession.default.transferUserInfo([SyncKeys.flickLab: data])
+            sent = true
+        }
     }
 }
 
@@ -446,7 +503,7 @@ struct DogPickerView: View {
             Section {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
-                Button("Practice the flick") { practicing = true }
+                Button("Flick lab") { practicing = true }
             } footer: {
                 Text("During a walk or jog, snap your wrist sharply twice, like shaking down a thermometer, to log a poop. Your arm can be anywhere. A strong double buzz says it's logged. Normal arm swing and a single tug on the leash are ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer. That one is Apple's, and only works while the screen is awake.")
             }
@@ -482,7 +539,7 @@ struct DogPickerView: View {
                      : "Also saves walks to your Apple Health with calories, distance, heart rate and the route, so they count toward your own activity.")
             }
         }
-        .sheet(isPresented: $practicing) { FlickPracticeView() }
+        .sheet(isPresented: $practicing) { FlickLabView() }
     }
 }
 

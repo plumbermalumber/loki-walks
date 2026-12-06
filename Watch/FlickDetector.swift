@@ -24,7 +24,11 @@ final class FlickDetector {
     private var handler: ((Int) -> Void)?
     /// Every fast spin, flick or not, with how hard it was (spin, jolt) and whether it counted.
     /// Used by the Practice screen so a flick can be tuned.
-    var onSpin: ((_ spin: Double, _ jolt: Double, _ counted: Bool) -> Void)?
+    var onSpin: ((_ spin: Double, _ jolt: Double, _ length: Double, _ counted: Bool) -> Void)?
+    /// With a lab listening, spins from this speed up are reported too (they never count).
+    private let labFloor = 4.0
+    /// Where a spin starts being watched: the flick speed, or lower while a lab listens.
+    private var entry: Double { onSpin == nil ? twist : min(twist, labFloor) }
     /// In radians per second, the spin that starts a flick.
     private var twist = 8.0
     /// In g, the jolt that has to come with it.
@@ -85,19 +89,19 @@ final class FlickDetector {
             peakJolt = max(peakJolt, g)
             let long = now.timeIntervalSince(peakStart)
             // Still spinning fast. Spinning for ages is something else (a long shake, a fall).
-            guard spin < twist * 0.5 else {
-                if long > 0.6 { inPeak = false; firstAt = nil }
+            guard spin < entry * 0.5 else {
+                if long > 0.8 { inPeak = false; firstAt = nil }
                 return
             }
             inPeak = false
-            let counts = long < 0.45 && peakJolt >= jolt
+            let counts = peakSpin >= twist && peakJolt >= jolt && long < 0.5
             let (s, j) = (peakSpin, peakJolt)
-            DispatchQueue.main.async { [weak self] in self?.onSpin?(s, j, counts) }
+            DispatchQueue.main.async { [weak self] in self?.onSpin?(s, j, long, counts) }
             if counts { counted(at: peakStart) }
             return
         }
 
-        guard spin > twist else { return }
+        guard spin > entry else { return }
         inPeak = true
         peakStart = now
         peakSpin = spin

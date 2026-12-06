@@ -200,6 +200,7 @@ struct SettingsView: View {
                     Text("Not on your watch? Open the Watch app on your iPhone, find LOKI under Available Apps, and tap Install.")
                         .font(.caption).foregroundStyle(.secondary)
                     NavigationLink { WatchOrderView() } label: { linkRow("Watch screens order", "list.bullet") }
+                    NavigationLink { FlickLabResultsView() } label: { linkRow("Flick lab recordings", "hand.raised.fingers.spread") }
                 }
 
                 // Settings holds the switches. Everything to read (help, privacy, AI, about) lives in Help.

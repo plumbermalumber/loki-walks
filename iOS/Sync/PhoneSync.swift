@@ -85,6 +85,10 @@ final class PhoneSync: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let data = userInfo[SyncKeys.flickLab] as? Data {
+            FlickLabStore.add(data)
+            return
+        }
         if let raw = userInfo[SyncKeys.weather] as? String, let headsUp = WeatherHeadsUp(rawValue: raw) {
             WeatherNotice.post(headsUp)
             return

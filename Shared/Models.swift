@@ -223,6 +223,48 @@ enum SyncKeys {
     /// A walk just started on the watch (a MirrorUpdate), sent straight away so the iPhone's
     /// live screen comes up even when the workout copy for the lock screen is slow to arrive.
     static let walkLive = "walkLive"
+    /// A Flick lab recording from the watch (a FlickLabSession), to read and share on the iPhone.
+    static let flickLab = "flickLab"
+}
+
+/// One Flick lab recording: every fast wrist spin the watch felt, how hard it was, and whether it
+/// counted as a flick. Made on the watch, read on the iPhone, so the flick can be tuned on real data.
+struct FlickLabSession: Codable, Identifiable {
+    struct Spin: Codable {
+        /// Seconds after the recording started.
+        var at: Double
+        /// Peak wrist spin, radians a second.
+        var spin: Double
+        /// Peak jolt, in g.
+        var jolt: Double
+        /// How long the spin lasted, seconds.
+        var length: Double
+        var counted: Bool
+    }
+
+    var id = UUID()
+    var start: Date
+    /// "flicks" (flicking on purpose) or "walking" (no flicks, just moving).
+    var mode: String
+    var jogging: Bool
+    var seconds: Double = 0
+    var spins: [Spin] = []
+    /// Double flicks it logged, seconds after start.
+    var doubles: [Double] = []
+    /// Times "Missed it" was tapped, seconds after start.
+    var misses: [Double] = []
+
+    /// Plain text to paste in a message.
+    var text: String {
+        func f(_ v: Double) -> String { String(format: "%.2f", v) }
+        var lines = ["LOKI flick lab, \(mode)\(jogging ? " (jog settings)" : ""), \(start.formatted(date: .abbreviated, time: .shortened)), \(Int(seconds)) s",
+                     "doubles \(doubles.count), missed taps \(misses.count), spins \(spins.count)",
+                     "at  spin  jolt  length  counted"]
+        lines += spins.map { "\(f($0.at))  \(f($0.spin))  \(f($0.jolt))  \(f($0.length))  \($0.counted ? "yes" : "no")" }
+        if !doubles.isEmpty { lines.append("doubles at: " + doubles.map(f).joined(separator: ", ")) }
+        if !misses.isEmpty { lines.append("missed at: " + misses.map(f).joined(separator: ", ")) }
+        return lines.joined(separator: "\n")
+    }
 }
 
 enum JSONCoding {
