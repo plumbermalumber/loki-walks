@@ -107,7 +107,7 @@ final class PhoneSync: NSObject, WCSessionDelegate {
             // timer in case the end signal was missed, and show the summary here too.
             let held = LiveLog.takeHeld()
             let reward = DataController.shared.finish(record) ?? held
-            WatchMirror.shared.watchWalkArrived(start: record.start)
+            WatchMirror.shared.watchWalkArrived(start: record.start, end: record.end)
             WatchMirror.shared.showSummary(PhoneSummary(record: record, reward: reward))
         }
     }

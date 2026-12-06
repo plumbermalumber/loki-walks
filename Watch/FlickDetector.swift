@@ -3,14 +3,15 @@ import Foundation
 
 /// Spots a double wrist flick (two sharp snaps of the wrist, like shaking down a thermometer)
 /// during a walk or jog, with the arm in any position. Reports 2 for a double flick.
-/// Off unless turned on in the watch settings. Runs only while a walk or jog is going.
+/// Off unless turned on in the watch settings. Runs only while a walk or jog is going
+/// (and on the Practice screen).
 ///
-/// How it tells a flick from normal arm swing: a flick is a short, violent jolt, both a burst of
-/// speed and a fast twist at the same moment. A swinging arm moves smoothly, well under the jolt
-/// needed, even when jogging (which needs a harder jolt). One flick snaps out and back, which
-/// can look like two jolts close together, so jolts closer than 0.2 seconds count as one.
-/// Two jolts up to 1 second apart are a double flick. The first one ticks lightly on the
-/// wrist. A single jolt (a tug on the leash, a bump) never logs anything.
+/// How it tells a flick from normal arm swing: a flick spins the wrist far faster than walking
+/// ever does (arm swing turns it at 2 to 4 radians a second, jogging up to about 6; a snap goes
+/// past 8), with a jolt at the same moment. It watches the spin first, then checks the jolt.
+/// One flick snaps out and back, which can look like two spins close together, so spins closer
+/// than a quarter second count as one. Two flicks up to 1.2 seconds apart are a double flick.
+/// The first one ticks lightly on the wrist. A single flick never logs anything.
 final class FlickDetector {
     private let motion = CMMotionManager()
     private let queue: OperationQueue = {
@@ -21,33 +22,35 @@ final class FlickDetector {
         return q
     }()
     private var handler: ((Int) -> Void)?
-    /// In g, the jolt needed. Walking arm swing stays under 1, a heel strike or leash tug
-    /// can reach about 2. A deliberate flick goes well past 3.
-    private var jolt = 2.5
-    /// In radians per second, the twist that has to come with the jolt. Arm swing turns the
-    /// wrist at 2 to 3; a flick snaps it at 8 or more.
-    private var twist = 5.0
+    /// Every fast spin, flick or not, with how hard it was (spin, jolt) and whether it counted.
+    /// Used by the Practice screen so a flick can be tuned.
+    var onSpin: ((_ spin: Double, _ jolt: Double, _ counted: Bool) -> Void)?
+    /// In radians per second, the spin that starts a flick.
+    private var twist = 8.0
+    /// In g, the jolt that has to come with it.
+    private var jolt = 1.5
 
     // Read and written only on `queue`.
     private var inPeak = false
     private var peakStart = Date.distantPast
-    private var peakTwist = 0.0
+    private var peakSpin = 0.0
+    private var peakJolt = 0.0
     private var firstAt: Date?
     private var quietUntil = Date.distantPast
 
-    /// Jolts closer than this are one flick (out and back).
-    private let merge = 0.2
+    /// Spins closer than this are one flick (out and back).
+    private let merge = 0.25
     /// The second flick has to come within this long of the first.
-    private let window = 1.0
+    private let window = 1.2
 
     func start(jogging: Bool, onFlicks: @escaping (Int) -> Void) {
         guard motion.isDeviceMotionAvailable else { return }
         stop()
         handler = onFlicks
-        jolt = jogging ? 3.2 : 2.5
-        twist = jogging ? 6.5 : 5.0
+        twist = jogging ? 10.0 : 8.0
+        jolt = jogging ? 2.2 : 1.5
         queue.addOperation { [weak self] in self?.clear() }
-        motion.deviceMotionUpdateInterval = 1.0 / 60
+        motion.deviceMotionUpdateInterval = 1.0 / 100
         motion.startDeviceMotionUpdates(to: queue) { [weak self] data, _ in
             guard let self, let data else { return }
             self.check(data, at: Date())
@@ -61,7 +64,8 @@ final class FlickDetector {
 
     private func clear() {
         inPeak = false
-        peakTwist = 0
+        peakSpin = 0
+        peakJolt = 0
         firstAt = nil
     }
 
@@ -77,25 +81,30 @@ final class FlickDetector {
         guard now >= quietUntil else { return }
 
         if inPeak {
-            peakTwist = max(peakTwist, spin)
-            // The jolt is over once it drops well below the threshold.
-            guard g < jolt * 0.4 else { return }
+            peakSpin = max(peakSpin, spin)
+            peakJolt = max(peakJolt, g)
+            let long = now.timeIntervalSince(peakStart)
+            // Still spinning fast. Spinning for ages is something else (a long shake, a fall).
+            guard spin < twist * 0.5 else {
+                if long > 0.6 { inPeak = false; firstAt = nil }
+                return
+            }
             inPeak = false
-            // Too long to be a snap of the wrist (a stumble, a long pull): not a flick.
-            guard now.timeIntervalSince(peakStart) < 0.3 else { return }
-            // It has to twist hard at the same moment.
-            guard peakTwist >= twist else { return }
-            counted(at: peakStart)
+            let counts = long < 0.45 && peakJolt >= jolt
+            let (s, j) = (peakSpin, peakJolt)
+            DispatchQueue.main.async { [weak self] in self?.onSpin?(s, j, counts) }
+            if counts { counted(at: peakStart) }
             return
         }
 
-        guard g > jolt else { return }
+        guard spin > twist else { return }
         inPeak = true
         peakStart = now
-        peakTwist = spin
+        peakSpin = spin
+        peakJolt = g
     }
 
-    /// One flick, counted from when its jolt began.
+    /// One flick, counted from when its spin began.
     private func counted(at start: Date) {
         guard let first = firstAt else {
             firstAt = start
@@ -108,6 +117,7 @@ final class FlickDetector {
         guard gap >= merge else { return }
         guard gap <= window else {
             firstAt = start
+            DispatchQueue.main.async { [weak self] in self?.handler?(1) }
             return
         }
         firstAt = nil

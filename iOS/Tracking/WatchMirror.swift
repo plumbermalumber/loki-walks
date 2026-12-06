@@ -118,13 +118,28 @@ final class WatchMirror: NSObject, HKWorkoutSessionDelegate {
     /// Called when LOKI comes to the front.
     func appBecameActive() {
         if waitingToShow { show() }
+        // The watch's walk ended while LOKI was away and the end signal got lost: close it now.
+        if let session, session.state == .ended || session.state == .stopped {
+            finish()
+        } else if let latest, !starting, session == nil,
+                  MainActor.assumeIsolated({ Self.finishedOnWatch(since: latest.start) }) {
+            finish()
+        }
         if session == nil && liveActivity == nil { adoptOrClean() }
     }
 
-    /// The watch's finished walk arrived: close the lock screen timer for that walk only.
-    func watchWalkArrived(start: Date) {
-        if let latest, abs(latest.start.timeIntervalSince(start)) < 5 { finish() }
-        for activity in strays() where abs(activity.attributes.start.timeIntervalSince(start)) < 5 {
+    /// A finished walk from the watch, saved here, that ended after this one started.
+    @MainActor
+    private static func finishedOnWatch(since start: Date) -> Bool {
+        DataController.shared.records().contains { $0.kind != .bathroom && $0.end > start && $0.start < start.addingTimeInterval(120) }
+    }
+
+    /// The watch's finished walk arrived: close the live screen and lock screen timer for it.
+    /// Matched by overlap, not exact start times, which can differ by several seconds.
+    func watchWalkArrived(start: Date, end: Date) {
+        func same(_ began: Date) -> Bool { end > began && start < began.addingTimeInterval(120) }
+        if let latest, !starting, same(latest.start) { finish() }
+        for activity in strays() where same(activity.attributes.start) {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }

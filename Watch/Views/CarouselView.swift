@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 /// One screen per thing to do. Turn the Digital Crown to move between them.
 /// The order is set on the iPhone (Settings, Apple Watch screens). Pee & Poop is last unless moved.
@@ -359,6 +360,54 @@ struct ActivityPage: View {
     }
 }
 
+/// Try the wrist flick anywhere, no walk needed: a tick for each flick, a double buzz for a
+/// double. Shows how hard each fast spin was, so the flick can be tuned.
+struct FlickPracticeView: View {
+    @State private var detector = FlickDetector()
+    @State private var doubles = 0
+    @State private var spins: [(spin: Double, jolt: Double, counted: Bool)] = []
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                Text("Flick twice")
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                Text("\(doubles)")
+                    .font(.system(size: 44, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color.lokiMint)
+                    .contentTransition(.numericText())
+                Text(doubles == 1 ? "double flick" : "double flicks")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ForEach(Array(spins.enumerated()), id: \.offset) { _, s in
+                    HStack {
+                        Image(systemName: s.counted ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(s.counted ? Color.lokiMint : Color.secondary)
+                        Text("spin \(String(format: "%.1f", s.spin))  jolt \(String(format: "%.1f", s.jolt))")
+                            .font(.caption2.monospacedDigit())
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+        .onAppear {
+            detector.onSpin = { spin, jolt, counted in
+                spins.insert((spin, jolt, counted), at: 0)
+                if spins.count > 6 { spins.removeLast() }
+            }
+            detector.start(jogging: false) { count in
+                if count >= 2 {
+                    withAnimation { doubles += 1 }
+                    WKInterfaceDevice.current().play(.notification)
+                } else {
+                    WKInterfaceDevice.current().play(.click)
+                }
+            }
+        }
+        .onDisappear { detector.stop() }
+    }
+}
+
 struct DogPickerView: View {
     @Environment(WatchModel.self) private var model
     @AppStorage("saveToHealth") private var saveToHealth = true
@@ -367,6 +416,7 @@ struct DogPickerView: View {
     @AppStorage(WalkWeather.heartKey) private var showHeart = false
     @AppStorage(LiquidGlass.key) private var liquid = true
     @State private var healthNote = false
+    @State private var practicing = false
 
     var body: some View {
         List {
@@ -396,8 +446,9 @@ struct DogPickerView: View {
             Section {
                 Toggle("Wrist flick (beta)", isOn: $flick)
                     .onChange(of: flick) { _, on in model.flickEnabled = on }
+                Button("Practice the flick") { practicing = true }
             } footer: {
-                Text("During a walk or jog, snap your wrist sharply twice, like shaking down a thermometer, to log a poop. Your arm can be anywhere. A strong double buzz says it's logged. Normal arm swing and a single tug on the leash are ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer, while the screen is awake.")
+                Text("During a walk or jog, snap your wrist sharply twice, like shaking down a thermometer, to log a poop. Your arm can be anywhere. A strong double buzz says it's logged. Normal arm swing and a single tug on the leash are ignored. Double Tap (finger and thumb, twice) logs a pee on Series 9, Ultra 2 and newer. That one is Apple's, and only works while the screen is awake.")
             }
             Section {
                 Toggle("Rain and storm alerts", isOn: $weatherAlerts)
@@ -431,6 +482,7 @@ struct DogPickerView: View {
                      : "Also saves walks to your Apple Health with calories, distance, heart rate and the route, so they count toward your own activity.")
             }
         }
+        .sheet(isPresented: $practicing) { FlickPracticeView() }
     }
 }
 
